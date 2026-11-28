@@ -58,10 +58,14 @@ export function ModelsTab({ projectId }: { projectId: string }) {
     setSearchParams(modelsSearchParams(searchParams, {}))
   }
 
-  function openKey(id: string) {
+  function openCreatedSecret(id: string) {
     setDialogOpen(false)
     setSelectedIds(null)
-    setSearchParams(modelsSearchParams(searchParams, { key: id }))
+    const next = new URLSearchParams(searchParams)
+    next.set("tab", "secrets")
+    next.set("secret", id)
+    next.delete("key")
+    setSearchParams(next)
   }
 
   const addKeyButton = (
@@ -145,7 +149,7 @@ export function ModelsTab({ projectId }: { projectId: string }) {
           onOpenChange={setDialogOpen}
           projectId={projectId}
           models={selectedModels}
-          onDone={openKey}
+          onDone={openCreatedSecret}
         />
       )}
     </TabsContent>

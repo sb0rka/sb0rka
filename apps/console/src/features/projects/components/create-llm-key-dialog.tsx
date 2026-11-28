@@ -169,8 +169,8 @@ export function CreateLlmKeyDialog({
     testableModels.find((model) => model.id === selectedTestModelId) ?? testableModels[0]
   const baseUrl = gateway.data?.base_url
   const keyHref = secretId
-    ? `/projects/${projectId}?tab=models&key=${encodeURIComponent(secretId)}`
-    : `/projects/${projectId}?tab=models`
+    ? `/projects/${projectId}?tab=secrets&secret=${encodeURIComponent(secretId)}`
+    : `/projects/${projectId}?tab=secrets`
 
   function finish() {
     if (secretId) onDone?.(secretId)
@@ -254,32 +254,10 @@ export function CreateLlmKeyDialog({
                 <div className="space-y-6 px-6">
                   <div className="grid grid-cols-1 items-start gap-y-6 sm:grid-cols-2 sm:gap-x-6">
                     <div className="min-w-0 space-y-3">
-                      <div className="flex h-6 items-center justify-between gap-3">
-                        <h3 className="flex min-w-0 items-center gap-2 font-semibold">
-                          <KeyRound className="size-4 shrink-0" aria-hidden />
-                          {t("models.dialog.apiKey")}
-                        </h3>
-                        <Link
-                          className="inline-flex shrink-0 items-center gap-1 text-sm underline-offset-4 hover:underline"
-                          to={keyHref}
-                          onClick={(event) => {
-                            if (
-                              event.metaKey ||
-                              event.ctrlKey ||
-                              event.shiftKey ||
-                              event.altKey ||
-                              event.button !== 0
-                            ) {
-                              return
-                            }
-                            event.preventDefault()
-                            if (secretId) onDone?.(secretId)
-                          }}
-                        >
-                          {t("models.dialog.openKey")}
-                          <ArrowUpRight className="size-3.5" aria-hidden />
-                        </Link>
-                      </div>
+                      <h3 className="flex h-6 items-center gap-2 font-semibold">
+                        <KeyRound className="size-4 shrink-0" aria-hidden />
+                        {t("models.dialog.apiKey")}
+                      </h3>
                       <div className="flex min-w-0 items-center gap-1 rounded-md border border-input px-2 py-1">
                         <input
                           id="llm-key-value"
@@ -359,8 +337,28 @@ export function CreateLlmKeyDialog({
               </div>
             </div>
             <DialogFooter className="shrink-0 justify-end gap-2 border-t border-border pt-4">
-              <Button type="button" onClick={finish}>
-                {t("models.dialog.done")}
+              <Button variant="outline" asChild>
+                <Link
+                  to={keyHref}
+                  onClick={(event) => {
+                    if (
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey ||
+                      event.button !== 0
+                    ) {
+                      return
+                    }
+                    event.preventDefault()
+                    finish()
+                  }}
+                >
+                  {t("models.dialog.openInSecrets")}
+                </Link>
+              </Button>
+              <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
+                {t("models.dialog.backToModels")}
               </Button>
             </DialogFooter>
           </>
