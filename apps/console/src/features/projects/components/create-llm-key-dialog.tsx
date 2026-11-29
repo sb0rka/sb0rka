@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Link } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
-import { ArrowUpRight, Copy, Eye, EyeOff, KeyRound, Loader2 } from "lucide-react"
+import { ArrowUpRight, Copy, Eye, EyeOff, Loader2 } from "lucide-react"
 import {
   Button,
   cn,
@@ -39,31 +39,34 @@ function KeyReadyBalance() {
   })
 
   return (
-    <div className="flex flex-wrap items-baseline justify-start gap-x-4 gap-y-1">
-      <p className="text-sm text-muted-foreground">{t("subscription.balanceTitle")}</p>
-      {balance.isPending ? (
-        <span aria-busy="true" className="inline-block h-5 w-16 animate-pulse rounded bg-muted" />
-      ) : balance.isError ? (
-        <Button
-          type="button"
-          variant="link"
-          className="h-auto px-0 text-sm font-normal text-destructive"
-          onClick={() => void balance.refetch()}
-        >
-          {t("subscription.retry")}
-        </Button>
-      ) : figures.length > 1 ? (
-        figures.map((figure) => (
-          <span key={figure.code} className="inline-flex items-baseline gap-2">
-            <span className="font-mono text-xs text-muted-foreground">{figure.code}</span>
-            <span className="text-base font-medium tabular-nums">{figure.text}</span>
-          </span>
-        ))
-      ) : (
-        <span className="text-base font-medium tabular-nums">{figures[0]?.text ?? "—"}</span>
-      )}
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+      <div className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="text-muted-foreground">{t("subscription.balanceTitle")}</span>
+        {balance.isPending ? (
+          <span aria-busy="true" className="inline-block h-5 w-16 animate-pulse rounded bg-muted" />
+        ) : balance.isError ? (
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto px-0 text-sm font-normal text-destructive"
+            onClick={() => void balance.refetch()}
+          >
+            {t("subscription.retry")}
+          </Button>
+        ) : figures.length > 1 ? (
+          figures.map((figure) => (
+            <span key={figure.code} className="inline-flex items-baseline gap-1.5">
+              <span className="font-mono text-xs text-muted-foreground">{figure.code}</span>
+              <span className="font-medium tabular-nums text-foreground">{figure.text}</span>
+            </span>
+          ))
+        ) : (
+          <span className="font-medium tabular-nums text-foreground">{figures[0]?.text ?? "—"}</span>
+        )}
+      </div>
+      <span className="text-muted-foreground/50" aria-hidden>·</span>
       <Link
-        className="inline-flex items-center gap-1 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+        className="inline-flex items-center gap-1 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         to="/subscription"
       >
         {t("subscription.open")}
@@ -249,16 +252,15 @@ export function CreateLlmKeyDialog({
               <DialogTitle>{t("models.dialog.readyTitle")}</DialogTitle>
               <DialogDescription>{t("models.dialog.readyDescription")}</DialogDescription>
             </DialogHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto pb-6">
-              <div className="space-y-8">
-                <div className="space-y-6 px-6">
-                  <div className="grid grid-cols-1 items-start gap-y-6 sm:grid-cols-2 sm:gap-x-6">
-                    <div className="min-w-0 space-y-3">
-                      <h3 className="flex h-6 items-center gap-2 font-semibold">
-                        <KeyRound className="size-4 shrink-0" aria-hidden />
+            <div className="min-h-0 flex-1 overflow-y-auto pb-5">
+              <div className="space-y-5">
+                <div className="space-y-4 px-6">
+                  <div className="grid grid-cols-1 items-start gap-y-4 sm:grid-cols-2 sm:gap-x-6">
+                    <div className="min-w-0 space-y-1.5">
+                      <Label htmlFor="llm-key-value" className="block">
                         {t("models.dialog.apiKey")}
-                      </h3>
-                      <div className="flex min-w-0 items-center gap-1 rounded-md border border-input px-2 py-1">
+                      </Label>
+                      <div className="flex h-10 min-w-0 items-center gap-1 rounded-md border border-input/80 bg-muted/20 px-2 focus-within:ring-1 focus-within:ring-ring">
                         <input
                           id="llm-key-value"
                           type="text"
@@ -267,13 +269,13 @@ export function CreateLlmKeyDialog({
                           aria-label={t("models.dialog.apiKey")}
                           autoComplete="off"
                           spellCheck={false}
-                          className="h-8 min-w-0 flex-1 cursor-text border-0 bg-transparent px-1 font-mono text-sm outline-none"
+                          className="h-8 min-w-0 flex-1 cursor-text border-0 bg-transparent px-1 font-mono text-sm text-foreground outline-none"
                         />
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-8 shrink-0"
+                          className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
                           aria-label={t(visible ? "common.actions.hide" : "common.actions.show")}
                           title={t(visible ? "common.actions.hide" : "common.actions.show")}
                           onClick={() => void toggleSecret()}
@@ -284,7 +286,7 @@ export function CreateLlmKeyDialog({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-8 shrink-0"
+                          className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
                           aria-label={t("models.dialog.copyKey")}
                           title={t("models.dialog.copyKey")}
                           onClick={() => void copySecret()}
@@ -305,8 +307,8 @@ export function CreateLlmKeyDialog({
                   </div>
                   <KeyReadyBalance />
                 </div>
-                <div className="border-t border-border px-6 pt-6">
-                  <div className="grid items-stretch gap-8 md:grid-cols-2 md:gap-10">
+                <div className="border-t border-border/60 px-6 pt-5">
+                  <div className="grid items-stretch gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-8">
                     {activeModel ? (
                       <div className="h-full min-h-0 min-w-0">
                         <LlmKeyTestPanel
@@ -321,7 +323,7 @@ export function CreateLlmKeyDialog({
                         />
                       </div>
                     ) : null}
-                    <div className={cn("min-w-0", !activeModel && "md:col-start-2")}>
+                    <div className={cn("h-full min-h-0 min-w-0", !activeModel && "md:col-start-2")}>
                       <LlmKeyQuickstart
                         baseUrl={baseUrl}
                         pending={gateway.isPending}
@@ -336,8 +338,12 @@ export function CreateLlmKeyDialog({
                 </div>
               </div>
             </div>
-            <DialogFooter className="shrink-0 justify-end gap-2 border-t border-border pt-4">
-              <Button variant="outline" asChild>
+            <DialogFooter className="shrink-0 justify-between gap-3 border-t border-border/60 py-4">
+              <Button
+                variant="ghost"
+                className="-ml-2 text-muted-foreground hover:text-foreground"
+                asChild
+              >
                 <Link
                   to={keyHref}
                   onClick={(event) => {
@@ -355,6 +361,7 @@ export function CreateLlmKeyDialog({
                   }}
                 >
                   {t("models.dialog.openInSecrets")}
+                  <ArrowUpRight className="ml-1.5 size-3.5" aria-hidden />
                 </Link>
               </Button>
               <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>

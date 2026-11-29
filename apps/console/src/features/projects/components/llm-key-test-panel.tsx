@@ -74,7 +74,7 @@ function ModelPicker({
           tabIndex={0}
           aria-label={t("models.dialog.testModel")}
           className={cn(
-            "flex h-9 w-full cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-2.5 text-sm outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-ring",
+            "flex h-9 w-full cursor-pointer items-center gap-2 rounded-md border border-input/80 bg-muted/20 px-2.5 text-sm outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-ring",
             disabled && "pointer-events-none opacity-60",
           )}
         >
@@ -200,20 +200,20 @@ export function LlmKeyTestPanel({
   }
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-muted/20 p-3.5">
-      <div className="shrink-0 space-y-0.5">
-        <p className="flex min-w-0 items-baseline gap-1.5 text-sm">
-          <span className="shrink-0 font-medium">{t("models.dialog.testTitle")}</span>
-          {models.length === 1 ? (
-            <span className="min-w-0 truncate text-muted-foreground">{modelDisplayName(selectedModel)}</span>
-          ) : null}
-        </p>
-      </div>
+    <div className="flex h-full min-h-0 min-w-0 flex-col gap-2.5">
+      <h3 className="flex h-6 shrink-0 min-w-0 items-baseline gap-2 text-sm font-semibold text-foreground">
+        <span className="shrink-0">{t("models.dialog.testTitle")}</span>
+        {models.length === 1 ? (
+          <span className="min-w-0 truncate font-normal text-muted-foreground">
+            {modelDisplayName(selectedModel)}
+          </span>
+        ) : null}
+      </h3>
 
-      <form onSubmit={handleSubmit} autoComplete="off" className="shrink-0 space-y-2.5">
+      <form onSubmit={handleSubmit} autoComplete="off" className="shrink-0 space-y-2">
         {models.length > 1 ? (
           <div className="space-y-1">
-            <p className="text-xs font-medium text-muted-foreground">{t("models.dialog.testModel")}</p>
+            <p className="text-xs text-muted-foreground">{t("models.dialog.testModel")}</p>
             <ModelPicker
               models={models}
               selectedModel={selectedModel}
@@ -223,7 +223,7 @@ export function LlmKeyTestPanel({
           </div>
         ) : null}
 
-        <div className="space-y-1">
+        <div>
           <Label htmlFor="llm-key-test-prompt" className="sr-only">
             {t("models.dialog.testPromptLabel")}
           </Label>
@@ -233,7 +233,7 @@ export function LlmKeyTestPanel({
               value={prompt}
               disabled={mutation.isPending || !baseUrl}
               placeholder={t("models.dialog.testPromptPlaceholder")}
-              className="h-9 min-w-0 flex-1 bg-background"
+              className="h-9 min-w-0 flex-1 border-input/80 bg-muted/20"
               onChange={(event) => onPromptChange(event.target.value)}
             />
             <Button type="submit" size="sm" className="h-9 shrink-0" disabled={!canSend}>
@@ -248,16 +248,25 @@ export function LlmKeyTestPanel({
         </div>
       </form>
 
-      {mutation.isError && !isAbortedError ? (
-        <p role="alert" className="shrink-0 break-words text-sm text-destructive">
-          {mutation.error.message || t("models.dialog.testError")}
-        </p>
-      ) : null}
-
-      {mutation.isSuccess ? (
-        // Out of flow so the reply scrolls inside the column instead of growing it.
-        <div className="relative min-h-32 w-full min-w-0 flex-1 basis-0">
-          <div className="absolute inset-0 flex flex-col gap-1.5 overflow-hidden rounded-md border border-border bg-background p-3">
+      {/* Out of flow so the reply scrolls inside the column instead of growing the dialog. */}
+      <div className="relative min-h-32 w-full min-w-0 flex-1 basis-0">
+        {mutation.isPending ? (
+          <div
+            role="status"
+            className="absolute inset-0 flex items-center justify-center gap-2 rounded-md border border-border/60 bg-muted/15 p-3 text-sm text-muted-foreground"
+          >
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+            <span>{t("models.dialog.testSending")}</span>
+          </div>
+        ) : mutation.isError && !isAbortedError ? (
+          <div
+            role="alert"
+            className="absolute inset-0 overflow-y-auto overscroll-contain rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive [overflow-wrap:anywhere]"
+          >
+            {mutation.error.message || t("models.dialog.testError")}
+          </div>
+        ) : mutation.isSuccess ? (
+          <div className="absolute inset-0 flex flex-col gap-1.5 overflow-hidden rounded-md border border-border/70 bg-muted/20 p-3">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <span className="min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">
                 {t("models.dialog.testReplyLabel")} · {mutation.data.modelLabel}
@@ -274,8 +283,17 @@ export function LlmKeyTestPanel({
               {mutation.data.response.text}
             </p>
           </div>
-        </div>
-      ) : null}
+        ) : (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border/60 bg-muted/15 px-4 text-center">
+            <p className="text-sm font-medium text-muted-foreground">
+              {t("models.dialog.testEmptyTitle")}
+            </p>
+            <p className="max-w-xs text-xs text-muted-foreground/80">
+              {t("models.dialog.testEmptyHint")}
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

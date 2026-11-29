@@ -1,11 +1,12 @@
+import { useId } from "react"
 import { useTranslation } from "react-i18next"
 import { Copy } from "lucide-react"
-import { Button, useToast } from "@sb0rka/ui"
+import { Button, Label, useToast } from "@sb0rka/ui"
 import { chatCompletionsCurl, shellQuote } from "../models-utils"
 
 const llmKeyEnv = "SB0RKA_LLM_KEY"
 
-export const maskedLlmKeyExport = `export ${llmKeyEnv}='********************'`
+export const maskedLlmKeyExport = `export ${llmKeyEnv}='••••••••••••'`
 
 export function llmKeyExportCommand(value: string) {
   return `export ${llmKeyEnv}=${shellQuote(value)}`
@@ -35,21 +36,24 @@ export function CommandBlock({
   }
 
   return (
-    <div className="flex rounded-md bg-muted">
-      <pre className="min-w-0 flex-1 overflow-x-auto p-3 text-sm [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden" dir={dir}>
+    <div className="flex items-start rounded-md border border-border/50 bg-muted/40">
+      <pre
+        className="min-w-0 flex-1 overflow-x-auto py-2.5 pl-3 pr-2 font-mono text-xs leading-relaxed text-foreground [scrollbar-width:thin]"
+        dir={dir}
+      >
         <code>{text}</code>
       </pre>
-      <div className="shrink-0 bg-muted p-1.5">
+      <div className="shrink-0 p-1">
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="size-8 shrink-0 bg-muted"
+          className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
           aria-label={label}
           title={label}
           onClick={() => void copy()}
         >
-          <Copy className="size-4" aria-hidden />
+          <Copy className="size-3.5" aria-hidden />
         </Button>
       </div>
     </div>
@@ -69,6 +73,7 @@ export function GatewayUrlField({
 }) {
   const { t } = useTranslation()
   const { showSuccess, showError } = useToast()
+  const inputId = useId()
 
   async function copyUrl() {
     if (!baseUrl) return
@@ -81,24 +86,36 @@ export function GatewayUrlField({
   }
 
   return (
-    <div className="space-y-3">
-      <h3 className="flex h-6 items-center font-semibold">{t("models.dialog.baseUrl")}</h3>
+    <div className="min-w-0 space-y-1.5">
+      <Label htmlFor={inputId} className="block">
+        {t("models.dialog.baseUrl")}
+      </Label>
       {baseUrl ? (
-        <div className="flex items-center gap-1 rounded-md border border-input px-2 py-1">
-          <code className="min-w-0 flex-1 break-all px-1 text-sm">{baseUrl}</code>
+        <div className="flex h-10 min-w-0 items-center gap-1 rounded-md border border-input/80 bg-muted/20 px-2 focus-within:ring-1 focus-within:ring-ring">
+          <input
+            id={inputId}
+            type="text"
+            readOnly
+            value={baseUrl}
+            aria-label={t("models.dialog.baseUrl")}
+            autoComplete="off"
+            spellCheck={false}
+            className="h-8 min-w-0 flex-1 cursor-text border-0 bg-transparent px-1 font-mono text-sm text-foreground outline-none"
+          />
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="size-8 shrink-0"
+            className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
             aria-label={t("models.dialog.copyUrl")}
+            title={t("models.dialog.copyUrl")}
             onClick={() => void copyUrl()}
           >
             <Copy className="size-4" aria-hidden />
           </Button>
         </div>
       ) : pending ? (
-        <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
+        <p role="status" className="flex h-10 items-center text-sm text-muted-foreground">{t("common.loading")}</p>
       ) : failed ? (
         <div className="space-y-2" role="alert">
           <p className="text-sm text-destructive">{t("models.dialog.gatewayUnavailable")}</p>
@@ -134,11 +151,13 @@ export function LlmKeyQuickstart({
     : null
 
   return (
-    <div className="min-w-0 space-y-3">
-      <h3 className="font-semibold">{t("quickStart.terminal")}</h3>
+    <div className="flex h-full min-h-0 min-w-0 flex-col gap-2.5">
+      <h3 className="flex h-6 shrink-0 items-center text-sm font-semibold text-foreground">
+        {t("quickStart.terminal")}
+      </h3>
       <CommandBlock
         text={maskedLlmKeyExport}
-        label={t("quickStart.copyExport")}
+        label={t("models.dialog.copyExportWithKey")}
         getText={async () => llmKeyExportCommand(await resolveApiKey())}
       />
       {command ? (
