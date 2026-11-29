@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ArrowDown, ArrowUp, Check, ChevronDown, Copy } from "lucide-react"
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, Copy } from "lucide-react"
 import {
   Button,
   cn,
@@ -51,7 +51,7 @@ export function SortHeader({
         }
       }}
       className={cn(
-        "flex h-12 min-w-0 cursor-pointer items-center gap-1 px-4 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
+        "group/sort flex h-12 min-w-0 cursor-pointer items-center gap-1 px-4 text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
         align === "end" && "justify-end text-right",
         active && "text-foreground",
       )}
@@ -63,7 +63,9 @@ export function SortHeader({
         ) : (
           <ArrowDown className="size-3.5 shrink-0" aria-hidden />
         )
-      ) : null}
+      ) : (
+        <ArrowUpDown className="size-3.5 shrink-0 opacity-30 transition-opacity group-hover/sort:opacity-100" aria-hidden />
+      )}
     </div>
   )
 }
@@ -179,7 +181,10 @@ function CopySlugButton({ slug }: { slug: string }) {
       type="button"
       variant="ghost"
       size="icon"
-      className="size-5 shrink-0 text-muted-foreground/70 hover:text-foreground"
+      className={cn(
+        "size-5 shrink-0 text-muted-foreground/40 group-hover:text-muted-foreground hover:!text-foreground focus-visible:!text-foreground",
+        copied && "text-foreground group-hover:text-foreground",
+      )}
       aria-label={label}
       title={label}
       onClick={(event) => {

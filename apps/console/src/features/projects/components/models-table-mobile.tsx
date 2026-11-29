@@ -78,7 +78,7 @@ export function ModelsTableMobile({
             ) : null}
             <div className="min-w-0 flex-1">
               <ModelIdentity model={model} name={name} />
-              <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+              <p className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">
                 {formatTokenCount(model.specifications?.limit?.context) ?? t("common.notAvailable")}
                 {" · "}
                 {formatModelPrice(model.pricing?.input_per_1m, currency) ?? t("common.notAvailable")}

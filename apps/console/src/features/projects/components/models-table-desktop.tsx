@@ -128,18 +128,18 @@ export function ModelsTableDesktop({
             <div className={cell}>
               <CapabilityIcons model={model} labels={labels} layout="grid" />
             </div>
-            <div className={cn(cell, "justify-end text-sm tabular-nums text-foreground")}>
+            <div className={cn(cell, "justify-end font-mono text-[13px] tabular-nums leading-5 text-foreground")}>
               {formatTokenCount(model.specifications?.limit?.context) ?? t("common.notAvailable")}
             </div>
             <div
               title={exactInputPrice && inputPrice && exactInputPrice !== inputPrice ? exactInputPrice : undefined}
-              className={cn(cell, "justify-end text-sm tabular-nums text-foreground")}
+              className={cn(cell, "justify-end font-mono text-[13px] tabular-nums leading-5 text-foreground")}
             >
               {inputPrice ?? t("common.notAvailable")}
             </div>
             <div
               title={exactOutputPrice && outputPrice && exactOutputPrice !== outputPrice ? exactOutputPrice : undefined}
-              className={cn(cell, "justify-end text-sm tabular-nums text-foreground")}
+              className={cn(cell, "justify-end font-mono text-[13px] tabular-nums leading-5 text-foreground")}
             >
               {outputPrice ?? t("common.notAvailable")}
             </div>
