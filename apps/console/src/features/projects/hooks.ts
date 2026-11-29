@@ -669,9 +669,36 @@ export function useDeleteSecret(projectId: string, resourceId?: string) {
 
   return useMutation({
     mutationFn: () => deleteSecret(projectId, resourceId as string),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets"] })
-      qc.invalidateQueries({ queryKey: ["projects", projectId, "resources"]})
+    onSuccess: async () => {
+      const secretsKey = ["projects", projectId, "secrets"] as const
+      const resourcesKey = ["projects", projectId, "resources"] as const
+
+      // A list GET that started before the delete can land after setQueryData
+      // and put the deleted secret back until the next refetch.
+      await Promise.all([
+        qc.cancelQueries({ queryKey: secretsKey, exact: true }),
+        qc.cancelQueries({ queryKey: resourcesKey, exact: true }),
+      ])
+
+      if (resourceId) {
+        qc.setQueryData<SecretListResponse>(secretsKey, (old) => {
+          if (!old) return old
+          return {
+            ...old,
+            secrets: old.secrets.filter((secret) => secret.public_id !== resourceId),
+          }
+        })
+        qc.setQueryData<ProjectResourceListResponse>(resourcesKey, (old) => {
+          if (!old) return old
+          return {
+            ...old,
+            resources: old.resources.filter((resource) => resource.public_id !== resourceId),
+          }
+        })
+      }
+
+      void qc.invalidateQueries({ queryKey: secretsKey, exact: true })
+      void qc.invalidateQueries({ queryKey: resourcesKey, exact: true })
     },
   })
 }
