@@ -73,15 +73,7 @@ export function ModelsTab({ projectId }: { projectId: string }) {
       <Plus className="mr-2 size-4" aria-hidden />
       <span>{t("models.keys.add")}</span>
       {showCount ? (
-        <span
-          className={cn(
-            "ml-1 inline-flex h-[18px] -translate-y-1 items-center justify-center rounded-full font-mono text-[10px] font-medium leading-none tabular-nums",
-            selectedModels.length > 9 ? "min-w-[18px] px-1" : "w-[18px]",
-            canCreate
-              ? "bg-primary-foreground/20 text-primary-foreground"
-              : "bg-primary-foreground/10 text-primary-foreground/70",
-          )}
-        >
+        <span className="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary-foreground px-1.5 font-mono text-[11px] font-medium leading-none tabular-nums text-primary">
           {selectedModels.length}
         </span>
       ) : null}

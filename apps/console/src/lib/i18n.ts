@@ -647,6 +647,7 @@ const resources = {
         selectAllModels: "Выбрать все",
         clearSelection: "Снять выбор",
         searchPlaceholder: "Поиск по названию или slug",
+        clearSearch: "Очистить поиск",
         scopeLabel: "Какие модели показать",
         scope: {
           all: "Все",
@@ -1702,6 +1703,7 @@ const resources = {
         selectAllModels: "Select all",
         clearSelection: "Clear selection",
         searchPlaceholder: "Search by name or slug",
+        clearSearch: "Clear search",
         scopeLabel: "Which models to show",
         scope: {
           all: "All",
