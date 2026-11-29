@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
-import { Check, ChevronDown, Loader2, Search, Send } from "lucide-react"
+import { ArrowUp, Check, ChevronDown, Search } from "lucide-react"
 import {
   Button,
   cn,
@@ -71,22 +71,29 @@ function ModelPicker({
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <div
-          tabIndex={0}
+          tabIndex={disabled ? -1 : 0}
+          aria-disabled={disabled || undefined}
           aria-label={t("models.dialog.testModel")}
           className={cn(
-            "flex h-9 w-full cursor-pointer items-center gap-2 rounded-md border border-input/80 bg-muted/20 px-2.5 text-sm outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-ring",
+            "inline-flex h-7 max-w-full cursor-pointer select-none items-center gap-1 rounded-md px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
+            open && "bg-muted/70 text-foreground",
             disabled && "pointer-events-none opacity-60",
           )}
         >
-          <span className="min-w-0 flex-1 truncate font-medium">
+          <span className="min-w-0 truncate font-medium">
             {modelDisplayName(selectedModel)}
           </span>
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <ChevronDown
+            className={cn("size-3.5 shrink-0 opacity-75 transition-transform", open && "rotate-180")}
+            aria-hidden
+          />
         </div>
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        side="top"
         align="start"
-        className="max-h-72 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto"
+        sideOffset={6}
+        className="max-h-72 w-64 max-w-[calc(100vw-2rem)] overflow-y-auto"
       >
         {searchable ? (
           <div className="sticky top-0 z-10 -mx-1 -mt-1 mb-1 border-b border-border bg-card p-1">
@@ -192,107 +199,121 @@ export function LlmKeyTestPanel({
   const replyCost = reply?.response.usage
     ? formatModelRequestCost(reply.model, reply.response.usage, i18n.language)
     : null
+  const sendLabel = t("models.dialog.testSend")
 
-  function handleSubmit(event: FormEvent) {
-    event.preventDefault()
+  function submitPrompt() {
     if (!canSend) return
     mutation.mutate({ model: selectedModel, message: trimmedPrompt })
   }
 
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    submitPrompt()
+  }
+
+  function handlePromptKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      submitPrompt()
+    }
+  }
+
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col gap-2.5">
-      <h3 className="flex h-6 shrink-0 min-w-0 items-baseline gap-2 text-sm font-semibold text-foreground">
-        <span className="shrink-0">{t("models.dialog.testTitle")}</span>
-        {models.length === 1 ? (
-          <span className="min-w-0 truncate font-normal text-muted-foreground">
-            {modelDisplayName(selectedModel)}
-          </span>
-        ) : null}
+      <h3 className="flex h-6 shrink-0 min-w-0 items-center text-sm font-semibold text-foreground">
+        <span className="truncate">{t("models.dialog.testTitle")}</span>
       </h3>
 
-      <form onSubmit={handleSubmit} autoComplete="off" className="shrink-0 space-y-2">
-        {models.length > 1 ? (
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground">{t("models.dialog.testModel")}</p>
-            <ModelPicker
-              models={models}
-              selectedModel={selectedModel}
-              onSelectModel={onSelectModel}
-              disabled={mutation.isPending}
-            />
-          </div>
-        ) : null}
-
-        <div>
-          <Label htmlFor="llm-key-test-prompt" className="sr-only">
-            {t("models.dialog.testPromptLabel")}
-          </Label>
-          <div className="flex items-center gap-2">
-            <Input
-              id="llm-key-test-prompt"
-              value={prompt}
-              disabled={mutation.isPending || !baseUrl}
-              placeholder={t("models.dialog.testPromptPlaceholder")}
-              className="h-9 min-w-0 flex-1 border-input/80 bg-muted/20"
-              onChange={(event) => onPromptChange(event.target.value)}
-            />
-            <Button type="submit" size="sm" className="h-9 shrink-0" disabled={!canSend}>
-              {mutation.isPending ? (
-                <Loader2 className="mr-2 size-4 animate-spin" aria-hidden />
-              ) : (
-                <Send className="mr-2 size-3.5" aria-hidden />
-              )}
-              {mutation.isPending ? t("models.dialog.testSending") : t("models.dialog.testSend")}
-            </Button>
-          </div>
+      <div className="flex min-h-[240px] w-full min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/80 bg-muted/25 dark:bg-background">
+        {/* Out of flow so the reply scrolls inside the column instead of growing the dialog. */}
+        <div className="relative min-h-24 w-full min-w-0 flex-1 basis-0">
+          {mutation.isPending ? (
+            <p
+              role="status"
+              className="absolute inset-x-0 top-0 px-3.5 py-3 text-sm text-muted-foreground motion-safe:animate-pulse"
+            >
+              {t("models.dialog.testThinking")}
+            </p>
+          ) : mutation.isError && !isAbortedError ? (
+            <div className="absolute inset-0 overflow-y-auto overscroll-contain p-3">
+              <div
+                role="alert"
+                className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2.5 text-sm text-destructive [overflow-wrap:anywhere]"
+              >
+                {mutation.error.message || t("models.dialog.testError")}
+              </div>
+            </div>
+          ) : reply ? (
+            <div className="absolute inset-0 overflow-y-auto overscroll-contain px-3.5 py-3">
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">
+                {reply.response.text}
+              </p>
+            </div>
+          ) : null}
         </div>
-      </form>
 
-      {/* Out of flow so the reply scrolls inside the column instead of growing the dialog. */}
-      <div className="relative min-h-32 w-full min-w-0 flex-1 basis-0">
-        {mutation.isPending ? (
-          <div
-            role="status"
-            className="absolute inset-0 flex items-center justify-center gap-2 rounded-md border border-border/60 bg-muted/15 p-3 text-sm text-muted-foreground"
-          >
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-            <span>{t("models.dialog.testSending")}</span>
-          </div>
-        ) : mutation.isError && !isAbortedError ? (
-          <div
-            role="alert"
-            className="absolute inset-0 overflow-y-auto overscroll-contain rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive [overflow-wrap:anywhere]"
-          >
-            {mutation.error.message || t("models.dialog.testError")}
-          </div>
-        ) : mutation.isSuccess ? (
-          <div className="absolute inset-0 flex flex-col gap-1.5 overflow-hidden rounded-md border border-border/70 bg-muted/20 p-3">
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <span className="min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">
-                {t("models.dialog.testReplyLabel")} · {mutation.data.modelLabel}
+        <div className="shrink-0 px-2.5 pb-2.5">
+          {reply ? (
+            <div className="mx-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-t-lg border border-b-0 border-border/70 bg-muted/50 px-2.5 py-1 text-[11px] text-muted-foreground dark:bg-muted/25">
+              <span className="min-w-0 truncate font-medium text-foreground/85">
+                {reply.modelLabel}
               </span>
-              <span className="min-w-0 tabular-nums [overflow-wrap:anywhere]">
-                {t("models.dialog.testLatency", { ms: mutation.data.response.latencyMs })}
-                {mutation.data.response.usage?.totalTokens
-                  ? ` · ${t("models.dialog.testTokens", { count: mutation.data.response.usage.totalTokens })}`
+              <span className="shrink-0 font-mono tabular-nums">
+                {t("models.dialog.testLatency", { ms: reply.response.latencyMs })}
+                {reply.response.usage?.totalTokens
+                  ? ` · ${t("models.dialog.testTokens", { count: reply.response.usage.totalTokens })}`
                   : ""}
                 {replyCost ? ` · ${replyCost}` : ""}
               </span>
             </div>
-            <p className="min-h-0 flex-1 overflow-y-auto overscroll-contain whitespace-pre-wrap text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">
-              {mutation.data.response.text}
-            </p>
-          </div>
-        ) : (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border/60 bg-muted/15 px-4 text-center">
-            <p className="text-sm font-medium text-muted-foreground">
-              {t("models.dialog.testEmptyTitle")}
-            </p>
-            <p className="max-w-xs text-xs text-muted-foreground/80">
-              {t("models.dialog.testEmptyHint")}
-            </p>
-          </div>
-        )}
+          ) : null}
+
+          <form
+            onSubmit={handleSubmit}
+            autoComplete="off"
+            className="rounded-[14px] border border-border bg-card shadow-sm transition-colors focus-within:border-ring/80 dark:border-border/90 dark:bg-muted/35"
+          >
+            <Label htmlFor="llm-key-test-prompt" className="sr-only">
+              {t("models.dialog.testPromptLabel")}
+            </Label>
+            <textarea
+              id="llm-key-test-prompt"
+              rows={2}
+              value={prompt}
+              disabled={mutation.isPending || !baseUrl}
+              placeholder={t("models.dialog.testPromptPlaceholder")}
+              onKeyDown={handlePromptKeyDown}
+              onChange={(event) => onPromptChange(event.target.value)}
+              className="block max-h-28 min-h-[48px] w-full resize-none border-0 bg-transparent px-3 pb-1.5 pt-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/75 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+            />
+            <div className="flex items-center justify-between gap-2 px-2 pb-2 pt-0.5">
+              <div className="min-w-0 flex-1">
+                {models.length > 1 ? (
+                  <ModelPicker
+                    models={models}
+                    selectedModel={selectedModel}
+                    onSelectModel={onSelectModel}
+                    disabled={mutation.isPending}
+                  />
+                ) : (
+                  <span className="inline-block max-w-full truncate px-2 text-xs font-medium text-muted-foreground">
+                    {modelDisplayName(selectedModel)}
+                  </span>
+                )}
+              </div>
+              <Button
+                type="submit"
+                size="icon"
+                className="size-7 shrink-0 rounded-full"
+                disabled={!canSend}
+                aria-label={sendLabel}
+                title={sendLabel}
+              >
+                <ArrowUp className="size-4" aria-hidden />
+              </Button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   )
