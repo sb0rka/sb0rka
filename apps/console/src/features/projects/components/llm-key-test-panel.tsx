@@ -75,7 +75,7 @@ function ModelPicker({
           aria-disabled={disabled || undefined}
           aria-label={t("models.dialog.testModel")}
           className={cn(
-            "inline-flex h-7 max-w-full cursor-pointer select-none items-center gap-1 rounded-md px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
+            "-ml-1.5 inline-flex h-5 max-w-full cursor-pointer select-none items-center gap-1 rounded-md px-1.5 text-xs leading-5 text-muted-foreground outline-none transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
             open && "bg-muted/70 text-foreground",
             disabled && "pointer-events-none opacity-60",
           )}
@@ -271,23 +271,23 @@ export function LlmKeyTestPanel({
           <form
             onSubmit={handleSubmit}
             autoComplete="off"
-            className="rounded-[14px] border border-border bg-card shadow-sm transition-colors focus-within:border-ring/80 dark:border-border/90 dark:bg-muted/35"
+            className="relative rounded-[14px] border border-border bg-card shadow-sm transition-colors focus-within:border-ring/80 dark:border-border/90 dark:bg-muted/35"
           >
-            <Label htmlFor="llm-key-test-prompt" className="sr-only">
-              {t("models.dialog.testPromptLabel")}
-            </Label>
-            <textarea
-              id="llm-key-test-prompt"
-              rows={2}
-              value={prompt}
-              disabled={mutation.isPending || !baseUrl}
-              placeholder={t("models.dialog.testPromptPlaceholder")}
-              onKeyDown={handlePromptKeyDown}
-              onChange={(event) => onPromptChange(event.target.value)}
-              className="block max-h-28 min-h-[48px] w-full resize-none border-0 bg-transparent px-3 pb-1.5 pt-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/75 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-            />
-            <div className="flex items-center justify-between gap-2 px-2 pb-2 pt-0.5">
-              <div className="min-w-0 flex-1">
+            <div className="flex flex-col gap-2 px-3 py-2">
+              <Label htmlFor="llm-key-test-prompt" className="sr-only">
+                {t("models.dialog.testPromptLabel")}
+              </Label>
+              <textarea
+                id="llm-key-test-prompt"
+                rows={1}
+                value={prompt}
+                disabled={mutation.isPending || !baseUrl}
+                placeholder={t("models.dialog.testPromptPlaceholder")}
+                onKeyDown={handlePromptKeyDown}
+                onChange={(event) => onPromptChange(event.target.value)}
+                className="block h-5 w-full resize-none overflow-y-auto border-0 bg-transparent p-0 text-sm leading-5 text-foreground placeholder:text-muted-foreground/75 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              />
+              <div className="flex h-5 min-w-0 items-center pr-8">
                 {models.length > 1 ? (
                   <ModelPicker
                     models={models}
@@ -296,22 +296,22 @@ export function LlmKeyTestPanel({
                     disabled={mutation.isPending}
                   />
                 ) : (
-                  <span className="inline-block max-w-full truncate px-2 text-xs font-medium text-muted-foreground">
+                  <span className="min-w-0 truncate text-xs font-medium leading-5 text-muted-foreground">
                     {modelDisplayName(selectedModel)}
                   </span>
                 )}
               </div>
-              <Button
-                type="submit"
-                size="icon"
-                className="size-7 shrink-0 rounded-full"
-                disabled={!canSend}
-                aria-label={sendLabel}
-                title={sendLabel}
-              >
-                <ArrowUp className="size-4" aria-hidden />
-              </Button>
             </div>
+            <Button
+              type="submit"
+              size="icon"
+              className="absolute bottom-1 right-2 size-7 rounded-full"
+              disabled={!canSend}
+              aria-label={sendLabel}
+              title={sendLabel}
+            >
+              <ArrowUp className="size-4" aria-hidden />
+            </Button>
           </form>
         </div>
       </div>
