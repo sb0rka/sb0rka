@@ -24,7 +24,7 @@ import {
 const MODEL_TABLE_GRID =
   "grid w-full items-stretch grid-cols-[minmax(16rem,2.4fr)_8.5rem_7.5rem_8.5rem_8.5rem_2.5rem]"
 const MODEL_TABLE_GRID_WITH_SELECTION =
-  "grid w-full items-stretch grid-cols-[2rem_minmax(16rem,2.4fr)_8.5rem_7.5rem_8.5rem_8.5rem_2.5rem]"
+  "grid w-full items-stretch grid-cols-[2.5rem_minmax(16rem,2.4fr)_8.5rem_7.5rem_8.5rem_8.5rem_2.5rem]"
 
 export function ModelsTableDesktop({
   models,
@@ -111,7 +111,7 @@ export function ModelsTableDesktop({
           >
             {selection ? (
               <div
-                className="flex min-h-14 items-center justify-start"
+                className="flex min-h-14 items-center justify-center"
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={(event) => event.stopPropagation()}
               >
@@ -165,7 +165,7 @@ export function ModelsTableDesktop({
       <div className="shrink-0 overflow-hidden">
         <div ref={headerRef} className={cn(grid, minWidth, "border-b border-border bg-card")}>
           {selection ? (
-            <div className="flex h-12 items-center justify-start">
+            <div className="flex h-12 items-center justify-center">
               <Checkbox
                 checked={someVisibleSelected ? "indeterminate" : allVisibleSelected}
                 disabled={visibleIds.length === 0}
