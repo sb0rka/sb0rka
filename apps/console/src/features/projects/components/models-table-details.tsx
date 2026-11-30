@@ -108,11 +108,18 @@ function ReasoningSpecs({ model }: { model: LLMModel }) {
       </p>
     )
   }
+  function typeLabel(type: string): string {
+    if (type === "effort" || type === "toggle" || type === "budget_tokens") {
+      return t(`models.specs.reasoningTypes.${type}`)
+    }
+    return type
+  }
+
   return (
     <div className="space-y-1.5">
       {options.map((option) => (
         <div key={option.type} className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">{option.type}</span>
+          <span className="text-xs text-muted-foreground">{typeLabel(option.type)}</span>
           {option.values.map((value) => (
             <span key={value} className={CHIP}>{value}</span>
           ))}

@@ -56,9 +56,9 @@ export function ModelsTable({
   const labels = useCapabilityLabels()
   const [capabilities, setCapabilities] = useState<ModelCapability[]>([])
   const [sort, setSort] = useState<ModelSort>({ column: "name", direction: "asc" })
-  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set())
   const [query, setQuery] = useState("")
-  const [scope, setScope] = useState<ModelsTableScope>("all")
+  const [scope, setScope] = useState<ModelsTableScope>(scopeFilter ? "selected" : "all")
   const currentScope = scopeFilter ? scope : "all"
   const currency = modelCurrency(i18n.language)
   const scoped = useMemo(() => {
@@ -105,7 +105,12 @@ export function ModelsTable({
   }
 
   function toggleExpanded(id: string) {
-    setExpandedId((current) => (current === id ? null : id))
+    setExpandedIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
   }
 
   // Union rather than replace: with search or capability filters active, a
@@ -183,7 +188,7 @@ export function ModelsTable({
       >
         <ModelsTableMobile
           models={sorted}
-          expandedId={expandedId}
+          expandedIds={expandedIds}
           onToggleExpanded={toggleExpanded}
           selection={selection}
           labels={labels}
@@ -195,7 +200,7 @@ export function ModelsTable({
           models={sorted}
           sort={sort}
           onSort={handleSort}
-          expandedId={expandedId}
+          expandedIds={expandedIds}
           onToggleExpanded={toggleExpanded}
           selection={selection}
           labels={labels}

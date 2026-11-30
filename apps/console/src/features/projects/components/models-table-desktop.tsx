@@ -30,7 +30,7 @@ export function ModelsTableDesktop({
   models,
   sort,
   onSort,
-  expandedId,
+  expandedIds,
   onToggleExpanded,
   selection,
   labels,
@@ -41,7 +41,7 @@ export function ModelsTableDesktop({
   models: LLMModel[]
   sort: ModelSort
   onSort: (column: ModelSortColumn) => void
-  expandedId: string | null
+  expandedIds: ReadonlySet<string>
   onToggleExpanded: (id: string) => void
   selection?: ModelsTableSelection
   labels: Record<ModelCapability, string>
@@ -95,7 +95,7 @@ export function ModelsTableDesktop({
     <p className="px-4 py-8 text-sm text-muted-foreground">{t("models.emptyFiltered")}</p>
   ) : (
     models.map((model, index) => {
-      const expanded = expandedId === model.id
+      const expanded = expandedIds.has(model.id)
       const name = modelDisplayName(model)
       const inputPrice = formatModelPrice(model.pricing?.input_per_1m, currency)
       const exactInputPrice = formatExactModelPrice(model.pricing?.input_per_1m, currency)

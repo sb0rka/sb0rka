@@ -98,7 +98,7 @@ export function CapabilityIcons({
                 className="flex size-5 items-center justify-center text-muted-foreground opacity-30"
                 aria-hidden
               >
-                <Icon className="size-4" aria-hidden />
+                <Icon className="size-4" strokeWidth={1.5} aria-hidden />
               </span>
             )
           }
@@ -111,7 +111,7 @@ export function CapabilityIcons({
                   aria-label={label}
                   className="flex size-5 items-center justify-center rounded-sm text-foreground outline-none transition-colors focus-visible:ring-1 focus-visible:ring-ring"
                 >
-                  <Icon className="size-4" aria-hidden />
+                  <Icon className="size-4" strokeWidth={1.5} aria-hidden />
                 </span>
               </TooltipTrigger>
               <TooltipContent>{label}</TooltipContent>
@@ -138,7 +138,7 @@ export function CapabilityIcons({
                 aria-label={label}
                 className="inline-flex rounded-sm text-muted-foreground/80 outline-none transition-colors group-hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
               >
-                <Icon className="size-4" aria-hidden />
+                <Icon className="size-4" strokeWidth={1.5} aria-hidden />
               </span>
             </TooltipTrigger>
             <TooltipContent>{label}</TooltipContent>
@@ -193,7 +193,11 @@ function CopySlugButton({ slug }: { slug: string }) {
       }}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      {copied ? <Check className="size-3" aria-hidden /> : <Copy className="size-3" aria-hidden />}
+      {copied ? (
+        <Check className="size-3" strokeWidth={1} aria-hidden />
+      ) : (
+        <Copy className="size-3" strokeWidth={1} aria-hidden />
+      )}
     </Button>
   )
 }

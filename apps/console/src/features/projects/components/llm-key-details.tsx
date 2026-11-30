@@ -10,6 +10,7 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  Label,
   useToast,
 } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
@@ -211,16 +212,17 @@ export function LlmKeyDetails({
   async function deleteKey() {
     if (!secret || deleteSecret.isPending) return
     const confirmed = await confirm({
-      title: t("models.keys.deleteTitle"),
-      description: t("models.keys.deleteDescription"),
+      title: t("secrets.deleteTitle"),
+      description: t("secrets.deleteDescription"),
       strongConfirmValue: secret.name,
-      confirmText: t("models.keys.deleteButton"),
+      confirmText: t("common.actions.delete"),
+      cancelText: t("common.actions.cancel"),
       confirmVariant: "destructive",
       infoNode: (
         <div className="flex flex-col items-center gap-3 px-6">
-          <KeyRound className="size-8" aria-hidden />
-          <p className="text-lg">{secret.name}</p>
-          <p>{t("models.keys.typeNameToConfirm")}</p>
+          <KeyRound className="h-8 w-8 shrink-0" id="icon" />
+          <Label htmlFor="icon" className="text-lg">{secret.name}</Label>
+          <p>{t("secrets.typeNameToConfirm")}</p>
         </div>
       ),
     })
@@ -228,10 +230,10 @@ export function LlmKeyDetails({
     try {
       await deleteSecret.mutateAsync()
       clearPlaintext()
-      showSuccess(t("models.keys.deleteSuccess"))
+      showSuccess(t("secrets.deleted"))
       onClose()
     } catch (error) {
-      showError(errorMessage(error, t("models.keys.deleteError")))
+      showError(errorMessage(error, t("secrets.deleteError")))
     }
   }
 
@@ -440,7 +442,7 @@ export function LlmKeyDetails({
               disabled={deleteSecret.isPending}
               onClick={() => void deleteKey()}
             >
-              {deleteSecret.isPending ? t("common.deleting") : t("models.keys.deleteButton")}
+              {deleteSecret.isPending ? t("common.deleting") : t("secrets.deleteButton")}
             </Button>
           </CardFooter>
         </Card>

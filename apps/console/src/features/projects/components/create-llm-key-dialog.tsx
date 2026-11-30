@@ -68,6 +68,8 @@ function KeyReadyBalance() {
       <Link
         className="inline-flex items-center gap-1 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         to="/subscription"
+        target="_blank"
+        rel="noopener noreferrer"
       >
         {t("subscription.open")}
         <ArrowUpRight className="size-3.5" aria-hidden />
@@ -373,6 +375,9 @@ export function CreateLlmKeyDialog({
           <form onSubmit={submit} autoComplete="off" className="flex min-h-0 flex-1 flex-col">
             <DialogHeader className="shrink-0 pr-10">
               <DialogTitle>{t("models.dialog.title")}</DialogTitle>
+              <DialogDescription className="leading-5">
+                {t("models.dialog.description")}
+              </DialogDescription>
             </DialogHeader>
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6">
               <div className="flex flex-col gap-1.5">
@@ -399,13 +404,15 @@ export function CreateLlmKeyDialog({
                   onChange={(event) => setDescription(event.target.value)}
                 />
               </div>
-              <div className="min-h-5 text-sm leading-5" aria-live="polite">
-                {mutation.isPending ? (
-                  <p role="status" className="text-muted-foreground">{t(`models.${step}`)}</p>
-                ) : mutation.isError ? (
-                  <p role="alert" className="text-destructive">{mutation.error.message || t("models.error")}</p>
-                ) : null}
-              </div>
+              {mutation.isPending || mutation.isError ? (
+                <div className="text-sm leading-5" aria-live="polite">
+                  {mutation.isPending ? (
+                    <p role="status" className="text-muted-foreground">{t(`models.${step}`)}</p>
+                  ) : (
+                    <p role="alert" className="text-destructive">{mutation.error.message || t("models.error")}</p>
+                  )}
+                </div>
+              ) : null}
             </div>
             <DialogFooter className="shrink-0 gap-2">
               <Button

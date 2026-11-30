@@ -10,6 +10,7 @@ import {
   RotateCw,
 } from "lucide-react"
 import {
+  Badge,
   Button,
   Card,
   CardContent,
@@ -17,6 +18,7 @@ import {
   CardHeader,
   CardTitle,
   FloatingHint,
+  Label,
   cn,
   useToast,
 } from "@sb0rka/ui"
@@ -257,17 +259,17 @@ export function LlmSecretDetails({
   async function handleDelete() {
     if (deleteKey.isPending) return
     const confirmed = await confirm({
-      title: t("models.keys.deleteTitle"),
-      description: t("models.keys.deleteDescription"),
+      title: t("secrets.deleteTitle"),
+      description: t("secrets.deleteDescription"),
       strongConfirmValue: secret.name,
-      confirmText: t("models.keys.deleteButton"),
+      confirmText: t("common.actions.delete"),
       cancelText: t("common.actions.cancel"),
       confirmVariant: "destructive",
       infoNode: (
         <div className="flex flex-col items-center gap-3 px-6">
-          <KeyRound className="size-8" aria-hidden />
-          <p className="text-lg">{secret.name}</p>
-          <p>{t("models.keys.typeNameToConfirm")}</p>
+          <KeyRound className="h-8 w-8 shrink-0" id="icon" />
+          <Label htmlFor="icon" className="text-lg">{secret.name}</Label>
+          <p>{t("secrets.typeNameToConfirm")}</p>
         </div>
       ),
     })
@@ -275,10 +277,10 @@ export function LlmSecretDetails({
     try {
       await deleteKey.mutateAsync()
       clearPlaintext()
-      showSuccess(t("models.keys.deleteSuccess"))
+      showSuccess(t("secrets.deleted"))
       onDeleted()
     } catch (error) {
-      showError(getErrorMessage(error, t("models.keys.deleteError")))
+      showError(getErrorMessage(error, t("secrets.deleteError")))
     }
   }
 
@@ -288,7 +290,7 @@ export function LlmSecretDetails({
     <>
       <SlideIn>
         <Card className="overflow-hidden">
-          <CardContent className="grid grid-cols-1 gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-0 lg:divide-x lg:divide-border">
+          <CardContent className="grid grid-cols-1 gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-0">
             <div className="flex min-w-0 flex-col gap-1.5 lg:pr-6">
               <p className="text-sm font-medium text-foreground">{t("models.dialog.apiKey")}</p>
               <div className="relative">
@@ -466,9 +468,16 @@ export function LlmSecretDetails({
             className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 px-4 py-4 outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-ring sm:px-6"
           >
             <KeyRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <p className="min-w-0 flex-1 text-sm font-semibold text-foreground">
-              {t("models.keys.manageTitle")}
-            </p>
+            <div className="flex min-w-0 flex-1 items-center">
+              <p className="min-w-0 text-sm font-semibold text-foreground">
+                {t("models.keys.manageTitle")}
+              </p>
+              {currentVersionNo ? (
+                <Badge variant="active" className="ml-4 align-text-bottom">
+                  {t("secrets.currentVersion")}: {currentVersionNo}
+                </Badge>
+              ) : null}
+            </div>
             <p className="min-w-0 text-xs text-muted-foreground">
               {versions.length > 0
                 ? t("models.keys.manageSummaryVersions", { count: versions.length })
@@ -502,7 +511,6 @@ export function LlmSecretDetails({
                     }
                   })
                 }}
-                currentVersion={currentVersionNo || undefined}
               />
 
               {versionsErrorMessage || versions.length > 0 ? (
@@ -519,8 +527,8 @@ export function LlmSecretDetails({
 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-4 sm:px-6">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground">{t("models.keys.deleteTitle")}</p>
-                  <p className="text-xs text-muted-foreground">{t("models.keys.dangerDescription")}</p>
+                  <p className="text-sm font-medium text-foreground">{t("projects.settings.dangerTitle")}</p>
+                  <p className="text-xs text-muted-foreground">{t("secrets.dangerDescription")}</p>
                 </div>
                 <Button
                   type="button"
@@ -528,7 +536,7 @@ export function LlmSecretDetails({
                   disabled={deleteKey.isPending}
                   onClick={() => void handleDelete()}
                 >
-                  {deleteKey.isPending ? t("common.deleting") : t("models.keys.deleteButton")}
+                  {deleteKey.isPending ? t("common.deleting") : t("secrets.deleteButton")}
                 </Button>
               </div>
             </div>

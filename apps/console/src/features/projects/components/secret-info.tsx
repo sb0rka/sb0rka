@@ -15,7 +15,6 @@ interface SecretInfoProps {
   onSave: () => void
   refreshPending: boolean
   onRefresh: () => void
-  currentVersion?: number
 }
 
 export function SecretInfo({
@@ -29,7 +28,6 @@ export function SecretInfo({
   onSave,
   refreshPending,
   onRefresh,
-  currentVersion,
 }: SecretInfoProps) {
   const { t } = useTranslation()
   const creatorId = secret?.created_by_subject_id
@@ -87,9 +85,6 @@ export function SecretInfo({
         value={formatDateTime(secret?.scheduled_destroy_at)}
       />
       <InfoField label={t("common.labels.updatedAt")} value={formatDateTime(secret?.updated_at)} />
-      {currentVersion ? (
-        <InfoField label={t("secrets.currentVersion")} value={String(currentVersion)} />
-      ) : null}
     </div>
   )
 }

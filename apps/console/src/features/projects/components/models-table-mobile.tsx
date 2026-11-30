@@ -19,7 +19,7 @@ import {
 
 export function ModelsTableMobile({
   models,
-  expandedId,
+  expandedIds,
   onToggleExpanded,
   selection,
   labels,
@@ -28,7 +28,7 @@ export function ModelsTableMobile({
   maxHeightClassName,
 }: {
   models: LLMModel[]
-  expandedId: string | null
+  expandedIds: ReadonlySet<string>
   onToggleExpanded: (id: string) => void
   selection?: ModelsTableSelection
   labels: Record<ModelCapability, string>
@@ -51,7 +51,7 @@ export function ModelsTableMobile({
     <p className="px-4 py-8 text-xs text-muted-foreground">{t("models.emptyFiltered")}</p>
   ) : (
     models.map((model, index) => {
-      const expanded = expandedId === model.id
+      const expanded = expandedIds.has(model.id)
       const name = modelDisplayName(model)
       const detailsId = `model-details-mobile-${model.id}`
       return (

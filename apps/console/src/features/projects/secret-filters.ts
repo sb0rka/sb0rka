@@ -1,7 +1,7 @@
 import type { SecretResponse } from "./api"
 import { isLlmKeySecret } from "./llm-keys-utils"
 
-export const secretCategories = ["llm", "db", "user"] as const
+export const secretCategories = ["user", "llm", "db"] as const
 export type SecretCategory = (typeof secretCategories)[number]
 export const secretFilters = ["all", ...secretCategories] as const
 export type SecretFilter = (typeof secretFilters)[number]
