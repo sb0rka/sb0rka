@@ -23,6 +23,7 @@ import { useAuth } from "@/features/auth/auth-provider"
 import { useLogout } from "@/features/auth/hooks"
 import { useDatabase, useProject, useSecrets } from "@/features/projects/hooks"
 import { isProjectTab, type ProjectTab } from "@/features/projects/project-tabs"
+import { parseSecretFilter, secretsListHref } from "@/features/projects/secret-filters"
 import type { SectionNavItem } from "./section-sidebar"
 import { organizationsRoute } from "@/features/organizations/routes"
 import { isCommunityEdition, usePlatformInfo } from "@/features/system/info"
@@ -162,9 +163,21 @@ function useMobileProjectHeader() {
         (secret) => secret.public_id === selectedSecretId,
       )
       return {
-        backHref: `/projects/${projectId}?tab=secrets`,
+        backHref: secretsListHref(projectId, parseSecretFilter(searchParams.get("type"))),
         backLabel: t("tabs.secrets"),
         title: selectedSecret?.name ?? selectedSecretId,
+      }
+    }
+
+    if (activeTab === "models") {
+      const keyId = searchParams.get("key")?.trim()
+      if (keyId) {
+        const selectedKey = secretsData?.secrets.find((secret) => secret.public_id === keyId)
+        return {
+          backHref: `/projects/${projectId}?tab=models`,
+          backLabel: t("tabs.models"),
+          title: selectedKey?.name ?? keyId,
+        }
       }
     }
 

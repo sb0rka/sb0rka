@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient, useQueries } from "@tanstack/react-query"
-import { useEffect, useRef } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "@/features/auth/auth-provider"
 import {
@@ -25,6 +25,8 @@ import {
   runDatabaseQuery,
   deleteDatabase,
   getSecret,
+  getSecretModels,
+  setSecretModels,
   createSecret,
   updateSecretValue,
   revealSecretValue,
@@ -57,6 +59,8 @@ import type {
   DatabaseResponse,
   UpdateDatabaseRequest,
   SecretResponse,
+  LLMModel,
+  LLMModelListResponse,
   RevealSecretValueResponse,
   ProjectResourceListResponse,
   ObservabilityMetricPoint,
@@ -66,6 +70,12 @@ import type {
   UpdateSecretMetadataRequest,
 } from "./api"
 import { useToast } from "@sb0rka/ui"
+import {
+  formatKeyDigestPreview,
+  getCurrentLlmKeyDigest,
+  isLlmKeySecret,
+} from "./llm-keys-utils"
+import { classifySecret, type SecretCategory } from "./secret-filters"
 
 const PROJECTS_KEY = ["projects"] as const
 const DATABASE_HEALTH_CHECK_INTERVAL_MS = 30_000
@@ -589,7 +599,10 @@ export function useCreateSecret(projectId: string) {
 
   return useMutation({
     mutationFn: (data: CreateSecretRequest) => createSecret(projectId, data),
-    onSuccess: () => {
+    onSuccess: (created) => {
+      // The create response is enough to classify a user secret, so the list
+      // filter does not wait on a follow-up detail fetch.
+      qc.setQueryData(["projects", projectId, "secrets", created.public_id], created)
       qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets"] })
       qc.invalidateQueries({ queryKey: ["projects", projectId, "resources"] })
     },
@@ -607,6 +620,9 @@ export function useUpdateSecretValue(projectId: string) {
       updateSecretValue(projectId, resourceId, data),
     onSuccess: (_result, variables) => {
       qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets"] })
+      qc.invalidateQueries({
+        queryKey: ["projects", projectId, "secrets", variables.resourceId],
+      })
       qc.invalidateQueries({ queryKey: ["projects", projectId, "resources"] })
       qc.invalidateQueries({
         queryKey: [
@@ -653,9 +669,36 @@ export function useDeleteSecret(projectId: string, resourceId?: string) {
 
   return useMutation({
     mutationFn: () => deleteSecret(projectId, resourceId as string),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets"] })
-      qc.invalidateQueries({ queryKey: ["projects", projectId, "resources"]})
+    onSuccess: async () => {
+      const secretsKey = ["projects", projectId, "secrets"] as const
+      const resourcesKey = ["projects", projectId, "resources"] as const
+
+      // A list GET that started before the delete can land after setQueryData
+      // and put the deleted secret back until the next refetch.
+      await Promise.all([
+        qc.cancelQueries({ queryKey: secretsKey, exact: true }),
+        qc.cancelQueries({ queryKey: resourcesKey, exact: true }),
+      ])
+
+      if (resourceId) {
+        qc.setQueryData<SecretListResponse>(secretsKey, (old) => {
+          if (!old) return old
+          return {
+            ...old,
+            secrets: old.secrets.filter((secret) => secret.public_id !== resourceId),
+          }
+        })
+        qc.setQueryData<ProjectResourceListResponse>(resourcesKey, (old) => {
+          if (!old) return old
+          return {
+            ...old,
+            resources: old.resources.filter((resource) => resource.public_id !== resourceId),
+          }
+        })
+      }
+
+      void qc.invalidateQueries({ queryKey: secretsKey, exact: true })
+      void qc.invalidateQueries({ queryKey: resourcesKey, exact: true })
     },
   })
 }
@@ -705,8 +748,131 @@ export function useUpdateSecretMetadata(projectId: string, secretId: string) {
     mutationFn: (data: UpdateSecretMetadataRequest) => updateSecretMetadata(projectId, secretId, data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets", secretId] })
-    },  
+      qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets"] })
+    },
   })
+}
+
+export function useSecretModels(projectId: string, secretId?: string) {
+  const { isAuthenticated } = useAuth()
+
+  return useQuery<LLMModelListResponse>({
+    queryKey: ["projects", projectId, "secrets", secretId, "models"],
+    queryFn: () => getSecretModels(projectId, secretId as string),
+    enabled: isAuthenticated && !!projectId && !!secretId,
+  })
+}
+
+export function useSetSecretModels(projectId: string, secretId: string) {
+  const qc = useQueryClient()
+
+  return useMutation({
+    mutationFn: (models: string[]) => setSecretModels(projectId, secretId, models),
+    onSuccess: () => {
+      qc.invalidateQueries({
+        queryKey: ["projects", projectId, "secrets", secretId, "models"],
+      })
+    },
+  })
+}
+
+export interface ProjectLlmKey {
+  id: string
+  name: string
+  description?: string
+  preview: string
+  models: LLMModel[]
+  modelsPending: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export function useProjectLlmKeys(projectId: string) {
+  const { isAuthenticated } = useAuth()
+  const secretsQuery = useSecrets(projectId)
+  const secrets = secretsQuery.data?.secrets ?? []
+  // TODO: BACKEND_TODO: GET /projects/{id}/secrets does not include purpose or version digests.
+  // Each secret is loaded so LLM keys can be recognized by versions[].digest.
+  const detailQueries = useQueries({
+    queries: secrets.map((secret) => ({
+      queryKey: ["projects", projectId, "secrets", secret.public_id],
+      queryFn: () => getSecret(projectId, secret.public_id),
+      enabled: isAuthenticated && !!projectId,
+    })),
+  })
+  const llmSecrets = detailQueries
+    .map((query) => query.data)
+    .filter((secret): secret is SecretResponse => Boolean(secret && isLlmKeySecret(secret)))
+  const modelQueries = useQueries({
+    queries: llmSecrets.map((secret) => ({
+      queryKey: ["projects", projectId, "secrets", secret.public_id, "models"],
+      queryFn: () => getSecretModels(projectId, secret.public_id),
+      enabled: isAuthenticated && !!projectId,
+    })),
+  })
+  const keys = useMemo<ProjectLlmKey[]>(() => {
+    return llmSecrets
+      .map((secret, index) => ({
+        id: secret.public_id,
+        name: secret.name,
+        description: secret.description,
+        preview: formatKeyDigestPreview(getCurrentLlmKeyDigest(secret)),
+        models: modelQueries[index]?.data?.models ?? [],
+        modelsPending: modelQueries[index]?.isPending ?? false,
+        createdAt: secret.created_at,
+        updatedAt: secret.updated_at,
+      }))
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+  }, [llmSecrets, modelQueries])
+  const detailsPending = secrets.length > 0 && detailQueries.some((query) => query.isPending)
+  const isLoading = secretsQuery.isPending || detailsPending
+  const detailsFailed = detailQueries.some((query) => query.isError)
+
+  return {
+    keys,
+    isLoading,
+    isError: secretsQuery.isError || (!isLoading && keys.length === 0 && detailsFailed),
+    refetch: () => {
+      void secretsQuery.refetch()
+      for (const query of detailQueries) void query.refetch()
+    },
+  }
+}
+
+export function useProjectSecretCategories(
+  projectId: string,
+  secretIds: string[],
+  enabled = true,
+) {
+  const { isAuthenticated } = useAuth()
+  // TODO: BACKEND_TODO: GET /projects/{id}/secrets does not include purpose, version digests, or password_verifier.
+  // Each secret is loaded so the list can be split into LLM keys, database passwords, and user secrets.
+  const detailQueries = useQueries({
+    queries: secretIds.map((secretId) => ({
+      queryKey: ["projects", projectId, "secrets", secretId],
+      queryFn: () => getSecret(projectId, secretId),
+      enabled: isAuthenticated && enabled && !!projectId && !!secretId,
+    })),
+  })
+  const categoryById = useMemo(() => {
+    const categories = new Map<string, SecretCategory>()
+    secretIds.forEach((secretId, index) => {
+      const secret = detailQueries[index]?.data
+      if (!secret) return
+      categories.set(secretId, classifySecret(secret))
+    })
+    return categories
+  }, [detailQueries, secretIds])
+  // isLoading stays false for disabled queries; isPending does not.
+  const isClassifying = enabled && secretIds.length > 0 && detailQueries.some((query) => query.isLoading)
+  const hasError = detailQueries.some((query) => query.isError)
+  const refetchFailed = () => {
+    for (const query of detailQueries) {
+      if (query.isError) void query.refetch()
+    }
+  }
+
+  return { categoryById, isClassifying, hasError, refetchFailed }
 }
 
 export function useProjectTableCount(projectId: string) {
