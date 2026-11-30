@@ -33,6 +33,9 @@ export function isCommunityEdition(info: PlatformInfo | undefined): boolean {
 
 export const quickStartEnabled = import.meta.env.VITE_IS_ENABLE_QUICK_START === "true"
 
+// Databases, SQL explorer, and DB telemetry stay off until the flag is set.
+export const databasesEnabled = import.meta.env.VITE_IS_ENABLE_DATABASES === "true"
+
 export function hasCloudQuickStart(info: PlatformInfo | undefined): boolean {
   return quickStartEnabled && info?.edition === "enterprise" && info.deployment === "cloud"
 }

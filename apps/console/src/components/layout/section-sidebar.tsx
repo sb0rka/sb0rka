@@ -21,6 +21,8 @@ export interface SectionNavItem {
   isActive: boolean
   iconClassName?: string
   dividerBefore?: boolean
+  locked?: boolean
+  lockedBadge?: string
 }
 
 export interface SidebarCollapseProps {
@@ -62,6 +64,8 @@ export function SectionSidebar({
                 label={t(item.labelKey)}
                 active={item.isActive}
                 collapsed={collapsed}
+                locked={item.locked}
+                lockedBadge={item.lockedBadge}
               >
                 <Link to={item.href} aria-current={item.isActive ? "page" : undefined} />
               </SidebarItem>

@@ -22,11 +22,11 @@ import { LanguageSwitcher } from "@/components/language-switcher"
 import { useAuth } from "@/features/auth/auth-provider"
 import { useLogout } from "@/features/auth/hooks"
 import { useDatabase, useProject, useSecrets } from "@/features/projects/hooks"
-import { isProjectTab, type ProjectTab } from "@/features/projects/project-tabs"
+import { resolveProjectTab, type ProjectTab } from "@/features/projects/project-tabs"
 import { parseSecretFilter, secretsListHref } from "@/features/projects/secret-filters"
 import type { SectionNavItem } from "./section-sidebar"
 import { organizationsRoute } from "@/features/organizations/routes"
-import { isCommunityEdition, usePlatformInfo } from "@/features/system/info"
+import { databasesEnabled, isCommunityEdition, usePlatformInfo } from "@/features/system/info"
 
 const compactNavQuery = "(max-width: 379px)"
 
@@ -88,13 +88,11 @@ function useMobileProjectContext() {
     : ""
 
   const tabParam = searchParams.get("tab")
-  const activeTab: ProjectTab = databaseRouteMatch
+  const activeTab: ProjectTab = databasesEnabled && databaseRouteMatch
     ? "databases"
-    : metricDetailsMatch
+    : databasesEnabled && metricDetailsMatch
       ? "overview"
-      : isProjectTab(tabParam)
-        ? tabParam
-        : "overview"
+      : resolveProjectTab(tabParam)
 
   return {
     projectId,
@@ -211,6 +209,7 @@ function useMobileProjectHeader() {
 }
 
 function useMobileNavItems(): MobileNavItem[] {
+  const { t } = useTranslation()
   const location = useLocation()
   const platformInfo = usePlatformInfo()
   const subscriptionLocked = isCommunityEdition(platformInfo.data)
@@ -261,7 +260,9 @@ function useMobileNavItems(): MobileNavItem[] {
       labelKey: "tabs.databases",
       icon: Database,
       href: `/projects/${projectId}?tab=databases`,
-      isActive: isDatabasesActive,
+      isActive: databasesEnabled && isDatabasesActive,
+      locked: !databasesEnabled,
+      lockedBadge: databasesEnabled ? undefined : t("nav.soonBadge"),
     },
     {
       labelKey: "tabs.secrets",

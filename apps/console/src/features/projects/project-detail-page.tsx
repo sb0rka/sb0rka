@@ -3,7 +3,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
-import { useNavigate, useParams, useSearchParams } from "react-router-dom"
+import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import { Tabs } from "@sb0rka/ui"
 import { ApiError } from "@/lib/api-client"
@@ -33,7 +33,8 @@ import {
 import type { CreateSecretRequest, DatabaseResponse } from "./api"
 import { parseDraftTag } from "./parse-draft-tag"
 import { PageStagger } from "@/components/motion/page-entrance"
-import { isProjectTab, type ProjectTab } from "./project-tabs"
+import { databasesEnabled } from "@/features/system/info"
+import { isProjectTab, isProjectTabLocked, resolveProjectTab, type ProjectTab } from "./project-tabs"
 import { useToast } from "@sb0rka/ui"
 
 function useMdUp() {
@@ -55,8 +56,7 @@ export function ProjectDetailPage() {
   const isMdUp = useMdUp()
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get("tab")
-  const activeTab: ProjectTab =
-    isProjectTab(tabParam) ? tabParam : "overview"
+  const activeTab: ProjectTab = resolveProjectTab(tabParam)
 
   const { data: project, isLoading } = useProject(id)
   const { data: dbData } = useDatabases(id)
@@ -192,6 +192,10 @@ export function ProjectDetailPage() {
     onNewTagInputChange: setNewTagInput,
   }
 
+  if (isProjectTab(tabParam) && isProjectTabLocked(tabParam)) {
+    return <Navigate to={`/projects/${id}?tab=overview`} replace />
+  }
+
   if (isLoading) {
     return (
       <div className="flex flex-1 items-center justify-center min-h-[500px]">
@@ -212,31 +216,39 @@ export function ProjectDetailPage() {
     <PageStagger className="flex flex-col gap-6">
       <Tabs
         value={activeTab}
-        onValueChange={(value) => setSearchParams({ tab: value })}
+        onValueChange={(value) => {
+          if (isProjectTab(value) && isProjectTabLocked(value)) return
+          setSearchParams({ tab: value })
+        }}
       >
 
         <OverviewTab
           dbCount={dbCount}
           secretCount={secretCount}
-          metricsTimeseries={metricsTimeseries}
-          onOpenDatabases={() => setSearchParams({ tab: "databases" })}
+          showDatabases={databasesEnabled}
+          metricsTimeseries={databasesEnabled ? metricsTimeseries : undefined}
+          onOpenDatabases={
+            databasesEnabled ? () => setSearchParams({ tab: "databases" }) : undefined
+          }
           onOpenSecrets={() => setSearchParams({ tab: "secrets" })}
           onOpenMetricDetail={
-            isMdUp
+            databasesEnabled && isMdUp
               ? (metric) => navigate(`/projects/${id}/metrics/${metric}`)
               : undefined
           }
         />
         <ModelsTab key={id} projectId={id} />
-        <DatabasesTab
-          projectId={id}
-          databases={databases}
-          resourceTimestampsById={resourceTimestampsById}
-          createForm={createDatabaseForm}
-          createActions={createDatabaseActions}
-          onOpenDatabaseDetails={openDatabaseDetails}
-        />
-        <DataExplorerTab />
+        {databasesEnabled && (
+          <DatabasesTab
+            projectId={id}
+            databases={databases}
+            resourceTimestampsById={resourceTimestampsById}
+            createForm={createDatabaseForm}
+            createActions={createDatabaseActions}
+            onOpenDatabaseDetails={openDatabaseDetails}
+          />
+        )}
+        {databasesEnabled && <DataExplorerTab />}
         <SecretsTab
           projectId={id}
           secretRows={secretRows}

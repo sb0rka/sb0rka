@@ -33,7 +33,7 @@ import { LoginPage } from "@/features/auth/login-page"
 import { RegisterPage } from "@/features/auth/register-page"
 import { ConsentEntry } from "@/features/auth/consent-page"
 import { MobileDataExplorerPage } from "./features/projects/mobile-data-explorer-page"
-import { isCommunityEdition, quickStartEnabled, usePlatformInfo } from "@/features/system/info"
+import { databasesEnabled, isCommunityEdition, quickStartEnabled, usePlatformInfo } from "@/features/system/info"
 import "@/lib/i18n"
 
 function SubscriptionGate() {
@@ -78,10 +78,12 @@ export default function App() {
                         </Route>
                       </Route>
                       <Route element={<RequireAuth />}>
-                        <Route
-                          path="/projects/:id/mobile-data-explorer"
-                          element={<MobileDataExplorerPage />}
-                        />
+                        {databasesEnabled && (
+                          <Route
+                            path="/projects/:id/mobile-data-explorer"
+                            element={<MobileDataExplorerPage />}
+                          />
+                        )}
                         <Route element={<AppLayout />}>
                           {quickStartEnabled && <Route path="/quick-start" element={<QuickStartPage />} />}
                           <Route element={<AccountEntryRoute />}>
@@ -97,15 +99,21 @@ export default function App() {
                           <Route path="/integrations" element={<IntegrationsPage />} />
                           <Route path="/profile" element={<ProfilePage />} />
                           <Route path="/projects/:id" element={<ProjectDetailPage />} />
-                          <Route
-                            path="/projects/:id/databases/:resourceId/query"
-                            element={<DatabaseQueryPage />}
-                          />
-                          <Route
-                            path="/projects/:id/databases/:resourceId"
-                            element={<DatabaseDetailPage />}
-                          />
-                          <Route path="/projects/:id/metrics/:metric" element={<MetricDetailPage />} />
+                          {databasesEnabled && (
+                            <Route
+                              path="/projects/:id/databases/:resourceId/query"
+                              element={<DatabaseQueryPage />}
+                            />
+                          )}
+                          {databasesEnabled && (
+                            <Route
+                              path="/projects/:id/databases/:resourceId"
+                              element={<DatabaseDetailPage />}
+                            />
+                          )}
+                          {databasesEnabled && (
+                            <Route path="/projects/:id/metrics/:metric" element={<MetricDetailPage />} />
+                          )}
                           <Route path="*" element={<Navigate to="/projects" replace />} />
                         </Route>
                       </Route>

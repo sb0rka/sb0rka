@@ -11,7 +11,8 @@ import { MobileRootNav } from "./mobile-root-nav"
 import { LayoutProvider, useLayoutContext } from "./layout-context"
 import { useDatabase, useProject, useSecrets } from "@/features/projects/hooks"
 import { parseSecretFilter, secretsListHref } from "@/features/projects/secret-filters"
-import { isProjectTab, projectTabIcon, type ProjectTab } from "@/features/projects/project-tabs"
+import { projectTabIcon, resolveProjectTab, type ProjectTab } from "@/features/projects/project-tabs"
+import { databasesEnabled } from "@/features/system/info"
 import { ScrollArea } from "@sb0rka/ui"
 
 const DATA_EXPLORER_NARROW_MAX_WIDTH = 1439
@@ -70,11 +71,9 @@ function AppLayoutContent() {
     ""
   const resourceId = databaseDetailsMatch?.params.resourceId?.trim()
   const tabParam = searchParams.get("tab")
-  const activeTab: ProjectTab = databaseDetailsMatch
+  const activeTab: ProjectTab = databasesEnabled && databaseDetailsMatch
     ? "databases"
-    : isProjectTab(tabParam)
-      ? tabParam
-      : "overview"
+    : resolveProjectTab(tabParam)
   const { data: project } = useProject(projectId)
   const { data: database } = useDatabase(projectId, resourceId)
   const { data: secretsData } = useSecrets(projectId)
@@ -121,7 +120,7 @@ function AppLayoutContent() {
                 icon: projectTabIcon["data-explorer"],
               },
             ]
-          : databaseDetailsMatch
+          : databasesEnabled && databaseDetailsMatch
             ? [
                 {
                   label: tabLabelById.databases,
@@ -183,6 +182,7 @@ function AppLayoutContent() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [sectionSidebarCollapsed, setSectionSidebarCollapsed] = useState(false)
   const autoCollapseProjectSidebar =
+    databasesEnabled &&
     activeTab === "data-explorer" &&
     dataExplorerAiPanelOpen &&
     isDataExplorerNarrowViewport
