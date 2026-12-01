@@ -39,16 +39,15 @@ export function ProjectSidebar({
       : resolveProjectTab(tabParam)
 
   const items = PROJECT_TABS.map((tab) => {
-    const locked = isProjectTabLocked(tab)
+    const soon = isProjectTabLocked(tab)
     return {
       href: `/projects/${id}?tab=${tab}`,
       labelKey: tab === "data-explorer" ? "tabs.dataExplorer" : "tabs." + tab,
       icon: projectTabIcon[tab],
-      iconClassName: locked ? undefined : iconHoverClass[tab],
-      isActive: !locked && activeTab === tab,
+      iconClassName: soon ? undefined : iconHoverClass[tab],
+      isActive: !soon && activeTab === tab,
       dividerBefore: tab === "settings",
-      locked,
-      lockedBadge: locked ? t("nav.soonBadge") : undefined,
+      soonBadge: soon ? t("nav.soonBadge") : undefined,
     }
   })
 

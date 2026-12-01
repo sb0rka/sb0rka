@@ -54,6 +54,7 @@ type MobileNavItem = {
   isActive: boolean
   locked?: boolean
   lockedBadge?: string
+  soonBadge?: string
   upgradeLabel?: string
   upgradeHref?: string
 }
@@ -98,9 +99,9 @@ function useMobileProjectContext() {
     projectId,
     isProjectView,
     activeTab,
-    databaseQueryMatch,
-    databaseDetailsMatch,
-    metricDetailsMatch,
+    databaseQueryMatch: databasesEnabled ? databaseQueryMatch : null,
+    databaseDetailsMatch: databasesEnabled ? databaseDetailsMatch : null,
+    metricDetailsMatch: databasesEnabled ? metricDetailsMatch : null,
     projectMatch,
   }
 }
@@ -261,8 +262,7 @@ function useMobileNavItems(): MobileNavItem[] {
       icon: Database,
       href: `/projects/${projectId}?tab=databases`,
       isActive: databasesEnabled && isDatabasesActive,
-      locked: !databasesEnabled,
-      lockedBadge: databasesEnabled ? undefined : t("nav.soonBadge"),
+      soonBadge: databasesEnabled ? undefined : t("nav.soonBadge"),
     },
     {
       labelKey: "tabs.secrets",
@@ -374,12 +374,38 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
         <div className={cn("grid gap-1", mobileNavItems.length === 4 ? "grid-cols-4" : "grid-cols-3")}>
           {mobileNavItems.map((item) => {
             const label = item.label ?? t(item.labelKey!)
+            const displayLabel = compactNav && item.compactLabelKey ? t(item.compactLabelKey) : label
+            if (item.soonBadge) {
+              const Icon = item.icon
+              return (
+                <div key={item.href} className="relative min-w-0">
+                  <div
+                    className={cn(
+                      "flex min-h-12 w-full cursor-default flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-muted-foreground opacity-50",
+                      title ? undefined : "px-0.5 max-[399px]:text-[10px]",
+                    )}
+                    aria-disabled="true"
+                  >
+                    {Icon ? <Icon className="size-4" /> : null}
+                    <span className="max-w-full truncate">{displayLabel}</span>
+                    <span className="sr-only">, {item.soonBadge}</span>
+                  </div>
+                  <Badge
+                    variant="inactive"
+                    aria-hidden
+                    className="pointer-events-none absolute -right-1 -top-2 px-1.5"
+                  >
+                    {item.soonBadge}
+                  </Badge>
+                </div>
+              )
+            }
             return (
               <MobileNavTab
                 key={item.href}
                 asChild
                 icon={item.icon}
-                label={compactNav && item.compactLabelKey ? t(item.compactLabelKey) : label}
+                label={displayLabel}
                 active={item.isActive}
                 locked={item.locked}
                 lockedBadge={

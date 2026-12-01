@@ -179,7 +179,7 @@ export function useDatabaseStatusToasts(projectId: string, databases: DatabaseRe
     queries: databases.map((db) => ({
       queryKey: ["projects", projectId, "resources", db.public_id, "database"],
       queryFn: () => getDatabase(projectId, db.public_id),
-      enabled: isAuthenticated && !!projectId,
+      enabled: databasesEnabled && isAuthenticated && !!projectId,
       refetchInterval: (query: {
         state: { data?: DatabaseResponse }
       }) => {
@@ -272,7 +272,7 @@ export function useDatabaseUri(
   return useQuery<string>({
     queryKey: ["projects", projectId, "resources", resourceId, "database", "uri"],
     queryFn: () => getDatabaseUri(projectId, resourceId as string),
-    enabled: isAuthenticated && !!projectId && resourceId !== undefined && enabled,
+    enabled: databasesEnabled && isAuthenticated && !!projectId && resourceId !== undefined && enabled,
   })
 }
 
@@ -366,7 +366,7 @@ export function useDataExplorerSchema(projectId: string) {
 
       return out
     },
-    enabled: isAuthenticated && !!projectId,
+    enabled: databasesEnabled && isAuthenticated && !!projectId,
   })
 }
 
@@ -408,7 +408,7 @@ export function useDataExplorerDatabaseHealth(projectId: string) {
 
       return checks
     },
-    enabled: isAuthenticated && !!projectId,
+    enabled: databasesEnabled && isAuthenticated && !!projectId,
     refetchInterval: DATABASE_HEALTH_CHECK_INTERVAL_MS,
   })
 }
@@ -888,7 +888,7 @@ export function useProjectTableCount(projectId: string) {
       )
       return results.reduce((sum, r) => sum + r.tables.length, 0)
     },
-    enabled: databases.length > 0,
+    enabled: databasesEnabled && databases.length > 0,
   })
 }
 
