@@ -1,0 +1,21 @@
+@import "../src/styles/variables.css";
+@import "../src/styles/base.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Alpha toast colors live in the console stylesheet, not in the library tokens. */
+@layer base {
+  :root {
+    --alpha-toast-bg: #fff0f0;
+    --alpha-toast-border: #ffe0e1;
+    --alpha-toast-foreground: #e60000;
+  }
+
+  .dark {
+    --alpha-toast-bg: #2d0607;
+    --alpha-toast-border: #4d0408;
+    --alpha-toast-foreground: #ff9ea1;
+  }
+}

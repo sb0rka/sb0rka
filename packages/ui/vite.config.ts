@@ -20,7 +20,8 @@ export default defineConfig({
     dts({
       insertTypesEntry: true,
       include: ["src"],
-      exclude: ["src/styles/**"],
+      // Stories are the playground only. They must not become public .d.ts files.
+      exclude: ["src/styles/**", "src/**/*.stories.ts", "src/**/*.stories.tsx"],
       tsconfigPath: "./tsconfig.app.json",
     }),
     {
