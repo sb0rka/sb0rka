@@ -336,7 +336,7 @@ const resources = {
           fallbackError: "Не удалось создать аккаунт, попробуйте снова",
           hasAccount: "Уже есть аккаунт?",
           loginLink: "Войти",
-          termsOfUseAndPublicOfferLabel: "Регистрируясь, я соглашаюсь с <terms>Правилами пользования</terms> и <offer>Публичной офертой</offer>.",
+          serviceTermsAndPersonalDataPolicyLabel: "Регистрируясь, я принимаю <offer>Условия использования сервиса</offer> и ознакомлен с <policy>Политикой обработки персональных данных</policy>.",
         },
         captcha: {
           loading: "Загрузка капчи…",
@@ -1394,7 +1394,7 @@ const resources = {
           fallbackError: "Unable to create account, please try again",
           hasAccount: "Already have an account?",
           loginLink: "Log in",
-          termsOfUseAndPublicOfferLabel: "By signing up, I agree to the <terms>Terms of Use</terms> and <offer>Public Offer</offer>.",
+          serviceTermsAndPersonalDataPolicyLabel: "By signing up, I accept the <offer>Terms of Service</offer> and acknowledge the <policy>Personal Data Processing Policy</policy>.",
         },
         captcha: {
           loading: "Loading captcha…",

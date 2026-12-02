@@ -24,7 +24,7 @@ import { PageStagger, SlideIn } from "@/components/motion/page-entrance"
 import { CaptchaGate } from "./captcha-gate"
 
 const SHOW_INVITE_TOKEN = import.meta.env.VITE_SHOW_INVITE_TOKEN === "true"
-const SHOW_TERMS_OF_USE_AND_PUBLIC_OFFER = import.meta.env.VITE_TERMS_OF_USE_LINK && import.meta.env.VITE_PUBLIC_OFFER_LINK
+const SHOW_SERVICE_TERMS_AND_PERSONAL_DATA_POLICY = import.meta.env.VITE_PERSONAL_DATA_POLICY_LINK && import.meta.env.VITE_PUBLIC_OFFER_LINK
 
 const legalLinkClass = "underline underline-offset-2 hover:text-foreground"
 
@@ -39,7 +39,7 @@ export function RegisterPage() {
   const [captchaToken, setCaptchaToken] = useState<string>("")
   const sitekey = import.meta.env.VITE_CAPTCHA_SITEKEY?.trim() ?? ""
   const [clientError, setClientError] = useState("")
-  const [termsOfUseAndPublicOffer, setTermsOfUseAndPublicOffer] = useState(false)
+  const [serviceTermsAndPersonalDataPolicy, setServiceTermsAndPersonalDataPolicy] = useState(false)
   
   const [searchParams] = useSearchParams()
   const emailParam = searchParams.get("email")?.trim() || null
@@ -191,32 +191,32 @@ export function RegisterPage() {
           </CardContent>
 
           <CardFooter>
-            {SHOW_TERMS_OF_USE_AND_PUBLIC_OFFER && (
+            {SHOW_SERVICE_TERMS_AND_PERSONAL_DATA_POLICY && (
               <div className="flex gap-2 items-center mt-0.5">
                 <Checkbox
-                  id="terms-of-use-and-public-offer"
-                  aria-labelledby="terms-of-use-and-public-offer-label"
-                  checked={termsOfUseAndPublicOffer}
-                  onCheckedChange={(checked) => setTermsOfUseAndPublicOffer(Boolean(checked))}
+                  id="service-terms-and-personal-data-policy"
+                  aria-labelledby="service-terms-and-personal-data-policy-label"
+                  checked={serviceTermsAndPersonalDataPolicy}
+                  onCheckedChange={(checked) => setServiceTermsAndPersonalDataPolicy(Boolean(checked))}
                 />
                 <span
-                  id="terms-of-use-and-public-offer-label"
+                  id="service-terms-and-personal-data-policy-label"
                   className="text-xs text-muted-foreground"
                 >
                   <Trans
-                    i18nKey="auth.register.termsOfUseAndPublicOfferLabel"
+                    i18nKey="auth.register.serviceTermsAndPersonalDataPolicyLabel"
                     components={{
-                      terms: (
+                      offer: (
                         <a
-                          href={import.meta.env.VITE_TERMS_OF_USE_LINK}
+                          href={import.meta.env.VITE_PUBLIC_OFFER_LINK}
                           target="_blank"
                           rel="noopener noreferrer"
                           className={legalLinkClass}
                         />
                       ),
-                      offer: (
+                      policy: (
                         <a
-                          href={import.meta.env.VITE_PUBLIC_OFFER_LINK}
+                          href={import.meta.env.VITE_PERSONAL_DATA_POLICY_LINK}
                           target="_blank"
                           rel="noopener noreferrer"
                           className={legalLinkClass}
@@ -232,7 +232,7 @@ export function RegisterPage() {
               type="submit"
               form="register-form"
               className="w-full"
-              disabled={signupMutation.isPending || (SHOW_TERMS_OF_USE_AND_PUBLIC_OFFER ? !termsOfUseAndPublicOffer : false)}
+              disabled={signupMutation.isPending || (SHOW_SERVICE_TERMS_AND_PERSONAL_DATA_POLICY ? !serviceTermsAndPersonalDataPolicy : false)}
             >
               {signupMutation.isPending
                 ? t("auth.register.submitting")
