@@ -126,7 +126,7 @@ export function CapabilityIcons({
     return <span className="text-sm text-muted-foreground">{t("common.notAvailable")}</span>
   }
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1">
       {capabilities.map((capability) => {
         const Icon = CAPABILITY_ICONS[capability]
         const label = labels[capability]
@@ -138,7 +138,7 @@ export function CapabilityIcons({
                 aria-label={label}
                 className="inline-flex rounded-sm text-muted-foreground/80 outline-none transition-colors group-hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
               >
-                <Icon className="size-4" strokeWidth={1.5} aria-hidden />
+                <Icon className="size-3.5" strokeWidth={1.5} aria-hidden />
               </span>
             </TooltipTrigger>
             <TooltipContent>{label}</TooltipContent>
@@ -230,11 +230,13 @@ export function ExpandControl({
   name,
   detailsId,
   onToggle,
+  className,
 }: {
   expanded: boolean
   name: string
   detailsId: string
   onToggle: () => void
+  className?: string
 }) {
   const { t } = useTranslation()
   return (
@@ -254,7 +256,10 @@ export function ExpandControl({
           onToggle()
         }
       }}
-      className="flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+      className={cn(
+        "flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
+        className,
+      )}
     >
       <ChevronDown className={cn("size-4 transition-transform", expanded && "rotate-180")} aria-hidden />
     </div>

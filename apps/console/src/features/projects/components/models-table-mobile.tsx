@@ -60,7 +60,7 @@ export function ModelsTableMobile({
         <div key={model.id} className={cn(index < models.length - 1 && "border-b border-border")}>
           <div
             className={cn(
-              "group flex min-h-12 cursor-pointer items-start gap-3 py-3 hover:bg-muted",
+              "group flex min-h-12 cursor-pointer items-start gap-3 py-2 hover:bg-muted",
               flush ? "px-0" : "px-4",
               expanded && "bg-muted/25",
             )}
@@ -68,7 +68,7 @@ export function ModelsTableMobile({
           >
             {selection ? (
               <div
-                className="pt-0.5"
+                className="flex h-5 items-center"
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={(event) => event.stopPropagation()}
               >
@@ -84,11 +84,13 @@ export function ModelsTableMobile({
               <p className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">
                 {formatTokenCount(model.specifications?.limit?.context) ?? t("common.notAvailable")}
                 {" · "}
+                {t("models.priceLine.input")}{" "}
                 {formatModelPrice(model.pricing?.input_per_1m, currency) ?? t("common.notAvailable")}
                 {" / "}
+                {t("models.priceLine.output")}{" "}
                 {formatModelPrice(model.pricing?.output_per_1m, currency) ?? t("common.notAvailable")}
               </p>
-              <div className="mt-2">
+              <div className="mt-1.5">
                 <CapabilityIcons model={model} labels={labels} />
               </div>
             </div>
@@ -97,6 +99,7 @@ export function ModelsTableMobile({
               name={name}
               detailsId={detailsId}
               onToggle={() => onToggleExpanded(model.id)}
+              className="h-5 w-8"
             />
           </div>
           {expanded ? (

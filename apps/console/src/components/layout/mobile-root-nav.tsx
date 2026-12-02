@@ -258,7 +258,7 @@ function useMobileNavItems(): MobileNavItem[] {
       isActive: activeTab === "models",
     },
     {
-      labelKey: "tabs.databases",
+      labelKey: "tabs.databasesShort",
       icon: Database,
       href: `/projects/${projectId}?tab=databases`,
       isActive: databasesEnabled && isDatabasesActive,

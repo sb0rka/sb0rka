@@ -268,6 +268,7 @@ const resources = {
         overview: "Обзор",
         models: "Модели",
         databases: "Базы Данных",
+        databasesShort: "Базы",
         dataExplorer: "SQL Навигатор",
         secrets: "Секреты",
         settings: "Настройки",
@@ -672,6 +673,10 @@ const resources = {
           context: "Контекст",
           input: "Вход / 1M",
           output: "Выход / 1M",
+        },
+        priceLine: {
+          input: "Вход",
+          output: "Выход",
         },
         sort: {
           name: "Название",
@@ -1330,6 +1335,7 @@ const resources = {
         overview: "Overview",
         models: "Models",
         databases: "Databases",
+        databasesShort: "Databases",
         dataExplorer: "SQL Explorer",
         secrets: "Secrets",
         settings: "Settings",
@@ -1730,6 +1736,10 @@ const resources = {
           context: "Context",
           input: "Input / 1M",
           output: "Output / 1M",
+        },
+        priceLine: {
+          input: "Input",
+          output: "Output",
         },
         sort: {
           name: "Name",

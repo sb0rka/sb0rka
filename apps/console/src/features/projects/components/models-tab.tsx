@@ -125,23 +125,34 @@ function ModelsToolbar({ projectId, ...actions }: ModelsActionsProps) {
   )
 }
 
-// Sits in the gap above the floating tab pill. The catalog height calc
-// reserves this stack so the list ends above the bar instead of under it.
+// 4.375rem is the tab pill's border box (62px) plus 8px, so the row shares
+// the pill's outer edges and clears it by that gap. The wash stays opaque
+// through the whole stack and only fades above the buttons.
 function ModelsMobileActionBar({ projectId, ...actions }: ModelsActionsProps) {
   const { t } = useTranslation()
   return (
-    <div className="fixed inset-x-3 bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+4.375rem)] z-30 flex items-center gap-2 rounded-2xl border border-border bg-[var(--mobile-chrome-bg)] p-1.5 shadow-lg md:hidden">
-      <Button variant="outline" className="h-12 w-12 shrink-0 rounded-xl px-0 min-[360px]:w-auto min-[360px]:px-3" asChild>
-        <Link to={secretsListHref(projectId, "llm")} aria-label={t("models.keys.title")}>
-          <KeyRound className="size-4" aria-hidden />
-          <span className="max-[359px]:sr-only min-[360px]:ml-2">{t("models.keys.title")}</span>
-        </Link>
-      </Button>
-      <CreateKeyControl
-        {...actions}
-        className="min-w-0 flex-1"
-        buttonClassName="h-12 w-full rounded-xl px-3"
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[calc(max(env(safe-area-inset-bottom),0.75rem)+9.375rem)] md:hidden">
+      <div
+        aria-hidden
+        className="absolute inset-0"
+        style={{
+          backgroundImage:
+            "linear-gradient(to top, var(--background) 0, var(--background) calc(100% - 2rem), transparent 100%)",
+        }}
       />
+      <div className="pointer-events-auto absolute inset-x-3 bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+4.375rem)] flex items-center gap-2">
+        <Button variant="outline" className="h-12 w-12 shrink-0 rounded-xl px-0 min-[360px]:w-auto min-[360px]:px-3" asChild>
+          <Link to={secretsListHref(projectId, "llm")} aria-label={t("models.keys.title")}>
+            <KeyRound className="size-4" aria-hidden />
+            <span className="max-[359px]:sr-only min-[360px]:ml-2">{t("models.keys.title")}</span>
+          </Link>
+        </Button>
+        <CreateKeyControl
+          {...actions}
+          className="min-w-0 flex-1"
+          buttonClassName="h-12 w-full rounded-xl px-3"
+        />
+      </div>
     </div>
   )
 }
