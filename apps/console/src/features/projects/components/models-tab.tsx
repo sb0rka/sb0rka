@@ -37,58 +37,107 @@ function modelsSearchParams(
   return next
 }
 
-function ModelsToolbar({
-  projectId,
-  canCreate,
-  showCount,
-  selectedCount,
-  showDisabledHint,
-  onAdd,
-}: {
+type ModelsActionsProps = {
   projectId: string
   canCreate: boolean
   showCount: boolean
   selectedCount: number
   showDisabledHint: boolean
   onAdd: () => void
-}) {
+}
+
+function CreateKeyButton({
+  canCreate,
+  showCount,
+  selectedCount,
+  onAdd,
+  className,
+}: Omit<ModelsActionsProps, "projectId" | "showDisabledHint"> & { className?: string }) {
   const { t } = useTranslation()
-  const addKeyButton = (
-    <Button type="button" disabled={!canCreate} onClick={onAdd}>
-      <Plus className="mr-2 size-4" aria-hidden />
-      <span>{t("models.keys.add")}</span>
+  return (
+    <Button type="button" disabled={!canCreate} onClick={onAdd} className={className}>
+      <Plus className="mr-2 size-4 shrink-0" aria-hidden />
+      <span className="min-w-0 truncate">{t("models.keys.add")}</span>
       {showCount ? (
-        <span className="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary-foreground px-1.5 font-mono text-[11px] font-medium leading-none tabular-nums text-primary">
+        <span className="ml-2 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary-foreground px-1.5 font-mono text-[11px] font-medium leading-none tabular-nums text-primary">
           {selectedCount}
         </span>
       ) : null}
     </Button>
   )
+}
+
+function CreateKeyControl({
+  canCreate,
+  showCount,
+  selectedCount,
+  showDisabledHint,
+  onAdd,
+  className,
+  buttonClassName,
+}: Omit<ModelsActionsProps, "projectId"> & { className?: string; buttonClassName?: string }) {
+  const { t } = useTranslation()
+  const button = (
+    <CreateKeyButton
+      canCreate={canCreate}
+      showCount={showCount}
+      selectedCount={selectedCount}
+      onAdd={onAdd}
+      className={buttonClassName}
+    />
+  )
+  if (!showDisabledHint) return <div className={className}>{button}</div>
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className={cn("inline-flex", className)} tabIndex={0}>
+          {button}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{t("models.createDisabledHint")}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+function ModelsToolbar({ projectId, ...actions }: ModelsActionsProps) {
+  const { t } = useTranslation()
 
   return (
     <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
         <h2 className="text-2xl font-semibold tracking-tight">{t("tabs.models")}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t("models.createViewDescription")}</p>
+        <p className="mt-1 hidden text-sm text-muted-foreground md:block">{t("models.createViewDescription")}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2 self-start">
+      <div className="hidden flex-wrap items-center gap-2 self-start md:flex">
         <Button variant="outline" asChild>
           <Link to={secretsListHref(projectId, "llm")}>
             <KeyRound className="mr-2 size-4" aria-hidden />
             {t("models.keys.title")}
           </Link>
         </Button>
-        {showDisabledHint ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="inline-flex" tabIndex={0}>
-                {addKeyButton}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>{t("models.createDisabledHint")}</TooltipContent>
-          </Tooltip>
-        ) : addKeyButton}
+        <CreateKeyControl {...actions} />
       </div>
+    </div>
+  )
+}
+
+// Sits in the gap above the floating tab pill. The catalog height calc
+// reserves this stack so the list ends above the bar instead of under it.
+function ModelsMobileActionBar({ projectId, ...actions }: ModelsActionsProps) {
+  const { t } = useTranslation()
+  return (
+    <div className="fixed inset-x-3 bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+4.375rem)] z-30 flex items-center gap-2 rounded-2xl border border-border bg-[var(--mobile-chrome-bg)] p-1.5 shadow-lg md:hidden">
+      <Button variant="outline" className="h-12 w-12 shrink-0 rounded-xl px-0 min-[360px]:w-auto min-[360px]:px-3" asChild>
+        <Link to={secretsListHref(projectId, "llm")} aria-label={t("models.keys.title")}>
+          <KeyRound className="size-4" aria-hidden />
+          <span className="max-[359px]:sr-only min-[360px]:ml-2">{t("models.keys.title")}</span>
+        </Link>
+      </Button>
+      <CreateKeyControl
+        {...actions}
+        className="min-w-0 flex-1"
+        buttonClassName="h-12 w-full rounded-xl px-3"
+      />
     </div>
   )
 }
@@ -124,23 +173,26 @@ function ModelsCatalog({ projectId }: { projectId: string }) {
     setSearchParams(next)
   }
 
-  const toolbar = (
-    <ModelsToolbar
-      projectId={projectId}
-      canCreate={canCreate}
-      showCount={showCount}
-      selectedCount={selectedModels.length}
-      showDisabledHint={showDisabledHint}
-      onAdd={() => setDialogOpen(true)}
-    />
-  )
+  const actions = {
+    projectId,
+    canCreate,
+    showCount,
+    selectedCount: selectedModels.length,
+    showDisabledHint,
+    onAdd: () => setDialogOpen(true),
+  }
+  const toolbar = <ModelsToolbar {...actions} />
+  const mobileActionBar = <ModelsMobileActionBar {...actions} />
 
   if (showAssembling) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-hidden">
-        {toolbar}
-        <AssemblingLoader className="min-h-0 flex-1 py-0" />
-      </div>
+      <>
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-hidden">
+          {toolbar}
+          <AssemblingLoader className="min-h-0 flex-1 py-0" />
+        </div>
+        {mobileActionBar}
+      </>
     )
   }
 
@@ -149,7 +201,7 @@ function ModelsCatalog({ projectId }: { projectId: string }) {
       <PageStagger className="flex min-h-0 flex-1 flex-col gap-6 overflow-hidden">
         <SlideIn>{toolbar}</SlideIn>
         <SlideIn className="flex h-0 min-h-0 flex-1 flex-col">
-          <Card className="flex h-0 min-h-0 flex-1 flex-col overflow-hidden">
+          <Card className="flex h-0 min-h-0 flex-1 flex-col overflow-hidden rounded-none border-0 bg-transparent shadow-none md:rounded-lg md:border md:bg-card md:shadow-sm">
             <CardContent className="flex h-0 min-h-0 flex-1 flex-col p-0">
               <ModelsTable
                 models={models}
@@ -159,11 +211,13 @@ function ModelsCatalog({ projectId }: { projectId: string }) {
                 filterable
                 searchable
                 layout="fill"
+                flush
               />
             </CardContent>
           </Card>
         </SlideIn>
       </PageStagger>
+      {mobileActionBar}
       <CreateLlmKeyDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
@@ -188,8 +242,11 @@ export function ModelsTab({ projectId }: { projectId: string }) {
       value="models"
       className={cn(
         "flex flex-col gap-6 data-[state=inactive]:hidden",
+        // 11rem cleared the header and the tab pill. The extra 3.25rem is how
+        // far the action bar hangs into that box; max(safe-area, 0.75rem)
+        // matches the pill's bottom offset.
         !keyId &&
-          "h-[calc(100dvh-11rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] min-h-0 overflow-hidden md:h-[calc(100dvh-7.25rem)]",
+          "h-[calc(100dvh-14.25rem-env(safe-area-inset-top,0px)-max(env(safe-area-inset-bottom),0.75rem))] min-h-0 overflow-hidden md:h-[calc(100dvh-7.25rem)]",
       )}
     >
       {keyId ? (

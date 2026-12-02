@@ -35,6 +35,8 @@ export interface ModelsTableProps {
   layout?: "fill" | "auto"
   maxHeightClassName?: string
   className?: string
+  /** Phone catalog sits on the page inset, so the card frame and its inner padding go away. */
+  flush?: boolean
 }
 
 export function ModelsTable({
@@ -51,6 +53,7 @@ export function ModelsTable({
   layout = "auto",
   maxHeightClassName,
   className,
+  flush = false,
 }: ModelsTableProps) {
   const { t, i18n } = useTranslation()
   const labels = useCapabilityLabels()
@@ -124,9 +127,11 @@ export function ModelsTable({
     selection.onChange(next)
   }
 
+  const inset = flush ? "py-6 md:p-6" : "p-6"
+
   if (isLoading) {
     return (
-      <p role="status" className={cn("p-6 text-sm text-muted-foreground", className)}>
+      <p role="status" className={cn(inset, "text-sm text-muted-foreground", className)}>
         {t("common.loading")}
       </p>
     )
@@ -134,7 +139,7 @@ export function ModelsTable({
 
   if (isError) {
     return (
-      <div role="alert" className={cn("flex flex-col items-start gap-3 p-6", className)}>
+      <div role="alert" className={cn("flex flex-col items-start gap-3", inset, className)}>
         <p className="text-sm text-destructive">{t("models.loadError")}</p>
         {onRetry ? (
           <Button type="button" variant="outline" onClick={onRetry}>
@@ -147,7 +152,7 @@ export function ModelsTable({
 
   if (models.length === 0) {
     return (
-      <p className={cn("p-6 text-sm text-muted-foreground", className)}>
+      <p className={cn(inset, "text-sm text-muted-foreground", className)}>
         {emptyMessage ?? t("models.empty")}
       </p>
     )
@@ -178,6 +183,7 @@ export function ModelsTable({
             selected: allowedCount,
             notAllowed: models.length - allowedCount,
           }}
+          flush={flush}
         />
       ) : null}
       <div
@@ -195,6 +201,7 @@ export function ModelsTable({
           currency={currency}
           layout={layout}
           maxHeightClassName={maxHeightClassName}
+          flush={flush}
         />
         <ModelsTableDesktop
           models={sorted}

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { Checkbox, cn, ScrollArea } from "@sb0rka/ui"
+import { Checkbox, cn } from "@sb0rka/ui"
 import type { LLMModel } from "../api"
 import {
   formatModelPrice,
@@ -26,6 +26,7 @@ export function ModelsTableMobile({
   currency,
   layout,
   maxHeightClassName,
+  flush = false,
 }: {
   models: LLMModel[]
   expandedIds: ReadonlySet<string>
@@ -35,6 +36,7 @@ export function ModelsTableMobile({
   currency: ModelCurrency
   layout: "fill" | "auto"
   maxHeightClassName?: string
+  flush?: boolean
 }) {
   const { t } = useTranslation()
   const bounded = layout === "auto" && Boolean(maxHeightClassName)
@@ -48,7 +50,7 @@ export function ModelsTableMobile({
   }
 
   const rows = models.length === 0 ? (
-    <p className="px-4 py-8 text-xs text-muted-foreground">{t("models.emptyFiltered")}</p>
+    <p className={cn("py-8 text-xs text-muted-foreground", flush ? "px-0" : "px-4")}>{t("models.emptyFiltered")}</p>
   ) : (
     models.map((model, index) => {
       const expanded = expandedIds.has(model.id)
@@ -58,7 +60,8 @@ export function ModelsTableMobile({
         <div key={model.id} className={cn(index < models.length - 1 && "border-b border-border")}>
           <div
             className={cn(
-              "group flex min-h-12 cursor-pointer items-start gap-3 px-4 py-3 hover:bg-muted",
+              "group flex min-h-12 cursor-pointer items-start gap-3 py-3 hover:bg-muted",
+              flush ? "px-0" : "px-4",
               expanded && "bg-muted/25",
             )}
             onClick={() => onToggleExpanded(model.id)}
@@ -97,7 +100,7 @@ export function ModelsTableMobile({
             />
           </div>
           {expanded ? (
-            <DatasheetDetails model={model} detailsId={detailsId} hasLeadingColumn={Boolean(selection)} />
+            <DatasheetDetails model={model} detailsId={detailsId} hasLeadingColumn={Boolean(selection)} flush={flush} />
           ) : null}
         </div>
       )
@@ -106,9 +109,6 @@ export function ModelsTableMobile({
 
   return (
     <div className={cn("flex min-w-0 flex-col md:hidden", layout === "fill" && "h-0 min-h-0 flex-1")}>
-      <div className="flex h-10 shrink-0 items-center border-b border-border px-4 text-xs font-medium text-muted-foreground">
-        {t("models.columns.model")}
-      </div>
       <MobileScroller scrollable={layout === "fill" || bounded} layout={layout} maxHeightClassName={maxHeightClassName}>
         {rows}
       </MobileScroller>
@@ -127,14 +127,18 @@ function MobileScroller({
   maxHeightClassName?: string
   children: ReactNode
 }) {
-  if (!scrollable || (layout === "auto" && maxHeightClassName)) {
-    return <div className={cn(layout === "auto" && maxHeightClassName, "overflow-auto")}>{children}</div>
-  }
+  // The page scroller forces every nested ScrollArea's inner wrapper to
+  // display:flex, which is a row. One column keeps each model on its own line.
+  const column = <div className="flex w-full min-w-0 flex-col">{children}</div>
+  if (!scrollable) return column
   return (
-    <ScrollArea
-      className="h-0 min-h-0 flex-1"
+    <div
+      className={cn(
+        "overflow-x-hidden overflow-y-auto",
+        layout === "fill" ? "h-0 min-h-0 flex-1" : maxHeightClassName,
+      )}
     >
-      {children}
-    </ScrollArea>
+      {column}
+    </div>
   )
 }
