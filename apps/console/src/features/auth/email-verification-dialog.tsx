@@ -10,7 +10,7 @@ import {
   DialogTitle,
   OtpInput,
 } from "@sb0rka/ui"
-import { verifyEmailConfirm, verifyEmailSend } from "../auth/api"
+import { verifyEmailConfirm, verifyEmailSend } from "./api"
 import { ApiError } from "@/lib/api-client"
 
 const RESEND_COOLDOWN_SECONDS = 60
@@ -25,8 +25,14 @@ function getStorageKey(userId: string) {
   return `email-verification-${userId}`
 }
 
-function clearEmailVerificationStorage(userId: string) {
-  localStorage.removeItem(getStorageKey(userId))
+function storeVerification(userId: string, verification: StoredVerification | null) {
+  const key = getStorageKey(userId)
+  try {
+    if (verification) localStorage.setItem(key, JSON.stringify(verification))
+    else localStorage.removeItem(key)
+  } catch {
+    // Storage only restores the challenge after reload. The current challenge lives in state.
+  }
 }
 
 function readStoredVerification(
@@ -67,12 +73,14 @@ interface ConfirmEmailDialogProps {
   open: boolean
   userId: string
   onVerified: () => void | Promise<void>
+  onClose?: () => void
 }
 
 export function EmailVerificationDialog({
   open,
   userId,
   onVerified,
+  onClose,
 }: ConfirmEmailDialogProps) {
   const [verificationId, setVerificationId] = useState<string | null>(null)
   const [code, setCode] = useState<string[]>(Array(6).fill(""))
@@ -96,10 +104,7 @@ export function EmailVerificationDialog({
       setVerificationId(verification_id)
       setCode(Array(6).fill(""))
       setCooldown(RESEND_COOLDOWN_SECONDS)
-      localStorage.setItem(
-        getStorageKey(userId),
-        JSON.stringify({ timestamp: Date.now(), verification_id, expires_at }),
-      )
+      storeVerification(userId, { timestamp: Date.now(), verification_id, expires_at })
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         setError(t("auth.emailVerification.errorTooManyRequests"))
@@ -118,7 +123,7 @@ export function EmailVerificationDialog({
     setError(null)
     try {
       await verifyEmailConfirm(verificationId, fullCode)
-      clearEmailVerificationStorage(userId)
+      storeVerification(userId, null)
       await onVerified()
     } catch (err) {
       if (err instanceof ApiError && err.status === 400) {
@@ -167,12 +172,12 @@ export function EmailVerificationDialog({
   }, [cooldown])
 
   return (
-    <Dialog open={open}>
+    <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) onClose?.() }}>
       <DialogContent
         className="gap-0 p-0 shadow-sm"
-        hideCloseButton
+        hideCloseButton={!onClose}
         onInteractOutside={(e) => e.preventDefault()}
-        onEscapeKeyDown={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => { if (!onClose) e.preventDefault() }}
       >
         <>
           <DialogHeader className="p-6 text-start">

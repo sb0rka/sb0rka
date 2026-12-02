@@ -1,6 +1,13 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { MockStore, createMockToken, type MockUser } from "./state"
-import { MOCK_PLANS } from "./fixtures"
+import {
+  MOCK_BALANCE,
+  MOCK_PLAN,
+  MOCK_PLANS,
+  MOCK_PROJECT_PLAN,
+  MOCK_PROJECT_QUOTAS,
+  MOCK_PROJECT_USAGE,
+} from "./fixtures"
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.statusCode = status
@@ -51,18 +58,29 @@ function requireAuth(req: IncomingMessage, res: ServerResponse): boolean {
 
 function matchPath(pathname: string): { name: string; params: Record<string, string> } | null {
   const routes: { name: string; pattern: RegExp }[] = [
+    { name: "platform.info", pattern: /^\/info$/ },
+    { name: "identity.email", pattern: /^\/identity\/users\/me\/verifications\/email$/ },
     { name: "auth.login", pattern: /^\/auth\/login$/ },
     { name: "auth.signup", pattern: /^\/auth\/signup$/ },
     { name: "auth.refresh", pattern: /^\/auth\/refresh$/ },
     { name: "auth.logout", pattern: /^\/auth\/logout$/ },
+    { name: "auth.integrations", pattern: /^\/auth\/integrations$/ },
     { name: "user.get", pattern: /^\/user$/ },
+    { name: "identity.current", pattern: /^\/identity\/users\/current$/ },
+    { name: "account.plan", pattern: /^\/account\/plan$/ },
+    { name: "account.balance", pattern: /^\/account\/balance$/ },
+    { name: "account.initialize", pattern: /^\/account\/initialize$/ },
     { name: "user.patch", pattern: /^\/user$/ },
     { name: "user.password", pattern: /^\/user\/password$/ },
     { name: "plan.current", pattern: /^\/plan$/ },
+    { name: "plan.get", pattern: /^\/plan\/(?<planId>[^/]+)$/ },
     { name: "plans.list", pattern: /^\/plans$/ },
     { name: "projects.list", pattern: /^\/projects$/ },
     { name: "projects.create", pattern: /^\/projects$/ },
     { name: "projects.detail", pattern: /^\/projects\/(?<projectId>[^/]+)$/ },
+    { name: "project.plan", pattern: /^\/projects\/(?<projectId>[^/]+)\/plan$/ },
+    { name: "project.quotas", pattern: /^\/projects\/(?<projectId>[^/]+)\/quotas$/ },
+    { name: "project.usage", pattern: /^\/projects\/(?<projectId>[^/]+)\/usage$/ },
     { name: "projects.databases", pattern: /^\/projects\/(?<projectId>[^/]+)\/databases$/ },
     { name: "projects.secrets", pattern: /^\/projects\/(?<projectId>[^/]+)\/secrets$/ },
     { name: "projects.resources", pattern: /^\/projects\/(?<projectId>[^/]+)\/resources$/ },
@@ -121,6 +139,17 @@ export async function handleMockRequest(
   const body = rawBody ? parseBody(req, rawBody) : {}
 
   switch (route.name) {
+    case "platform.info": {
+      if (method !== "GET") break
+      sendJson(res, 200, { version: "dev", edition: "enterprise", deployment: "cloud" })
+      return true
+    }
+    case "identity.email": {
+      if (method !== "GET") break
+      if (!requireAuth(req, res)) return true
+      sendJson(res, 200, { email: store.user.email, verified: true, verified_at: store.user.created_at })
+      return true
+    }
     case "auth.login": {
       if (method !== "POST") break
       sendJson(res, 200, { access_token: createMockToken(store.user.id) })
@@ -150,10 +179,66 @@ export async function handleMockRequest(
       sendNoContent(res)
       return true
     }
-    case "user.get": {
+    case "auth.integrations": {
+      if (method !== "GET") break
+      if (!requireAuth(req, res)) return true
+      sendJson(res, 200, {
+        som: { available: true, active_sessions: 2 },
+        ir: { available: false },
+      })
+      return true
+    }
+    case "user.get":
+    case "identity.current": {
       if (method !== "GET") break
       if (!requireAuth(req, res)) return true
       sendJson(res, 200, store.user)
+      return true
+    }
+    case "account.plan": {
+      if (method !== "GET") break
+      if (!requireAuth(req, res)) return true
+      sendJson(res, 200, MOCK_PLAN)
+      return true
+    }
+    case "account.balance": {
+      if (method !== "GET") break
+      if (!requireAuth(req, res)) return true
+      sendJson(res, 200, MOCK_BALANCE)
+      return true
+    }
+    case "account.initialize": {
+      if (method !== "POST") break
+      if (!requireAuth(req, res)) return true
+      sendNoContent(res)
+      return true
+    }
+    case "project.plan": {
+      if (method !== "GET") break
+      if (!requireAuth(req, res)) return true
+      sendJson(res, 200, MOCK_PROJECT_PLAN)
+      return true
+    }
+    case "project.quotas": {
+      if (method !== "GET") break
+      if (!requireAuth(req, res)) return true
+      const projectId = route.params.projectId
+      sendJson(res, 200, {
+        public_id: projectId,
+        id: projectId,
+        quotas: MOCK_PROJECT_QUOTAS[projectId] ?? [],
+      })
+      return true
+    }
+    case "project.usage": {
+      if (method !== "GET") break
+      if (!requireAuth(req, res)) return true
+      const usage = MOCK_PROJECT_USAGE[route.params.projectId]
+      if (!usage) {
+        sendText(res, 404, "Usage not found")
+        return true
+      }
+      sendJson(res, 200, usage)
       return true
     }
     case "user.patch": {
@@ -176,6 +261,20 @@ export async function handleMockRequest(
       if (method !== "GET") break
       if (!requireAuth(req, res)) return true
       sendJson(res, 200, store.getPlan())
+      return true
+    }
+    case "plan.get": {
+      if (method !== "GET") break
+      if (!requireAuth(req, res)) return true
+      const planId = route.params.planId
+      const plan =
+        MOCK_PLANS.plans.find((item) => item.id === planId) ??
+        (MOCK_PROJECT_PLAN.id === planId ? MOCK_PROJECT_PLAN : null)
+      if (!plan) {
+        sendText(res, 404, "Plan not found")
+        return true
+      }
+      sendJson(res, 200, plan)
       return true
     }
     case "plans.list": {

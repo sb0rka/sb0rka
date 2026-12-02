@@ -1,3 +1,4 @@
+import { userIdentifier } from "./user-identifier"
 import { apiRequest, ApiError, getAuthBaseUrl, refresh } from "@/lib/api-client"
 import { getToken, setToken, clearToken } from "@/lib/auth-store"
 const AUTH_DEBUG = false
@@ -41,6 +42,7 @@ export interface SignupData {
   email: string
   password: string
   invite_token?: string
+  captcha_token: string
 }
 
 const OIDC_CONTINUE_PATH = "/oauth2/login/continue"
@@ -121,27 +123,10 @@ export async function verifyEmailConfirm(
   })
 }
 
-export async function initializeAccount(): Promise<void> {
-  try {
-    await apiRequest({
-      method: "POST",
-      path: "/account/initialize",
-      base: "resource"
-    })
-    authLog("account initialization success")
-  } catch (err) {
-    console.error("Account initialization failed:", err)
-    throw err
-  }
-}
-
 export async function login(credentials: LoginCredentials): Promise<User> {
-  const isEmail = credentials.login.includes("@")
   const json: Record<string, string> = {
     password: credentials.password,
-    ...(isEmail
-      ? { email: credentials.login }
-      : { username: credentials.login }),
+    ...userIdentifier(credentials.login),
   }
 
   const data = await apiRequest<{ access_token: string }>({
@@ -158,6 +143,7 @@ export async function login(credentials: LoginCredentials): Promise<User> {
 
 export async function signup(data: SignupData): Promise<User> {
   const inviteToken = data.invite_token?.trim()
+  const captchaToken = data.captcha_token.trim()
   return apiRequest<User>({
     method: "POST",
     path: "/identity/users",
@@ -166,6 +152,7 @@ export async function signup(data: SignupData): Promise<User> {
       email: data.email,
       password: data.password,
       ...(inviteToken ? { invite_token: inviteToken } : {}),
+      ...(captchaToken ? { captcha_token: captchaToken } : {}),
     },
     auth: false,
   })

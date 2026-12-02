@@ -1,6 +1,6 @@
-import type { ComponentType } from "react"
+import { type ComponentType, useSyncExternalStore } from "react"
 import { Link, useLocation, useMatch, useSearchParams } from "react-router-dom"
-import { BarChart3, Database, Home, KeyRound, RussianRuble, User } from "lucide-react"
+import { BarChart3, Blocks, Building, Cpu, Database, Home, KeyRound, RussianRuble, User } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
   Badge,
@@ -12,18 +12,33 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  MobileNavItem as MobileNavTab,
   SborkaLogoMark,
   SborkaLogoWordmarkText,
 } from "@sb0rka/ui"
 import { ThemeToggle } from "@sb0rka/ui"
+import { ContactFormButton } from "@/components/layout/contact-form-button"
 import { LanguageSwitcher } from "@/components/language-switcher"
 import { useAuth } from "@/features/auth/auth-provider"
 import { useLogout } from "@/features/auth/hooks"
 import { useDatabase, useProject, useSecrets } from "@/features/projects/hooks"
-import { isProjectTab, type ProjectTab } from "@/features/projects/project-tabs"
+import { resolveProjectTab, type ProjectTab } from "@/features/projects/project-tabs"
+import { parseSecretFilter, secretsListHref } from "@/features/projects/secret-filters"
+import type { SectionNavItem } from "./section-sidebar"
+import { organizationsRoute } from "@/features/organizations/routes"
+import { databasesEnabled, isCommunityEdition, usePlatformInfo } from "@/features/system/info"
+
+const compactNavQuery = "(max-width: 379px)"
+
+function subscribeToCompactNav(onChange: () => void) {
+  const media = window.matchMedia(compactNavQuery)
+  media.addEventListener("change", onChange)
+  return () => media.removeEventListener("change", onChange)
+}
 
 const projectTabLabelKeyById: Record<ProjectTab, string> = {
   overview: "tabs.overview",
+  models: "tabs.models",
   databases: "tabs.databases",
   "data-explorer": "tabs.dataExplorer",
   secrets: "tabs.secrets",
@@ -32,16 +47,23 @@ const projectTabLabelKeyById: Record<ProjectTab, string> = {
 
 type MobileNavItem = {
   labelKey?: string
+  compactLabelKey?: string
   label?: string
   icon?: ComponentType<{ className?: string }>
   href: string
   isActive: boolean
+  locked?: boolean
+  lockedBadge?: string
+  soonBadge?: string
+  upgradeLabel?: string
+  upgradeHref?: string
 }
 
 const rootMobileNavItems = [
   { labelKey: "nav.projects", icon: Home, href: "/projects" },
+  { labelKey: "nav.organizations", compactLabelKey: "nav.organizationsShort", icon: Building, href: organizationsRoute },
   { labelKey: "nav.subscription", icon: RussianRuble, href: "/subscription" },
-  { labelKey: "nav.profile", icon: User, href: "/profile" },
+  { labelKey: "nav.integrations", icon: Blocks, href: "/integrations" },
 ] as const
 
 function useMobileProjectContext() {
@@ -67,21 +89,19 @@ function useMobileProjectContext() {
     : ""
 
   const tabParam = searchParams.get("tab")
-  const activeTab: ProjectTab = databaseRouteMatch
+  const activeTab: ProjectTab = databasesEnabled && databaseRouteMatch
     ? "databases"
-    : metricDetailsMatch
+    : databasesEnabled && metricDetailsMatch
       ? "overview"
-      : isProjectTab(tabParam)
-        ? tabParam
-        : "overview"
+      : resolveProjectTab(tabParam)
 
   return {
     projectId,
     isProjectView,
     activeTab,
-    databaseQueryMatch,
-    databaseDetailsMatch,
-    metricDetailsMatch,
+    databaseQueryMatch: databasesEnabled ? databaseQueryMatch : null,
+    databaseDetailsMatch: databasesEnabled ? databaseDetailsMatch : null,
+    metricDetailsMatch: databasesEnabled ? metricDetailsMatch : null,
     projectMatch,
   }
 }
@@ -142,9 +162,21 @@ function useMobileProjectHeader() {
         (secret) => secret.public_id === selectedSecretId,
       )
       return {
-        backHref: `/projects/${projectId}?tab=secrets`,
+        backHref: secretsListHref(projectId, parseSecretFilter(searchParams.get("type"))),
         backLabel: t("tabs.secrets"),
         title: selectedSecret?.name ?? selectedSecretId,
+      }
+    }
+
+    if (activeTab === "models") {
+      const keyId = searchParams.get("key")?.trim()
+      if (keyId) {
+        const selectedKey = secretsData?.secrets.find((secret) => secret.public_id === keyId)
+        return {
+          backHref: `/projects/${projectId}?tab=models`,
+          backLabel: t("tabs.models"),
+          title: selectedKey?.name ?? keyId,
+        }
       }
     }
 
@@ -178,7 +210,10 @@ function useMobileProjectHeader() {
 }
 
 function useMobileNavItems(): MobileNavItem[] {
+  const { t } = useTranslation()
   const location = useLocation()
+  const platformInfo = usePlatformInfo()
+  const subscriptionLocked = isCommunityEdition(platformInfo.data)
   const {
     projectId,
     isProjectView,
@@ -191,10 +226,11 @@ function useMobileNavItems(): MobileNavItem[] {
   if (!isProjectView || !projectId) {
     return rootMobileNavItems.map((item) => ({
       ...item,
+      locked: item.href === "/subscription" && subscriptionLocked,
       isActive:
-        item.href === "/projects"
-          ? location.pathname === "/projects" ||
-            location.pathname.startsWith("/projects/")
+        item.href === "/projects" || item.href === organizationsRoute || item.href === "/subscription"
+          ? location.pathname === item.href ||
+            location.pathname.startsWith(`${item.href}/`)
           : location.pathname === item.href,
     }))
   }
@@ -216,10 +252,17 @@ function useMobileNavItems(): MobileNavItem[] {
         metricDetailsMatch !== null,
     },
     {
+      labelKey: "tabs.models",
+      icon: Cpu,
+      href: `/projects/${projectId}?tab=models`,
+      isActive: activeTab === "models",
+    },
+    {
       labelKey: "tabs.databases",
       icon: Database,
       href: `/projects/${projectId}?tab=databases`,
-      isActive: isDatabasesActive,
+      isActive: databasesEnabled && isDatabasesActive,
+      soonBadge: databasesEnabled ? undefined : t("nav.soonBadge"),
     },
     {
       labelKey: "tabs.secrets",
@@ -230,31 +273,39 @@ function useMobileNavItems(): MobileNavItem[] {
   ]
 }
 
-export function MobileRootNav() {
+export function MobileRootNav({ organization }: { organization?: { name: string; items: SectionNavItem[] } }) {
   const { t } = useTranslation()
   const { user } = useAuth()
   const logoutMutation = useLogout()
   const projectHeader = useMobileProjectHeader()
-  const mobileNavItems = useMobileNavItems()
+  const defaultItems = useMobileNavItems()
+  const mobileNavItems: MobileNavItem[] = organization?.items ?? defaultItems
+  const title = organization?.name ?? projectHeader?.title
+  const SectionIcon = organization ? Building : Home
+  const compactNav = useSyncExternalStore(
+    subscribeToCompactNav,
+    () => window.matchMedia(compactNavQuery).matches,
+    () => false,
+  )
 
   return (
     <>
       <header className="fixed inset-x-0 top-0 z-40 border-b border-border bg-[var(--mobile-chrome-bg)] px-4 pt-[max(env(safe-area-inset-top),0.75rem)]">
         <div className="flex h-12 items-center justify-between gap-3">
-          {projectHeader ? (
+          {title ? (
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <Link
-                to="/projects"
-                aria-label={t("nav.projects")}
+                to={organization ? organizationsRoute : "/projects"}
+                aria-label={t(organization ? "nav.organizations" : "nav.projects")}
                 className={cn(
                   "flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                   buttonPressClass,
                 )}
               >
-                <Home className="size-5" />
+                <SectionIcon className="size-5" />
               </Link>
               <p className="min-w-0 truncate text-sm font-semibold text-foreground">
-                {projectHeader.title}
+                {title}
               </p>
             </div>
           ) : (
@@ -272,6 +323,7 @@ export function MobileRootNav() {
             >
               alpha
             </Badge>
+            <ContactFormButton />
             <ThemeToggle />
             <LanguageSwitcher />
             <DropdownMenu>
@@ -319,24 +371,54 @@ export function MobileRootNav() {
       </header>
 
       <nav className="fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-40 rounded-2xl border border-border bg-[var(--mobile-chrome-bg)] p-1.5 shadow-lg">
-        <div className="grid grid-cols-3 gap-1">
-          {mobileNavItems.map((item) => (
-              <Link
+        <div className={cn("grid gap-1", mobileNavItems.length === 4 ? "grid-cols-4" : "grid-cols-3")}>
+          {mobileNavItems.map((item) => {
+            const label = item.label ?? t(item.labelKey!)
+            const displayLabel = compactNav && item.compactLabelKey ? t(item.compactLabelKey) : label
+            if (item.soonBadge) {
+              const Icon = item.icon
+              return (
+                <div key={item.href} className="relative min-w-0">
+                  <div
+                    className={cn(
+                      "flex min-h-12 w-full cursor-default flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-muted-foreground opacity-50",
+                      title ? undefined : "px-0.5 max-[399px]:text-[10px]",
+                    )}
+                    aria-disabled="true"
+                  >
+                    {Icon ? <Icon className="size-4" /> : null}
+                    <span className="max-w-full truncate">{displayLabel}</span>
+                    <span className="sr-only">, {item.soonBadge}</span>
+                  </div>
+                  <Badge
+                    variant="inactive"
+                    aria-hidden
+                    className="pointer-events-none absolute -right-1 -top-2 px-1.5"
+                  >
+                    {item.soonBadge}
+                  </Badge>
+                </div>
+              )
+            }
+            return (
+              <MobileNavTab
                 key={item.href}
-                to={item.href}
-                className={cn(
-                  "flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium pressable",
-                  item.isActive
-                    ? "bg-background text-foreground shadow-sm dark:bg-muted dark:shadow-none"
-                    : "text-muted-foreground hover:bg-background/60 hover:text-foreground dark:hover:bg-muted/50",
-                )}
+                asChild
+                icon={item.icon}
+                label={displayLabel}
+                active={item.isActive}
+                locked={item.locked}
+                lockedBadge={
+                  item.locked ? (item.lockedBadge ?? t("nav.lockedBadge")) : undefined
+                }
+                upgradeLabel={item.upgradeLabel}
+                upgradeHref={item.upgradeHref}
+                className={title ? undefined : "px-0.5 max-[399px]:text-[10px]"}
               >
-                {item.icon ? <item.icon className="size-4" /> : null}
-                <span className="max-w-full truncate">
-                  {item.label ?? t(item.labelKey!)}
-                </span>
-              </Link>
-            ))}
+                <Link to={item.href} aria-label={label} aria-current={item.isActive ? "page" : undefined} />
+              </MobileNavTab>
+            )
+          })}
         </div>
       </nav>
     </>

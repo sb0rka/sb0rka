@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import { useTranslation } from "react-i18next"
+import { Trans, useTranslation } from "react-i18next"
 import {
   Button,
   buttonPressClass,
@@ -10,6 +10,7 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  Checkbox,
   cn,
   Input,
   Label,
@@ -20,6 +21,12 @@ import { ThemeToggle } from "@sb0rka/ui"
 import { useSignup } from "./hooks"
 import { ApiError } from "@/lib/api-client"
 import { PageStagger, SlideIn } from "@/components/motion/page-entrance"
+import { CaptchaGate } from "./captcha-gate"
+
+const SHOW_INVITE_TOKEN = import.meta.env.VITE_SHOW_INVITE_TOKEN === "true"
+const SHOW_SERVICE_TERMS_AND_PERSONAL_DATA_POLICY = import.meta.env.VITE_PERSONAL_DATA_POLICY_LINK && import.meta.env.VITE_PUBLIC_OFFER_LINK
+
+const legalLinkClass = "underline underline-offset-2 hover:text-foreground"
 
 export function RegisterPage() {
   const { t } = useTranslation()
@@ -28,8 +35,12 @@ export function RegisterPage() {
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [inviteCode, setInviteCode] = useState("")
+  const [captchaOpen, setCaptchaOpen] = useState(false)
+  const [captchaToken, setCaptchaToken] = useState<string>("")
+  const sitekey = import.meta.env.VITE_CAPTCHA_SITEKEY?.trim() ?? ""
   const [clientError, setClientError] = useState("")
-
+  const [serviceTermsAndPersonalDataPolicy, setServiceTermsAndPersonalDataPolicy] = useState(false)
+  
   const [searchParams] = useSearchParams()
   const emailParam = searchParams.get("email")?.trim() || null
   const inviteTokenParam = searchParams.get("invite_token")?.trim() || null
@@ -41,22 +52,41 @@ export function RegisterPage() {
 
   const signupMutation = useSignup()
 
+  function submitRegistration(token: string) {
+    const inviteToken = inviteCode.trim()
+    signupMutation.mutate(
+      {
+        username,
+        email,
+        password,
+        ...(inviteToken ? { invite_token: inviteToken } : {}),
+        captcha_token: token,
+      },
+      {
+        onError: () => {
+          setCaptchaToken("")
+        },
+      },
+    )
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setClientError("")
+    
+    if (signupMutation.isPending) return
 
     if (password !== confirmPassword) {
       setClientError(t("auth.register.passwordMismatch"))
       return
     }
 
-    const inviteToken = inviteCode.trim()
-    signupMutation.mutate({
-      username,
-      email,
-      password,
-      ...(inviteToken ? { invite_token: inviteToken } : {}),
-    })
+    if (sitekey && !captchaToken) {
+      setCaptchaOpen(true)
+      return
+    }
+
+    submitRegistration(captchaToken)
   }
 
   const error = clientError || (signupMutation.error
@@ -141,16 +171,18 @@ export function RegisterPage() {
                 />
               </div>
 
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="invite-code">{t("auth.register.inviteCodeLabel")}</Label>
-                <Input
-                  id="invite-code"
-                  value={inviteCode}
-                  onChange={(e) => setInviteCode(e.target.value)}
-                  placeholder={t("auth.register.inviteCodePlaceholder")}
-                  disabled={inviteTokenParam !== null}
-                />
-              </div>
+              {SHOW_INVITE_TOKEN && (
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="invite-code">{t("auth.register.inviteCodeLabel")}</Label>
+                  <Input
+                    id="invite-code"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                    placeholder={t("auth.register.inviteCodePlaceholder")}
+                    disabled={inviteTokenParam !== null}
+                  />
+                </div>
+              )}
 
               {error && (
                 <p className="text-sm text-destructive">{error}</p>
@@ -159,11 +191,48 @@ export function RegisterPage() {
           </CardContent>
 
           <CardFooter>
+            {SHOW_SERVICE_TERMS_AND_PERSONAL_DATA_POLICY && (
+              <div className="flex gap-2 items-center mt-0.5">
+                <Checkbox
+                  id="service-terms-and-personal-data-policy"
+                  aria-labelledby="service-terms-and-personal-data-policy-label"
+                  checked={serviceTermsAndPersonalDataPolicy}
+                  onCheckedChange={(checked) => setServiceTermsAndPersonalDataPolicy(Boolean(checked))}
+                />
+                <span
+                  id="service-terms-and-personal-data-policy-label"
+                  className="text-xs text-muted-foreground"
+                >
+                  <Trans
+                    i18nKey="auth.register.serviceTermsAndPersonalDataPolicyLabel"
+                    components={{
+                      offer: (
+                        <a
+                          href={import.meta.env.VITE_PUBLIC_OFFER_LINK}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={legalLinkClass}
+                        />
+                      ),
+                      policy: (
+                        <a
+                          href={import.meta.env.VITE_PERSONAL_DATA_POLICY_LINK}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={legalLinkClass}
+                        />
+                      ),
+                    }}
+                  />
+                </span>
+              </div>
+             )}
+
             <Button
               type="submit"
               form="register-form"
               className="w-full"
-              disabled={signupMutation.isPending}
+              disabled={signupMutation.isPending || (SHOW_SERVICE_TERMS_AND_PERSONAL_DATA_POLICY ? !serviceTermsAndPersonalDataPolicy : false)}
             >
               {signupMutation.isPending
                 ? t("auth.register.submitting")
@@ -180,6 +249,19 @@ export function RegisterPage() {
         </Card>
         </SlideIn>
       </PageStagger>
+
+      {sitekey ? (
+        <CaptchaGate
+          open={captchaOpen}
+          onOpenChange={setCaptchaOpen}
+          sitekey={sitekey}
+          onVerified={(token) => {
+            setCaptchaToken(token)
+            setCaptchaOpen(false)
+            submitRegistration(token)
+          }}
+        />
+      ) : null}
     </div>
   )
 }
