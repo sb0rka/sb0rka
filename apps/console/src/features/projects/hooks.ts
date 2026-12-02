@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient, useQueries } from "@tanstack/rea
 import { useEffect, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "@/features/auth/auth-provider"
+import { databasesEnabled } from "@/features/system/info"
 import {
   listProjects,
   listProjectMembers,
@@ -153,7 +154,7 @@ export function useDatabases(projectId: string) {
   return useQuery<DatabaseListResponse>({
     queryKey: ["projects", projectId, "databases"],
     queryFn: () => listDatabases(projectId),
-    enabled: isAuthenticated && !!projectId,
+    enabled: databasesEnabled && isAuthenticated && !!projectId,
     refetchInterval: (query) => {
       const rows = query.state.data?.dbis
       if (!rows?.length) return false
@@ -178,7 +179,7 @@ export function useDatabaseStatusToasts(projectId: string, databases: DatabaseRe
     queries: databases.map((db) => ({
       queryKey: ["projects", projectId, "resources", db.public_id, "database"],
       queryFn: () => getDatabase(projectId, db.public_id),
-      enabled: isAuthenticated && !!projectId,
+      enabled: databasesEnabled && isAuthenticated && !!projectId,
       refetchInterval: (query: {
         state: { data?: DatabaseResponse }
       }) => {
@@ -234,7 +235,7 @@ export function useDatabase(projectId: string, resourceId?: string) {
   return useQuery<DatabaseResponse>({
     queryKey: ["projects", projectId, "resources", resourceId, "database"],
     queryFn: () => getDatabase(projectId, resourceId as string),
-    enabled: isAuthenticated && !!projectId && resourceId !== undefined,
+    enabled: databasesEnabled && isAuthenticated && !!projectId && resourceId !== undefined,
     refetchInterval: (query) => {
       const row = query.state.data
       if (!row) return false
@@ -271,7 +272,7 @@ export function useDatabaseUri(
   return useQuery<string>({
     queryKey: ["projects", projectId, "resources", resourceId, "database", "uri"],
     queryFn: () => getDatabaseUri(projectId, resourceId as string),
-    enabled: isAuthenticated && !!projectId && resourceId !== undefined && enabled,
+    enabled: databasesEnabled && isAuthenticated && !!projectId && resourceId !== undefined && enabled,
   })
 }
 
@@ -365,7 +366,7 @@ export function useDataExplorerSchema(projectId: string) {
 
       return out
     },
-    enabled: isAuthenticated && !!projectId,
+    enabled: databasesEnabled && isAuthenticated && !!projectId,
   })
 }
 
@@ -407,7 +408,7 @@ export function useDataExplorerDatabaseHealth(projectId: string) {
 
       return checks
     },
-    enabled: isAuthenticated && !!projectId,
+    enabled: databasesEnabled && isAuthenticated && !!projectId,
     refetchInterval: DATABASE_HEALTH_CHECK_INTERVAL_MS,
   })
 }
@@ -887,7 +888,7 @@ export function useProjectTableCount(projectId: string) {
       )
       return results.reduce((sum, r) => sum + r.tables.length, 0)
     },
-    enabled: databases.length > 0,
+    enabled: databasesEnabled && databases.length > 0,
   })
 }
 
@@ -941,7 +942,7 @@ export function useProjectMetricTimeseries(
 
       return { unit, points, byResource }
     },
-    enabled: isAuthenticated && !!projectId && !!metric && resourceIds.length > 0,
+    enabled: databasesEnabled && isAuthenticated && !!projectId && !!metric && resourceIds.length > 0,
   })
 }
 
@@ -986,7 +987,7 @@ export function useProjectMetricsTimeseries(projectId: string, resourceIds: stri
 
       return Object.fromEntries(byMetric) as ProjectMetricsTimeseries
     },
-    enabled: isAuthenticated && !!projectId && resourceIds.length > 0,
+    enabled: databasesEnabled && isAuthenticated && !!projectId && resourceIds.length > 0,
     staleTime: 1000 * 60 * 5, // 5 minutes
   })
 }

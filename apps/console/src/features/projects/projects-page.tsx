@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import { Building } from "lucide-react"
 import { Badge, buttonPressClass, cn } from "@sb0rka/ui"
+import { databasesEnabled } from "@/features/system/info"
 import { useProjects, useDatabases } from "./hooks"
 import type { ProjectResponse } from "./api"
 import { CreateProjectDialog } from "./create-project-dialog"
@@ -44,34 +45,36 @@ function ProjectCard({
         </Badge>
       }
     >
-      <div className="hidden text-sm leading-5 text-muted-foreground md:block">
-        {isLoading ? (
-          <p className="leading-5">{t("common.loading")}</p>
-        ) : isError ? (
-          <p className="leading-5">{t("common.notAvailable")}</p>
-        ) : databases.length === 0 ? (
-          <p className="leading-5">{t("databases.empty")}</p>
-        ) : (
-          <ul className="max-h-32 space-y-0 overflow-y-auto">
-            {databases.map((db) => (
-              <li key={db.public_id}>
-                <button
-                  type="button"
-                  className={cn(
-                    "w-full truncate rounded-md py-0 text-left font-normal leading-5 text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    buttonPressClass,
-                  )}
-                  onClick={() =>
-                    navigate(`/projects/${project.public_id}/databases/${db.public_id}`)
-                  }
-                >
-                  {db.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {databasesEnabled ? (
+        <div className="hidden text-sm leading-5 text-muted-foreground md:block">
+          {isLoading ? (
+            <p className="leading-5">{t("common.loading")}</p>
+          ) : isError ? (
+            <p className="leading-5">{t("common.notAvailable")}</p>
+          ) : databases.length === 0 ? (
+            <p className="leading-5">{t("databases.empty")}</p>
+          ) : (
+            <ul className="max-h-32 space-y-0 overflow-y-auto">
+              {databases.map((db) => (
+                <li key={db.public_id}>
+                  <button
+                    type="button"
+                    className={cn(
+                      "w-full truncate rounded-md py-0 text-left font-normal leading-5 text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      buttonPressClass,
+                    )}
+                    onClick={() =>
+                      navigate(`/projects/${project.public_id}/databases/${db.public_id}`)
+                    }
+                  >
+                    {db.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
     </ResourceCard>
   )
 }

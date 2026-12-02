@@ -255,6 +255,7 @@ function buildBarsFromSeries(series: ObservabilityMetricPoint[]): ChartBar[] {
 interface OverviewTabProps {
   dbCount: number
   secretCount?: number
+  showDatabases?: boolean
   metricsTimeseries?: ProjectMetricsTimeseries
   onOpenDatabases?: () => void
   onOpenSecrets?: () => void
@@ -266,6 +267,7 @@ interface OverviewTabProps {
 export function OverviewTab({
   dbCount,
   secretCount,
+  showDatabases = true,
   metricsTimeseries,
   onOpenDatabases,
   onOpenSecrets,
@@ -390,14 +392,16 @@ export function OverviewTab({
     <TabsContent value="overview" className="flex flex-col gap-4 data-[state=inactive]:hidden">
       <PageStagger className="flex flex-col gap-4">
         <StaggerGroup className="grid gap-4 sm:grid-cols-3">
-          <SlideIn>
-            <MetricCard
-              title={t("metrics.databases")}
-              value={dbCount}
-              icon={<Database className="h-4 w-4" />}
-              onClick={onOpenDatabases}
-            />
-          </SlideIn>
+          {showDatabases && (
+            <SlideIn>
+              <MetricCard
+                title={t("metrics.databases")}
+                value={dbCount}
+                icon={<Database className="h-4 w-4" />}
+                onClick={onOpenDatabases}
+              />
+            </SlideIn>
+          )}
           <SlideIn>
             <MetricCard
               title={t("tabs.secrets")}
@@ -406,27 +410,31 @@ export function OverviewTab({
               onClick={onOpenSecrets}
             />
           </SlideIn>
-          <SlideIn>
-            <MetricCard
-              title={t("metrics.disk")}
-              value={formatDiskUsagePercent(diskUsageValue, diskUsageUnit)}
-              description={
-                diskUsageSeries.length > 0
-                  ? ""
-                  : t("common.messages.noDataYet")
-              }
-              icon={<HardDrive className="h-4 w-4" />}
-            />
-          </SlideIn>
+          {showDatabases && (
+            <SlideIn>
+              <MetricCard
+                title={t("metrics.disk")}
+                value={formatDiskUsagePercent(diskUsageValue, diskUsageUnit)}
+                description={
+                  diskUsageSeries.length > 0
+                    ? ""
+                    : t("common.messages.noDataYet")
+                }
+                icon={<HardDrive className="h-4 w-4" />}
+              />
+            </SlideIn>
+          )}
         </StaggerGroup>
 
-        <StaggerGroup className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {charts.map((chart) => (
-            <SlideIn key={chart.title}>
-              <ChartCard {...chart} />
-            </SlideIn>
-          ))}
-        </StaggerGroup>
+        {showDatabases && (
+          <StaggerGroup className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {charts.map((chart) => (
+              <SlideIn key={chart.title}>
+                <ChartCard {...chart} />
+              </SlideIn>
+            ))}
+          </StaggerGroup>
+        )}
       </PageStagger>
     </TabsContent>
   )

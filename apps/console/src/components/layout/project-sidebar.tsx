@@ -1,9 +1,12 @@
 import { useMatch, useParams, useSearchParams } from "react-router-dom"
+import { useTranslation } from "react-i18next"
 import { SectionSidebar, type SidebarCollapseProps } from "./section-sidebar"
+import { databasesEnabled } from "@/features/system/info"
 import {
-  isProjectTab,
+  isProjectTabLocked,
   projectTabIcon,
   PROJECT_TABS,
+  resolveProjectTab,
   type ProjectTab,
 } from "@/features/projects/project-tabs"
 
@@ -20,28 +23,33 @@ export function ProjectSidebar({
   collapsed = false,
   onToggleCollapsed,
 }: SidebarCollapseProps) {
+  const { t } = useTranslation()
   const { id = "" } = useParams<{ id: string }>()
   const [searchParams] = useSearchParams()
-  const isDatabaseDetailsRoute =
+  const databaseRouteMatch =
     useMatch({ path: "/projects/:id/databases/:resourceId", end: false }) !== null
-  const isMetricDetailsRoute = useMatch("/projects/:id/metrics/:metric") !== null
+  const metricRouteMatch = useMatch("/projects/:id/metrics/:metric") !== null
+  const isDatabaseDetailsRoute = databasesEnabled && databaseRouteMatch
+  const isMetricDetailsRoute = databasesEnabled && metricRouteMatch
   const tabParam = searchParams.get("tab")
   const activeTab: ProjectTab = isDatabaseDetailsRoute
     ? "databases"
     : isMetricDetailsRoute
       ? "overview"
-      : isProjectTab(tabParam)
-        ? tabParam
-        : "overview"
+      : resolveProjectTab(tabParam)
 
-  const items = PROJECT_TABS.map((tab) => ({
-    href: `/projects/${id}?tab=${tab}`,
-    labelKey: tab === "data-explorer" ? "tabs.dataExplorer" : "tabs." + tab,
-    icon: projectTabIcon[tab],
-    iconClassName: iconHoverClass[tab],
-    isActive: activeTab === tab,
-    dividerBefore: tab === "settings",
-  }))
+  const items = PROJECT_TABS.map((tab) => {
+    const soon = isProjectTabLocked(tab)
+    return {
+      href: `/projects/${id}?tab=${tab}`,
+      labelKey: tab === "data-explorer" ? "tabs.dataExplorer" : "tabs." + tab,
+      icon: projectTabIcon[tab],
+      iconClassName: soon ? undefined : iconHoverClass[tab],
+      isActive: !soon && activeTab === tab,
+      dividerBefore: tab === "settings",
+      soonBadge: soon ? t("nav.soonBadge") : undefined,
+    }
+  })
 
   return (
     <SectionSidebar

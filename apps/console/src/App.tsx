@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom"
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useParams } from "react-router-dom"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 import { queryClient } from "@/lib/query-client"
@@ -33,7 +33,7 @@ import { LoginPage } from "@/features/auth/login-page"
 import { RegisterPage } from "@/features/auth/register-page"
 import { ConsentEntry } from "@/features/auth/consent-page"
 import { MobileDataExplorerPage } from "./features/projects/mobile-data-explorer-page"
-import { isCommunityEdition, quickStartEnabled, usePlatformInfo } from "@/features/system/info"
+import { databasesEnabled, isCommunityEdition, quickStartEnabled, usePlatformInfo } from "@/features/system/info"
 import "@/lib/i18n"
 
 function SubscriptionGate() {
@@ -41,6 +41,11 @@ function SubscriptionGate() {
   if (info.isPending) return null
   if (isCommunityEdition(info.data)) return <Navigate to="/projects" replace />
   return <Outlet />
+}
+
+function DatabasesDisabledRedirect() {
+  const { id } = useParams<{ id: string }>()
+  return <Navigate to={id ? `/projects/${id}?tab=overview` : "/projects"} replace />
 }
 
 export default function App() {
@@ -80,7 +85,9 @@ export default function App() {
                       <Route element={<RequireAuth />}>
                         <Route
                           path="/projects/:id/mobile-data-explorer"
-                          element={<MobileDataExplorerPage />}
+                          element={
+                            databasesEnabled ? <MobileDataExplorerPage /> : <DatabasesDisabledRedirect />
+                          }
                         />
                         <Route element={<AppLayout />}>
                           {quickStartEnabled && <Route path="/quick-start" element={<QuickStartPage />} />}
@@ -99,13 +106,22 @@ export default function App() {
                           <Route path="/projects/:id" element={<ProjectDetailPage />} />
                           <Route
                             path="/projects/:id/databases/:resourceId/query"
-                            element={<DatabaseQueryPage />}
+                            element={
+                              databasesEnabled ? <DatabaseQueryPage /> : <DatabasesDisabledRedirect />
+                            }
                           />
                           <Route
                             path="/projects/:id/databases/:resourceId"
-                            element={<DatabaseDetailPage />}
+                            element={
+                              databasesEnabled ? <DatabaseDetailPage /> : <DatabasesDisabledRedirect />
+                            }
                           />
-                          <Route path="/projects/:id/metrics/:metric" element={<MetricDetailPage />} />
+                          <Route
+                            path="/projects/:id/metrics/:metric"
+                            element={
+                              databasesEnabled ? <MetricDetailPage /> : <DatabasesDisabledRedirect />
+                            }
+                          />
                           <Route path="*" element={<Navigate to="/projects" replace />} />
                         </Route>
                       </Route>
