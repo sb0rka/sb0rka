@@ -103,21 +103,25 @@ function ModelsToolbar({ projectId, ...actions }: ModelsActionsProps) {
   const { t } = useTranslation()
 
   return (
-    <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="min-w-0">
-        <h2 className="text-2xl font-semibold tracking-tight">{t("tabs.models")}</h2>
-        <p className="mt-1 hidden text-sm text-muted-foreground md:block">{t("models.createViewDescription")}</p>
-      </div>
-      <div className="hidden flex-wrap items-center gap-2 self-start md:flex">
-        <Button variant="outline" asChild>
-          <Link to={secretsListHref(projectId, "llm")}>
-            <KeyRound className="mr-2 size-4" aria-hidden />
-            {t("models.keys.title")}
-          </Link>
-        </Button>
-        <CreateKeyControl {...actions} />
-      </div>
-    </div>
+    <>
+      {/* On the phone the header already names this place. */}
+      <h2 className="sr-only md:hidden">{t("tabs.models")}</h2>
+      <SlideIn className="hidden shrink-0 gap-3 sm:flex-row sm:items-start sm:justify-between md:flex">
+        <div className="min-w-0">
+          <h2 className="text-2xl font-semibold tracking-tight">{t("tabs.models")}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t("models.createViewDescription")}</p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2 self-start">
+          <Button variant="outline" asChild>
+            <Link to={secretsListHref(projectId, "llm")}>
+              <KeyRound className="mr-2 size-4" aria-hidden />
+              {t("models.keys.title")}
+            </Link>
+          </Button>
+          <CreateKeyControl {...actions} />
+        </div>
+      </SlideIn>
+    </>
   )
 }
 
@@ -187,7 +191,7 @@ function ModelsCatalog({ projectId }: { projectId: string }) {
   if (showAssembling) {
     return (
       <>
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden md:gap-6">
           {toolbar}
           <AssemblingLoader className="min-h-0 flex-1 py-0" />
         </div>
@@ -198,8 +202,8 @@ function ModelsCatalog({ projectId }: { projectId: string }) {
 
   return (
     <>
-      <PageStagger className="flex min-h-0 flex-1 flex-col gap-6 overflow-hidden">
-        <SlideIn>{toolbar}</SlideIn>
+      <PageStagger className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden md:gap-6">
+        {toolbar}
         <SlideIn className="flex h-0 min-h-0 flex-1 flex-col">
           <Card className="flex h-0 min-h-0 flex-1 flex-col overflow-hidden rounded-none border-0 bg-transparent shadow-none md:rounded-lg md:border md:bg-card md:shadow-sm">
             <CardContent className="flex h-0 min-h-0 flex-1 flex-col p-0">

@@ -188,7 +188,8 @@ export function ModelsTable({
       ) : null}
       <div
         className={cn(
-          "flex min-w-0 flex-col overflow-hidden pb-6 md:px-6",
+          "flex min-w-0 flex-col overflow-hidden md:px-6 md:pb-6",
+          !flush && "pb-6",
           layout === "fill" && "h-0 min-h-0 flex-1",
         )}
       >
