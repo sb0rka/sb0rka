@@ -300,7 +300,7 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
         </SlideIn>
       ) : (
         <>
-          <SlideIn className="hidden md:block">
+          <SlideIn>
             <Card className="overflow-hidden">
               <CardContent className="p-0">
                 <SecretInfo
