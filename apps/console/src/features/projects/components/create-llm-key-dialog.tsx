@@ -252,12 +252,14 @@ export function CreateLlmKeyDialog({
           <>
             <DialogHeader className="shrink-0 pr-12 pb-4">
               <DialogTitle>{t("models.dialog.readyTitle")}</DialogTitle>
-              <DialogDescription>{t("models.dialog.readyDescription")}</DialogDescription>
+              <DialogDescription className="hidden md:block">
+                {t("models.dialog.readyDescription")}
+              </DialogDescription>
             </DialogHeader>
             <div className="min-h-0 flex-1 overflow-y-auto pb-5">
               <div className="space-y-5">
-                <div className="space-y-4 px-6">
-                  <div className="grid grid-cols-1 items-start gap-y-4 sm:grid-cols-2 sm:gap-x-6">
+                <div className="flex flex-col gap-4 px-6">
+                  <div className="grid items-start gap-4 md:grid-cols-2 md:gap-x-6">
                     <div className="min-w-0 space-y-1.5">
                       <Label htmlFor="llm-key-value" className="block">
                         {t("models.dialog.apiKey")}
@@ -309,33 +311,36 @@ export function CreateLlmKeyDialog({
                   </div>
                   <KeyReadyBalance />
                 </div>
-                <div className="border-t border-border/60 px-6 pt-5">
-                  <div className="grid items-stretch gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-8">
-                    {activeModel ? (
-                      <div className="h-full min-h-0 min-w-0">
-                        <LlmKeyTestPanel
-                          key={secretId}
-                          baseUrl={baseUrl}
-                          models={testableModels}
-                          selectedModel={activeModel}
-                          onSelectModel={setSelectedTestModelId}
-                          prompt={testPrompt}
-                          onPromptChange={setTestPrompt}
-                          resolveApiKey={resolveApiKey}
-                        />
-                      </div>
-                    ) : null}
-                    <div className={cn("h-full min-h-0 min-w-0", !activeModel && "md:col-start-2")}>
-                      <LlmKeyQuickstart
+                <div
+                  className={cn(
+                    "grid items-stretch border-t border-border/60 px-6 pt-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-8",
+                    !activeModel && "hidden md:grid",
+                  )}
+                >
+                  {activeModel ? (
+                    <div className="min-h-0 min-w-0">
+                      <LlmKeyTestPanel
+                        key={secretId}
                         baseUrl={baseUrl}
-                        pending={gateway.isPending}
-                        failed={gateway.isError}
-                        onRetry={() => void gateway.refetch()}
-                        modelSlug={activeModel?.slug}
+                        models={testableModels}
+                        selectedModel={activeModel}
+                        onSelectModel={setSelectedTestModelId}
                         prompt={testPrompt}
+                        onPromptChange={setTestPrompt}
                         resolveApiKey={resolveApiKey}
                       />
                     </div>
+                  ) : null}
+                  <div className="hidden min-h-0 min-w-0 md:col-start-2 md:block">
+                    <LlmKeyQuickstart
+                      baseUrl={baseUrl}
+                      pending={gateway.isPending}
+                      failed={gateway.isError}
+                      onRetry={() => void gateway.refetch()}
+                      modelSlug={activeModel?.slug}
+                      prompt={testPrompt}
+                      resolveApiKey={resolveApiKey}
+                    />
                   </div>
                 </div>
               </div>
