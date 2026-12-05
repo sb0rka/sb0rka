@@ -104,7 +104,9 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
   const tagsQuery = useResourceTags(projectId, secret.id)
   const attachResourceTag = useAttachResourceTag(projectId)
   const detachResourceTag = useDetachResourceTag(projectId)
-  const secretQuery = useSecret(projectId, secret.id)
+  const secretQuery = useSecret(projectId, secret.id, {
+    refetchOnWindowFocus: "always",
+  })
   const revealSecretValue = useRevealSecretValue(projectId, secret.id)
   const resetRevealedSecret = revealSecretValue.reset
   const deleteSecret = useDeleteSecret(projectId, secret.id)

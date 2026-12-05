@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient, useQueries } from "@tanstack/react-query"
+import { useQuery, useMutation, useQueryClient, useQueries, type UseQueryOptions } from "@tanstack/react-query"
 import { useEffect, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "@/features/auth/auth-provider"
@@ -649,13 +649,18 @@ export function useResources(projectId: string) {
   })
 }
 
-export function useSecret(projectId: string, secretId: string) {
+export function useSecret(
+  projectId: string,
+  secretId: string,
+  options?: Pick<UseQueryOptions<SecretResponse>, "refetchOnWindowFocus">,
+) {
   const { isAuthenticated } = useAuth()
 
   return useQuery<SecretResponse>({
     queryKey: ["projects", projectId, "secrets", secretId],
     queryFn: () => getSecret(projectId, secretId),
     enabled: isAuthenticated && !!projectId && !!secretId,
+    ...options,
   })
 }
 
