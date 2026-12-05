@@ -6,13 +6,22 @@ import type { SecretResponse } from "../api"
 import { useUpdateSecretMetadata } from "../hooks"
 import { getErrorMessage, normalizeSecretDescription } from "./secret-detail-helpers"
 
-export function SecretInfo({ projectId, secret }: { projectId: string; secret: SecretResponse }) {
+export function SecretInfo({
+  projectId,
+  secret,
+  layout = "compact",
+}: {
+  projectId: string
+  secret: SecretResponse
+  layout?: "compact" | "generic"
+}) {
   const { t } = useTranslation()
   const { showSuccess, showError } = useToast()
   const updateMetadata = useUpdateSecretMetadata(projectId, secret.public_id)
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null)
   const descriptionLabelId = useId()
   const savedDescription = normalizeSecretDescription(secret.description)
+  const isGeneric = layout === "generic"
   const creator = [secret.created_by_subject_kind, secret.created_by_subject_id]
     .filter(Boolean)
     .join(" ")
@@ -35,9 +44,14 @@ export function SecretInfo({ projectId, secret }: { projectId: string; secret: S
     }
   }
 
+  const creatorField = <InfoField label={t("secrets.createdBy")} value={creator || "—"} truncate />
+
   return (
-    <div className="grid px-4 py-4 sm:p-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <div className="min-w-0 lg:pr-6">
+    <div className={cn(
+      "grid px-4 py-4 sm:p-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
+      isGeneric && "max-w-6xl gap-4 lg:gap-6",
+    )}>
+      <div className={cn("min-w-0", isGeneric ? "max-w-md" : "lg:pr-6")}>
         <label htmlFor={descriptionLabelId} className="block text-sm font-medium text-foreground">
           {t("secrets.secretDescription")}
         </label>
@@ -54,14 +68,24 @@ export function SecretInfo({ projectId, secret }: { projectId: string; secret: S
         />
       </div>
 
-      <dl className="mt-4 grid min-w-0 grid-cols-2 content-start gap-x-4 gap-y-4 border-t border-border pt-4 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.2fr)]">
+      <dl className={cn(
+        "grid min-w-0 grid-cols-2 content-start gap-4",
+        isGeneric
+          ? "sm:grid-cols-3"
+          : "mt-4 border-t border-border pt-4 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.2fr)]",
+      )}>
+        {isGeneric && creatorField}
         <InfoField label={t("secrets.payloadKind")} value={secret.payload_kind || "—"} />
-        <InfoField label={t("secrets.createdBy")} value={creator || "—"} truncate />
-        <InfoField label={t("common.labels.createdAt")} value={formatDateTime(secret.created_at)} />
+        {!isGeneric && creatorField}
+        <InfoField
+          label={t("common.labels.createdAt")}
+          value={formatDateTime(secret.created_at)}
+          className={isGeneric ? "sm:col-start-1" : undefined}
+        />
         <InfoField
           label={t("common.labels.updatedAt")}
           value={formatDateTime(secret.updated_at)}
-          className="xl:col-start-3 xl:row-start-2"
+          className={!isGeneric ? "xl:col-start-3 xl:row-start-2" : undefined}
         />
         <InfoField
           label={t("secrets.scheduledDestroyAt")}
@@ -70,7 +94,7 @@ export function SecretInfo({ projectId, secret }: { projectId: string; secret: S
               ? formatDateTime(secret.scheduled_destroy_at)
               : t("secrets.destroyNotScheduled")
           }
-          className="xl:col-start-2 xl:row-start-2"
+          className={!isGeneric ? "xl:col-start-2 xl:row-start-2" : undefined}
         />
       </dl>
     </div>

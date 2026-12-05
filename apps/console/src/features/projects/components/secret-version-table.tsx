@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Copy, Eye, EyeOff, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
-import { Badge, Button, FloatingHint, ScrollArea, ScrollBar, cn } from "@sb0rka/ui"
+import { Badge, Button, CardTitle, FloatingHint, ScrollArea, ScrollBar, cn } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
 import { useToast } from "@sb0rka/ui"
 import { formatDateTime } from "@/lib/format-date"
 import { useDisableSecret, useRevealSecretVersionValue } from "../hooks"
 import type { SecretVersionResponse } from "../api"
 import { getErrorMessage, useCopyHint } from "./secret-detail-helpers"
+import styles from "./secret-version-table.module.css"
 
 export const VERSION_TABLE_COLUMNS =
   "md:grid-cols-[minmax(5.5rem,9%)_minmax(0,1fr)_minmax(7rem,16%)_minmax(11rem,18%)]"
+
+type SecretVersionLayout = "compact" | "generic"
 
 export function SecretVersionRow({
   projectId,
@@ -18,12 +21,14 @@ export function SecretVersionRow({
   secretName,
   version,
   isLastRow,
+  layout = "compact",
 }: {
   projectId: string
   secretId: string
   secretName: string
   version: SecretVersionResponse
   isLastRow: boolean
+  layout?: SecretVersionLayout
 }) {
   const { t } = useTranslation()
   const confirm = useConfirmDialog()
@@ -73,6 +78,16 @@ export function SecretVersionRow({
   const displayedValue = visible && plaintext ? plaintext : maskedValue
   const isActive = version.state === "active"
   const canReveal = isActive || version.state === "disabled"
+  const isGeneric = layout === "generic"
+  const visibilityLabel = isGeneric
+    ? t(visible ? "secrets.hideValue" : "secrets.revealValue")
+    : t(visible ? "common.actions.hide" : "common.actions.show")
+  const showEyeOff = isGeneric ? visible : !visible
+  const mobileGridAreas = isGeneric && isActive
+    ? "[grid-template-areas:'num_date'_'value_value'_'action_action']"
+    : canReveal
+      ? "[grid-template-areas:'num_date'_'value_value']"
+      : "[grid-template-areas:'num_date']"
 
   async function handleToggleSecretValue() {
     if (visible) {
@@ -110,35 +125,44 @@ export function SecretVersionRow({
   }
 
   const statusLabel = isActive ? t("secrets.active") : t("secrets.inactive")
-  const statusVariant = isActive ? "active" : "inactive"
+  const activeStatusVariant = isGeneric ? "default" : "active"
+  const statusVariant = isActive ? activeStatusVariant : "inactive"
 
   return (
     <div
       className={cn(
         "grid grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-2 overflow-hidden py-3",
-        canReveal
-          ? "[grid-template-areas:'num_date'_'value_value']"
-          : "[grid-template-areas:'num_date']",
-        VERSION_TABLE_COLUMNS,
-        "md:items-stretch md:gap-0 md:py-0 md:[grid-template-areas:'num_value_status_date']",
-        !isLastRow && "border-b border-border md:border-b",
+        mobileGridAreas,
+        isGeneric
+          ? styles.row
+          : cn(VERSION_TABLE_COLUMNS, "md:items-stretch md:gap-0 md:py-0 md:[grid-template-areas:'num_value_status_date']"),
+        !isLastRow && "border-b border-border",
       )}
     >
-      <div className="flex min-w-0 items-center gap-3 [grid-area:num] md:min-h-14 md:justify-center md:px-4 md:py-4">
-        <p className="text-sm font-medium tabular-nums text-foreground">{version.version_no}</p>
-        <Badge className="w-fit shrink-0 md:hidden" variant={statusVariant}>
+      <div className={cn(
+        "flex min-w-0 items-center gap-3 [grid-area:num]",
+        isGeneric ? styles.number : "md:min-h-14 md:justify-center md:px-4 md:py-4",
+      )}>
+        <p className="text-sm font-medium tabular-nums text-foreground">
+          {isGeneric ? `v${version.version_no}` : version.version_no}
+        </p>
+        <Badge className={cn("w-fit shrink-0", isGeneric ? styles.inlineStatus : "md:hidden")} variant={statusVariant}>
           {statusLabel}
         </Badge>
       </div>
-      <div className="hidden min-h-14 min-w-0 items-center justify-center px-4 py-4 [grid-area:status] md:flex">
+      <div className={cn(
+        "hidden min-h-14 min-w-0 items-center justify-center px-4 py-4 [grid-area:status]",
+        isGeneric ? styles.status : "md:flex",
+      )}>
         <Badge className="w-fit shrink-0" variant={statusVariant}>
           {statusLabel}
         </Badge>
       </div>
       <div
         className={cn(
-          "relative flex min-w-0 flex-wrap items-center gap-2 [grid-area:value] md:min-h-14 md:flex-nowrap md:px-4 md:py-4",
-          !canReveal && "hidden md:flex",
+          "relative min-w-0 flex-wrap items-center gap-2 [grid-area:value]",
+          canReveal ? "flex" : "hidden",
+          isGeneric ? styles.value : "md:flex md:min-h-14 md:flex-nowrap md:px-4 md:py-4",
         )}
       >
         {canReveal ? (
@@ -171,11 +195,12 @@ export function SecretVersionRow({
               className="shrink-0"
               onClick={() => void handleToggleSecretValue()}
               disabled={revealSecretVersionValue.isPending}
-              aria-label={visible ? t("common.actions.hide") : t("common.actions.show")}
+              title={isGeneric ? visibilityLabel : undefined}
+              aria-label={visibilityLabel}
             >
-              {visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+              {showEyeOff ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </Button>
-            {isActive ? (
+            {!isGeneric && isActive && (
               <Button
                 type="button"
                 variant="outline"
@@ -188,16 +213,35 @@ export function SecretVersionRow({
               >
                 <X className="h-4 w-4" />
               </Button>
-            ) : (
+            )}
+            {!isGeneric && !isActive && (
               <span className="h-9 w-9 shrink-0" aria-hidden="true" />
             )}
             <FloatingHint message={copyMessage} placement="bottom" align="end" />
           </>
         ) : null}
       </div>
-      <p className="min-w-0 max-w-full justify-self-end truncate text-xs text-foreground [grid-area:date] sm:text-sm md:flex md:min-h-14 md:items-center md:justify-center md:justify-self-stretch md:px-4 md:py-4 md:text-center md:text-sm">
+      <p className={cn(
+        "min-w-0 max-w-full justify-self-end truncate text-xs text-foreground [grid-area:date] sm:text-sm",
+        isGeneric
+          ? styles.date
+          : "md:flex md:min-h-14 md:items-center md:justify-center md:justify-self-stretch md:px-4 md:py-4 md:text-center md:text-sm",
+      )}>
         {formatDateTime(version.created_at)}
       </p>
+      {isGeneric && isActive && (
+        <div className={cn("flex items-center justify-end [grid-area:action]", styles.action)}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void handleDisableSecret(version.version_no)}
+            disabled={disableSecret.isPending}
+            aria-label={t("secrets.disableVersionTitle", { version: version.version_no })}
+          >
+            {t("secrets.disableVersion")}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }
@@ -207,17 +251,21 @@ export function SecretVersionTable({
   secretId,
   secretName,
   versions,
+  layout = "compact",
 }: {
   projectId: string
   secretId: string
   secretName: string
   versions: SecretVersionResponse[]
+  layout?: SecretVersionLayout
 }) {
   const { t } = useTranslation()
+  const isGeneric = layout === "generic"
   const headerRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    if (isGeneric) return
     const viewport = viewportRef.current
     const header = headerRef.current
     if (!viewport || !header) return
@@ -227,14 +275,17 @@ export function SecretVersionTable({
     sync()
     viewport.addEventListener("scroll", sync, { passive: true })
     return () => viewport.removeEventListener("scroll", sync)
-  }, [versions.length])
+  }, [isGeneric, versions.length])
 
   return (
-    <div className="flex min-w-0 flex-col">
-      <div className="hidden shrink-0 overflow-hidden md:block">
+    <div className={cn("flex min-w-0 flex-col", isGeneric && styles.container)}>
+      <div className={cn("hidden shrink-0 overflow-hidden", isGeneric ? styles.header : "md:block")}>
         <div
           ref={headerRef}
-          className={cn(VERSION_TABLE_COLUMNS, "grid w-full min-w-[860px] border-b border-border pr-3")}
+          className={cn(
+            "grid w-full border-b border-border pr-3",
+            isGeneric ? styles.headerGrid : cn(VERSION_TABLE_COLUMNS, "min-w-[860px]"),
+          )}
         >
           <div className="flex h-12 min-w-0 items-center justify-center px-4 text-sm font-medium text-muted-foreground">
             {t("secrets.version")}
@@ -253,9 +304,12 @@ export function SecretVersionTable({
       <ScrollArea
         type="always"
         viewportRef={viewportRef}
-        className="max-h-[360px] md:max-h-[calc(360px-3rem)] [&_[data-radix-scroll-area-viewport]]:max-h-[inherit]"
+        className={cn(
+          "max-h-[360px] [&_[data-radix-scroll-area-viewport]]:max-h-[inherit]",
+          isGeneric ? styles.scrollArea : "md:max-h-[calc(360px-3rem)]",
+        )}
       >
-        <div className="w-full pr-3 md:min-w-[860px]">
+        <div className={cn("w-full pr-3", !isGeneric && "md:min-w-[860px]")}>
           {versions.map((version, index) => (
             <SecretVersionRow
               key={version.version_no}
@@ -264,10 +318,11 @@ export function SecretVersionTable({
               secretName={secretName}
               version={version}
               isLastRow={index === versions.length - 1}
+              layout={layout}
             />
           ))}
         </div>
-        <ScrollBar orientation="horizontal" />
+        {!isGeneric && <ScrollBar orientation="horizontal" />}
       </ScrollArea>
     </div>
   )
@@ -287,19 +342,27 @@ export function SecretVersions({
   secretId,
   secretName,
   versions,
+  layout = "compact",
 }: {
   projectId: string
   secretId: string
   secretName: string
   versions: SecretVersionResponse[]
+  layout?: SecretVersionLayout
 }) {
+  const { t } = useTranslation()
+
   return (
-    <div className="px-6 pb-2 pt-6">
+    <div className={layout === "generic" ? "px-4 pb-2 pt-4 sm:px-6 sm:pt-6" : "px-6 pb-2 pt-6"}>
+      {layout === "generic" && (
+        <CardTitle className="mb-2 text-xl">{t("secrets.previousVersions")}</CardTitle>
+      )}
       <SecretVersionTable
         projectId={projectId}
         secretId={secretId}
         secretName={secretName}
         versions={versions}
+        layout={layout}
       />
     </div>
   )

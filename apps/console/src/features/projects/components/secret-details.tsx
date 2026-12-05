@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { Copy, Eye, EyeOff, KeyRound, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
@@ -8,7 +8,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
   Dialog,
@@ -114,64 +113,82 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
   const [isValueVisible, setIsValueVisible] = useState(false)
   const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false)
   const [updateValueDraft, setUpdateValueDraft] = useState("")
+  const [isUpdateValueVisible, setIsUpdateValueVisible] = useState(false)
   const [isTagModalOpen, setIsTagModalOpen] = useState(false)
+  const revealRequest = useRef(0)
   const { message: copySecretMessage, copy: copyText, clear: clearCopyHint } = useCopyHint()
   const secretPublicId = secretQuery.data?.public_id ?? secret.id
+  const currentVersion = secretQuery.data?.current_version_no
+  const revealedSecret = revealSecretValue.data
+  const visibleValue = isValueVisible && revealedSecret?.version_no === currentVersion
+    ? revealedSecret?.value
+    : undefined
   // An LLM key owns a generated value and a model allowlist, so the generic
   // value editor and version list would let users break the key by hand.
   const isLlmKey = secretQuery.data ? isLlmKeySecret(secretQuery.data) : false
 
   const clearRevealedSecret = useCallback(() => {
+    revealRequest.current += 1
     setIsValueVisible(false)
     resetRevealedSecret()
     clearCopyHint()
   }, [clearCopyHint, resetRevealedSecret])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     clearRevealedSecret()
+    return () => {
+      // A response can arrive after the user has left this version.
+      revealRequest.current += 1
+    }
+  }, [projectId, secret.id, currentVersion, clearRevealedSecret])
+
+  useEffect(() => {
     setIsUpdateDialogOpen(false)
     setUpdateValueDraft("")
+    setIsUpdateValueVisible(false)
     setIsTagModalOpen(false)
-  }, [secret.id, clearRevealedSecret])
+  }, [projectId, secret.id])
 
-  async function handleToggleSecretValue() {
-    if (isValueVisible) {
-      clearRevealedSecret()
+  async function handleSecretValue(action: "toggle" | "copy") {
+    if (currentVersion === undefined || revealSecretValue.isPending) return
+
+    if (visibleValue) {
+      if (action === "copy") {
+        await copyText(visibleValue)
+      } else {
+        clearRevealedSecret()
+      }
       return
     }
 
+    const request = ++revealRequest.current
     try {
       const revealed = await revealSecretValue.mutateAsync()
-      if (!revealed.value) {
+      if (request !== revealRequest.current) return
+
+      if (revealed.version_no !== currentVersion || !revealed.value) {
         resetRevealedSecret()
-        return
-      }
-      setIsValueVisible(true)
-    } catch {
-      showError(getErrorMessage(revealSecretValue.error, t("secrets.revealError")))
-    }
-  }
-
-  async function handleCopySecretValue() {
-    if (revealSecretValue.isPending) return
-
-    try {
-      if (isValueVisible) {
-        await copyText(revealSecretValue.data?.value)
+        if (revealed.version_no > currentVersion) void secretQuery.refetch()
         return
       }
 
-      const revealed = await revealSecretValue.mutateAsync()
-      await copyText(revealed.value)
-      resetRevealedSecret()
-    } catch {
-      showError(getErrorMessage(revealSecretValue.error, t("secrets.revealError")))
+      if (action === "toggle") {
+        setIsValueVisible(true)
+      } else {
+        resetRevealedSecret()
+        await copyText(revealed.value)
+      }
+    } catch (error) {
+      if (request === revealRequest.current) {
+        showError(getErrorMessage(error, t("secrets.revealError")))
+      }
     }
   }
 
   function handleUpdateDialogOpenChange(next: boolean) {
     if (!next) {
       setUpdateValueDraft("")
+      setIsUpdateValueVisible(false)
     }
     setIsUpdateDialogOpen(next)
   }
@@ -228,8 +245,9 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
   }
 
   const maskedValue = "•••••••••••••••••••••••"
-  const plaintext = revealSecretValue.data?.value
-  const displayedValue = isValueVisible && plaintext ? plaintext : maskedValue
+  const displayedValue = visibleValue || maskedValue
+  const valueVisibilityLabel = t(visibleValue ? "secrets.hideValue" : "secrets.revealValue")
+  const updateValueVisibilityLabel = t(isUpdateValueVisible ? "secrets.hideValue" : "secrets.revealValue")
 
   const versions = listPreviousVersions(secretQuery.data)
 
@@ -280,118 +298,104 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
       ) : (
         <>
           <SlideIn>
-            <Card className="overflow-hidden">
-              <CardContent className="p-0">
+            <Card className="min-w-0">
+              <CardHeader className="p-4 sm:px-6 sm:pt-6">
+                <CardTitle className="text-xl tabular-nums">
+                  {currentVersion
+                    ? t("secrets.currentVersionHeading", { version: currentVersion })
+                    : t("secrets.currentValue")}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-wrap items-center gap-3 px-4 pb-4 sm:px-6 sm:pb-6">
+                <div className="relative flex min-w-0 max-w-xl flex-[1_1_17rem] items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={displayedValue}
+                    aria-label={t("secrets.currentValue")}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="h-9 min-w-0 flex-1 cursor-text rounded-md border-0 bg-secondary px-2.5 font-mono text-xs font-semibold text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0"
+                    onClick={() => void handleSecretValue("copy")}
+                    disabled={revealSecretValue.isPending}
+                    title={t("secrets.copySecret")}
+                    aria-label={t("secrets.copySecret")}
+                  >
+                    <Copy className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0"
+                    onClick={() => void handleSecretValue("toggle")}
+                    disabled={revealSecretValue.isPending}
+                    title={valueVisibilityLabel}
+                    aria-label={valueVisibilityLabel}
+                  >
+                    {visibleValue ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </Button>
+                  <FloatingHint message={copySecretMessage} placement="bottom" align="end" />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="shrink-0"
+                  onClick={() => handleUpdateDialogOpenChange(true)}
+                  disabled={revealSecretValue.isPending || updateSecretValue.isPending}
+                >
+                  {t("secrets.updateValue")}
+                </Button>
+              </CardContent>
+              <div className="border-t border-border">
                 <SecretInfo
                   key={secretQuery.data.public_id}
                   projectId={projectId}
                   secret={secretQuery.data}
+                  layout="generic"
                 />
                 {secretQuery.isError && <div className="border-t border-border">{retrySecretDetails}</div>}
-              </CardContent>
+              </div>
             </Card>
           </SlideIn>
+
+          {versions.length > 0 && (
+            <SlideIn>
+              <Card className="min-w-0">
+                <SecretVersions
+                  projectId={projectId}
+                  secretId={secret.id}
+                  secretName={secret.name}
+                  versions={versions}
+                  layout="generic"
+                />
+              </Card>
+            </SlideIn>
+          )}
 
           <SlideIn>
             <Card>
-              <CardHeader className="pb-4">
-                <CardTitle className="text-[20px] font-semibold leading-none tracking-tight">
-                  {t("secrets.key")}
-                  {secretQuery.data?.current_version_no ? (
-                    <Badge variant="active" className="ml-4 align-text-bottom">
-                      {t("secrets.currentVersion")}: {secretQuery.data?.current_version_no}
-                    </Badge>
-                  ) : null}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-1.5 pb-6">
-                <div className="relative">
-                  <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
-                    <input
-                      type="text"
-                      readOnly
-                      value={displayedValue}
-                      aria-label={t("secrets.key")}
-                      autoComplete="off"
-                      spellCheck={false}
-                      className="h-9 min-h-9 w-full min-w-0 cursor-text rounded-md border-0 bg-secondary px-2.5 font-mono text-xs font-semibold text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring md:flex-1 md:basis-0"
-                    />
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-w-[70.25px] shrink-0"
-                        onClick={() => handleUpdateDialogOpenChange(true)}
-                        disabled={revealSecretValue.isPending || updateSecretValue.isPending}
-                      >
-                        {t("secrets.updateValue")}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        className="shrink-0"
-                        onClick={() => void handleCopySecretValue()}
-                        disabled={revealSecretValue.isPending}
-                        title={t("secrets.copySecret")}
-                        aria-label={t("secrets.copySecret")}
-                      >
-                        <Copy className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        className="shrink-0"
-                        onClick={() => handleToggleSecretValue()}
-                        disabled={revealSecretValue.isPending}
-                        aria-label={isValueVisible ? t("common.actions.hide") : t("common.actions.show")}
-                      >
-                        {isValueVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                      </Button>
-                    </div>
-                  </div>
-                  <FloatingHint message={copySecretMessage} placement="bottom" align="end" />
+              <CardHeader className="items-start p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                <div className="space-y-2">
+                  <CardTitle className="text-xl">{t("projects.settings.dangerTitle")}</CardTitle>
+                  <CardDescription>{t("secrets.dangerDescription")}</CardDescription>
                 </div>
-              </CardContent>
-            </Card>
-          </SlideIn>
-
-          {versions.length > 0 ? (
-            <SlideIn>
-              <Card>
-                <CardContent className="p-0">
-                  <SecretVersions
-                    projectId={projectId}
-                    secretId={secret.id}
-                    secretName={secret.name}
-                    versions={versions}
-                  />
-                </CardContent>
-              </Card>
-            </SlideIn>
-          ) : null}
-
-          <SlideIn>
-            <Card className="overflow-hidden">
-              <CardHeader className="border-b border-border pb-6">
-                <CardTitle className="text-[20px] font-semibold tracking-tight">{t("projects.settings.dangerTitle")}</CardTitle>
-                <CardDescription>
-                  {t("secrets.dangerDescription")}
-                </CardDescription>
+                <Button
+                  type="button"
+                  className="shrink-0"
+                  variant="delete"
+                  onClick={() => void handleDeleteSecret()}
+                  disabled={deleteSecret.isPending}
+                >
+                  {deleteSecret.isPending ? t("common.deleting") : t("secrets.deleteButton")}
+                </Button>
               </CardHeader>
-              <CardFooter className="pt-6">
-                <div className="flex flex-col gap-2">
-                  <Button
-                    className="self-start"
-                    variant="delete"
-                    onClick={() => void handleDeleteSecret()}
-                    disabled={deleteSecret.isPending}
-                  >
-                    {deleteSecret.isPending ? t("common.deleting") : t("secrets.deleteButton")}
-                  </Button>
-                </div>
-              </CardFooter>
             </Card>
           </SlideIn>
         </>
@@ -408,22 +412,37 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
             <div className="flex flex-col gap-4 px-6 pb-6">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="update-secret-value">{t("secrets.valueLabel")}</Label>
-                <Input
-                  id="update-secret-value"
-                  name="secret-value"
-                  type="text"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="off"
-                  spellCheck={false}
-                  data-lpignore="true"
-                  data-1p-ignore="true"
-                  data-form-type="other"
-                  placeholder={t("secrets.valuePlaceholder")}
-                  value={updateValueDraft}
-                  onChange={(e) => setUpdateValueDraft(e.target.value)}
-                  autoFocus
-                />
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="update-secret-value"
+                    name="secret-value"
+                    type={isUpdateValueVisible ? "text" : "password"}
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    data-form-type="other"
+                    placeholder={t("secrets.valuePlaceholder")}
+                    value={updateValueDraft}
+                    onChange={(e) => setUpdateValueDraft(e.target.value)}
+                    className="min-w-0"
+                    autoFocus
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0"
+                    onClick={() => setIsUpdateValueVisible((visible) => !visible)}
+                    aria-controls="update-secret-value"
+                    aria-label={updateValueVisibilityLabel}
+                    title={updateValueVisibilityLabel}
+                  >
+                    {isUpdateValueVisible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </Button>
+                </div>
               </div>
             </div>
 
