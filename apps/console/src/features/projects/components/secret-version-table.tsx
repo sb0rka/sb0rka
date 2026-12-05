@@ -125,7 +125,7 @@ export function SecretVersionRow({
   }
 
   const statusLabel = isActive ? t("secrets.active") : t("secrets.inactive")
-  const activeStatusVariant = isGeneric ? "default" : "active"
+  const activeStatusVariant = isGeneric ? "active-solid" : "active"
   const statusVariant = isActive ? activeStatusVariant : "inactive"
 
   return (
