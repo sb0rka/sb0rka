@@ -287,26 +287,20 @@ export function SecretVersions({
   secretId,
   secretName,
   versions,
-  errorMessage,
 }: {
   projectId: string
   secretId: string
   secretName: string
   versions: SecretVersionResponse[]
-  errorMessage: string | null
 }) {
   return (
     <div className="px-6 pb-2 pt-6">
-      {errorMessage ? (
-        <p className="pb-4 text-sm text-destructive">{errorMessage}</p>
-      ) : (
-        <SecretVersionTable
-          projectId={projectId}
-          secretId={secretId}
-          secretName={secretName}
-          versions={versions}
-        />
-      )}
+      <SecretVersionTable
+        projectId={projectId}
+        secretId={secretId}
+        secretName={secretName}
+        versions={versions}
+      />
     </div>
   )
 }

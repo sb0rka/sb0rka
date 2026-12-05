@@ -1,101 +1,170 @@
-import { Pencil, RefreshCw } from "lucide-react"
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { useTranslation } from "react-i18next"
-import { Button, Textarea, cn } from "@sb0rka/ui"
+import { Button, Textarea, cn, useToast } from "@sb0rka/ui"
 import { formatDateTime } from "@/lib/format-date"
 import type { SecretResponse } from "../api"
+import { useUpdateSecretMetadata } from "../hooks"
+import { getErrorMessage, normalizeSecretDescription } from "./secret-detail-helpers"
 
-interface SecretInfoProps {
-  secret: SecretResponse | undefined
-  description: string
-  onDescriptionChange: (value: string) => void
-  descriptionFocused: boolean
-  onDescriptionFocusedChange: (focused: boolean) => void
-  descriptionChanged: boolean
-  savePending: boolean
-  onSave: () => void
-  refreshPending: boolean
-  onRefresh: () => void
-}
-
-export function SecretInfo({
-  secret,
-  description,
-  onDescriptionChange,
-  descriptionFocused,
-  onDescriptionFocusedChange,
-  descriptionChanged,
-  savePending,
-  onSave,
-  refreshPending,
-  onRefresh,
-}: SecretInfoProps) {
+export function SecretInfo({ projectId, secret }: { projectId: string; secret: SecretResponse }) {
   const { t } = useTranslation()
-  const creatorId = secret?.created_by_subject_id
-  const creatorKind = secret?.created_by_subject_kind
-  const creatorTitle = creatorId ? `${creatorKind ? `${creatorKind} ` : ""}${creatorId}` : "—"
-  const creatorLabel = creatorId ? `${creatorKind ? `${creatorKind} ` : ""}${creatorId.slice(0, 12)}...` : "—"
+  const { showSuccess, showError } = useToast()
+  const updateMetadata = useUpdateSecretMetadata(projectId, secret.public_id)
+  const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null)
+  const descriptionLabelId = useId()
+  const editButton = useRef<HTMLButtonElement>(null)
+  const restoreEditFocus = useRef(false)
+  const isEditing = descriptionDraft !== null
+  const savedDescription = normalizeSecretDescription(secret.description)
+  const creator = [secret.created_by_subject_kind, secret.created_by_subject_id]
+    .filter(Boolean)
+    .join(" ")
+
+  useLayoutEffect(() => {
+    if (!isEditing && restoreEditFocus.current) {
+      restoreEditFocus.current = false
+      editButton.current?.focus()
+    }
+  }, [isEditing])
+
+  async function saveDescription(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (descriptionDraft === null || descriptionDraft === savedDescription || updateMetadata.isPending) {
+      return
+    }
+
+    const form = event.currentTarget
+    try {
+      await updateMetadata.mutateAsync({ description: descriptionDraft })
+      restoreEditFocus.current = form.contains(document.activeElement) || document.activeElement === document.body
+      setDescriptionDraft(null)
+      showSuccess(t("secrets.updateDescriptionSuccess"))
+    } catch (error) {
+      showError(getErrorMessage(error, t("secrets.updateDescriptionError")))
+    }
+  }
 
   return (
-    <div className="grid grid-cols-1 items-stretch gap-4 px-4 py-4 md:grid-cols-2 sm:gap-x-6 sm:p-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,0.6fr)_minmax(0,0.9fr)_minmax(0,0.8fr)] lg:gap-x-6">
-      <div className="col-start-1 row-start-1 row-span-2 flex h-full min-h-0 min-w-0 flex-col gap-1.5">
-        <p className="text-sm font-medium text-foreground">{t("secrets.secretDescription")}</p>
-        <Textarea
-          rows={1}
-          value={description}
-          onChange={(event) => onDescriptionChange(event.target.value)}
-          onFocus={() => onDescriptionFocusedChange(true)}
-          onBlur={() => onDescriptionFocusedChange(false)}
-          placeholder={descriptionFocused ? undefined : t("common.notAvailable")}
-          title={description.trim() || undefined}
-          aria-label={t("secrets.secretDescription")}
-          className="min-h-0 flex-1 resize-none overflow-y-auto whitespace-pre-wrap break-words px-3 py-2 text-sm leading-5 text-muted-foreground md:text-sm [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+    <div className="grid px-4 py-4 sm:p-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="min-w-0 lg:pr-6">
+        <h3 id={descriptionLabelId} className="text-sm font-medium text-foreground">
+          {t("secrets.secretDescription")}
+        </h3>
+        {descriptionDraft !== null ? (
+          <form className="mt-2 space-y-3" onSubmit={saveDescription}>
+            <Textarea
+              autoFocus
+              rows={3}
+              value={descriptionDraft}
+              readOnly={updateMetadata.isPending}
+              onChange={(event) => setDescriptionDraft(event.target.value)}
+              aria-labelledby={descriptionLabelId}
+              className="resize-y"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="submit"
+                size="sm"
+                disabled={descriptionDraft === savedDescription || updateMetadata.isPending}
+              >
+                {updateMetadata.isPending ? t("common.saving") : t("common.actions.saveChanges")}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={updateMetadata.isPending}
+                onClick={() => {
+                  restoreEditFocus.current = true
+                  setDescriptionDraft(null)
+                }}
+              >
+                {t("common.actions.cancel")}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <>
+            {savedDescription && (
+              <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-5 text-muted-foreground">
+                {savedDescription}
+              </p>
+            )}
+            <Button
+              ref={editButton}
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              onClick={() => setDescriptionDraft(savedDescription)}
+            >
+              {t(savedDescription ? "secrets.editDescription" : "secrets.addDescription")}
+            </Button>
+          </>
+        )}
+      </div>
+
+      <dl className="mt-4 grid min-w-0 grid-cols-2 content-start gap-x-4 gap-y-4 border-t border-border pt-4 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.2fr)]">
+        <InfoField label={t("secrets.payloadKind")} value={secret.payload_kind || "—"} />
+        <InfoField label={t("secrets.createdBy")} value={creator || "—"} truncate />
+        <InfoField label={t("common.labels.createdAt")} value={formatDateTime(secret.created_at)} />
+        <InfoField
+          label={t("common.labels.updatedAt")}
+          value={formatDateTime(secret.updated_at)}
+          className="xl:col-start-3 xl:row-start-2"
         />
-      </div>
-      <InfoField label={t("secrets.payloadKind")} value={secret?.payload_kind || "—"} />
-      <InfoField label={t("secrets.createdBy")} value={creatorLabel} title={creatorTitle} />
-      <InfoField label={t("common.labels.createdAt")} value={formatDateTime(secret?.created_at)} />
-      <div className="flex min-w-0 items-center gap-2 self-end">
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="shrink-0"
-          disabled={!descriptionChanged || savePending}
-          onClick={onSave}
-          title={t("secrets.updateDescription")}
-          aria-label={t("secrets.updateDescription")}
-        >
-          <Pencil className="h-4 w-4" />
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="shrink-0"
-          disabled={refreshPending}
-          onClick={onRefresh}
-          title={t("secrets.refresh")}
-          aria-label={t("secrets.refresh")}
-        >
-          <RefreshCw className={cn("h-4 w-4", refreshPending && "animate-spin")} aria-hidden />
-        </Button>
-      </div>
-      <InfoField
-        label={t("secrets.scheduledDestroyAt")}
-        value={formatDateTime(secret?.scheduled_destroy_at)}
-      />
-      <InfoField label={t("common.labels.updatedAt")} value={formatDateTime(secret?.updated_at)} />
+        <InfoField
+          label={t("secrets.scheduledDestroyAt")}
+          value={
+            secret.scheduled_destroy_at
+              ? formatDateTime(secret.scheduled_destroy_at)
+              : t("secrets.destroyNotScheduled")
+          }
+          className="xl:col-start-2 xl:row-start-2"
+        />
+      </dl>
     </div>
   )
 }
 
-function InfoField({ label, value, title }: { label: string; value: string; title?: string }) {
+function InfoField({
+  label,
+  value,
+  className,
+  truncate,
+}: {
+  label: string
+  value: string
+  className?: string
+  truncate?: boolean
+}) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <p className="truncate text-sm font-medium text-foreground">{label}</p>
-      <p className="truncate text-sm leading-5 text-muted-foreground" title={title ?? value}>
+    <div className={cn("min-w-0 space-y-1.5", className)}>
+      <dt className="text-sm font-medium text-foreground">{label}</dt>
+      <dd
+        className={cn("text-sm leading-5 text-muted-foreground", truncate && "truncate")}
+        title={truncate ? value : undefined}
+      >
         {value}
-      </p>
+      </dd>
+    </div>
+  )
+}
+
+export function SecretInfoLoadError({
+  retryPending,
+  onRetry,
+}: {
+  retryPending: boolean
+  onRetry: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 sm:px-6">
+      <p role="alert" className="text-sm text-destructive">{t("secrets.detailsLoadError")}</p>
+      <Button type="button" variant="outline" size="sm" disabled={retryPending} onClick={onRetry}>
+        {retryPending ? t("common.loading") : t("secrets.retry")}
+      </Button>
     </div>
   )
 }

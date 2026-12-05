@@ -35,7 +35,6 @@ import {
   useSecret,
   useSecretModels,
   useSetSecretModels,
-  useUpdateSecretMetadata,
   useUpdateSecretValue,
 } from "../hooks"
 import {
@@ -49,10 +48,9 @@ import { LlmKeyTestPanel } from "./llm-key-test-panel"
 import { ModelsTable } from "./models-table"
 import {
   getErrorMessage,
-  normalizeSecretDescription,
   useCopyHint,
 } from "./secret-detail-helpers"
-import { SecretInfo } from "./secret-info"
+import { SecretInfo, SecretInfoLoadError } from "./secret-info"
 import { SecretVersions, listPreviousVersions } from "./secret-version-table"
 
 const MANAGED_PANEL_ID = "llm-key-management-panel"
@@ -84,7 +82,6 @@ export function LlmSecretDetails({
 
   const setModels = useSetSecretModels(projectId, secret.public_id)
   const rotateKey = useUpdateSecretValue(projectId)
-  const updateMetadata = useUpdateSecretMetadata(projectId, secret.public_id)
   const revealKey = useRevealSecretValue(projectId, secret.public_id)
   const deleteKey = useDeleteSecret(projectId, secret.public_id)
 
@@ -98,10 +95,6 @@ export function LlmSecretDetails({
   const [draftModelIds, setDraftModelIds] = useState<Set<string> | null>(null)
   const [selectedTestModelId, setSelectedTestModelId] = useState<string | null>(null)
   const [testPrompt, setTestPrompt] = useState(() => t("models.dialog.testDefaultPrompt"))
-  const [description, setDescription] = useState(() =>
-    normalizeSecretDescription(secret.description),
-  )
-  const [descriptionFocused, setDescriptionFocused] = useState(false)
 
   const maskedKey = formatKeyDigestPreview(getCurrentLlmKeyDigest(secretQuery.data ?? secret))
   const currentVersionNo = secretQuery.data?.current_version_no ?? secret.current_version_no
@@ -129,9 +122,6 @@ export function LlmSecretDetails({
   }, [selectedModelIds, savedModelIds])
 
   const versions = listPreviousVersions(secretQuery.data ?? secret)
-  const versionsErrorMessage = secretQuery.isError
-    ? getErrorMessage(secretQuery.error, t("secrets.versionsError"))
-    : null
   const testableModels = boundModels.filter((model) => Boolean(model.slug))
   const activeTestModel =
     testableModels.find((model) => model.id === selectedTestModelId) ?? testableModels[0]
@@ -161,10 +151,6 @@ export function LlmSecretDetails({
   useEffect(() => {
     clearPlaintext()
   }, [currentVersionNo, clearPlaintext])
-
-  useEffect(() => {
-    setDescription(normalizeSecretDescription(secretQuery.data?.description))
-  }, [secretQuery.data?.description])
 
   useEffect(() => {
     return () => {
@@ -240,19 +226,6 @@ export function LlmSecretDetails({
       showSuccess(t("models.keys.modelsSaved"))
     } catch (error) {
       showError(getErrorMessage(error, t("models.keys.modelsSaveError")))
-    }
-  }
-
-  const savedDescription = normalizeSecretDescription(secretQuery.data?.description)
-  const descriptionChanged = description !== savedDescription
-
-  async function saveDescription() {
-    if (!descriptionChanged || updateMetadata.isPending) return
-    try {
-      await updateMetadata.mutateAsync({ description })
-      showSuccess(t("models.keys.descriptionSaved"))
-    } catch (error) {
-      showError(getErrorMessage(error, t("models.keys.descriptionError")))
     }
   }
 
@@ -492,55 +465,44 @@ export function LlmSecretDetails({
             />
           </div>
 
-          {isManagementOpen ? (
-            <div id={MANAGED_PANEL_ID} className="border-t border-border">
-              <SecretInfo
-                secret={secretQuery.data ?? secret}
-                description={description}
-                onDescriptionChange={setDescription}
-                descriptionFocused={descriptionFocused}
-                onDescriptionFocusedChange={setDescriptionFocused}
-                descriptionChanged={descriptionChanged}
-                savePending={updateMetadata.isPending}
-                onSave={() => void saveDescription()}
-                refreshPending={secretQuery.isFetching}
-                onRefresh={() => {
-                  void secretQuery.refetch().then((result) => {
-                    if (result.error) {
-                      showError(getErrorMessage(result.error, t("secrets.refreshError")))
-                    }
-                  })
-                }}
-              />
+          <div id={MANAGED_PANEL_ID} className="border-t border-border" hidden={!isManagementOpen}>
+            <SecretInfo projectId={projectId} secret={secretQuery.data ?? secret} />
 
-              {versionsErrorMessage || versions.length > 0 ? (
-                <div className="border-t border-border">
-                  <SecretVersions
-                    projectId={projectId}
-                    secretId={secret.public_id}
-                    secretName={secret.name}
-                    versions={versions}
-                    errorMessage={versionsErrorMessage}
-                  />
-                </div>
-              ) : null}
-
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-4 sm:px-6">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground">{t("projects.settings.dangerTitle")}</p>
-                  <p className="text-xs text-muted-foreground">{t("secrets.dangerDescription")}</p>
-                </div>
-                <Button
-                  type="button"
-                  variant="delete"
-                  disabled={deleteKey.isPending}
-                  onClick={() => void handleDelete()}
-                >
-                  {deleteKey.isPending ? t("common.deleting") : t("secrets.deleteButton")}
-                </Button>
+            {secretQuery.isError && (
+              <div className="border-t border-border">
+                <SecretInfoLoadError
+                  retryPending={secretQuery.isFetching}
+                  onRetry={() => void secretQuery.refetch()}
+                />
               </div>
+            )}
+
+            {isManagementOpen && versions.length > 0 && (
+              <div className="border-t border-border">
+                <SecretVersions
+                  projectId={projectId}
+                  secretId={secret.public_id}
+                  secretName={secret.name}
+                  versions={versions}
+                />
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-4 sm:px-6">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-foreground">{t("projects.settings.dangerTitle")}</p>
+                <p className="text-xs text-muted-foreground">{t("secrets.dangerDescription")}</p>
+              </div>
+              <Button
+                type="button"
+                variant="delete"
+                disabled={deleteKey.isPending}
+                onClick={() => void handleDelete()}
+              >
+                {deleteKey.isPending ? t("common.deleting") : t("secrets.deleteButton")}
+              </Button>
             </div>
-          ) : null}
+          </div>
         </Card>
       </SlideIn>
 

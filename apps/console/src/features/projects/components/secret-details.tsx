@@ -32,7 +32,6 @@ import {
   useRevealSecretValue,
   useUpdateSecretValue,
   useSecret,
-  useUpdateSecretMetadata,
 } from "../hooks"
 import { isLlmKeySecret } from "../llm-keys-utils"
 import { formatDraftTagLabel } from "../parse-draft-tag"
@@ -42,11 +41,10 @@ import { PageStagger, SlideIn } from "@/components/motion/page-entrance"
 import type { TagResponse } from "../api"
 import {
   getErrorMessage,
-  normalizeSecretDescription,
   useCopyHint,
 } from "./secret-detail-helpers"
 import { SecretVersions, listPreviousVersions } from "./secret-version-table"
-import { SecretInfo } from "./secret-info"
+import { SecretInfo, SecretInfoLoadError } from "./secret-info"
 import { LlmSecretDetails } from "./llm-secret-details"
 
 interface SecretDetailsProps {
@@ -110,7 +108,6 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
   const secretQuery = useSecret(projectId, secret.id)
   const revealSecretValue = useRevealSecretValue(projectId, secret.id)
   const resetRevealedSecret = revealSecretValue.reset
-  const updateSecretMetadata = useUpdateSecretMetadata(projectId, secret.id)
   const deleteSecret = useDeleteSecret(projectId, secret.id)
   const updateSecretValue = useUpdateSecretValue(projectId)
 
@@ -119,10 +116,6 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
   const [updateValueDraft, setUpdateValueDraft] = useState("")
   const [isTagModalOpen, setIsTagModalOpen] = useState(false)
   const { message: copySecretMessage, copy: copyText, clear: clearCopyHint } = useCopyHint()
-  const [secretDescription, setSecretDescription] = useState(() =>
-    normalizeSecretDescription(secretQuery.data?.description),
-  )
-  const [descriptionFocused, setDescriptionFocused] = useState(false)
   const secretPublicId = secretQuery.data?.public_id ?? secret.id
   // An LLM key owns a generated value and a model allowlist, so the generic
   // value editor and version list would let users break the key by hand.
@@ -133,10 +126,6 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
     resetRevealedSecret()
     clearCopyHint()
   }, [clearCopyHint, resetRevealedSecret])
-
-  useEffect(() => {
-    setSecretDescription(normalizeSecretDescription(secretQuery.data?.description))
-  }, [secretQuery.data?.description])
 
   useEffect(() => {
     clearRevealedSecret()
@@ -238,31 +227,18 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
     }
   }
 
-  const savedDescription = normalizeSecretDescription(secretQuery.data?.description)
-  const descriptionDraft = secretDescription ?? ""
-  const descriptionChanged = descriptionDraft !== savedDescription
-
-  async function updateSecretDescription() {
-    if (!descriptionChanged || updateSecretMetadata.isPending) return
-
-    try {
-      await updateSecretMetadata.mutateAsync({ description: descriptionDraft })
-      showSuccess(t("secrets.updateDescriptionSuccess"))
-    } catch (error) {
-      showError(getErrorMessage(error, t("secrets.updateDescriptionError")))
-    }
-  }
-
   const maskedValue = "•••••••••••••••••••••••"
   const plaintext = revealSecretValue.data?.value
   const displayedValue = isValueVisible && plaintext ? plaintext : maskedValue
 
   const versions = listPreviousVersions(secretQuery.data)
 
-  const versionsErrorMessage = secretQuery.isError
-    ? getErrorMessage(secretQuery.error, t("secrets.versionsError"))
-    : null
-  const showVersionsCard = !isLlmKey && (Boolean(versionsErrorMessage) || versions.length > 0)
+  const retrySecretDetails = (
+    <SecretInfoLoadError
+      retryPending={secretQuery.isFetching}
+      onRetry={() => void secretQuery.refetch()}
+    />
+  )
 
   return (
     <PageStagger className="flex flex-col gap-6">
@@ -286,41 +262,32 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
 
       {isLlmKey && secretQuery.data ? (
         <LlmSecretDetails
+          key={secretQuery.data.public_id}
           projectId={projectId}
           secret={secretQuery.data}
           onDeleted={onClose}
         />
-      ) : secretQuery.isPending ? (
+      ) : !secretQuery.data ? (
         <SlideIn>
           <Card>
-            <CardContent className="py-6">
-              <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
-            </CardContent>
+            {secretQuery.isError ? retrySecretDetails : (
+              <CardContent className="py-6">
+                <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
+              </CardContent>
+            )}
           </Card>
         </SlideIn>
       ) : (
         <>
-          <SlideIn className="hidden md:block">
+          <SlideIn>
             <Card className="overflow-hidden">
               <CardContent className="p-0">
                 <SecretInfo
+                  key={secretQuery.data.public_id}
+                  projectId={projectId}
                   secret={secretQuery.data}
-                  description={descriptionDraft}
-                  onDescriptionChange={setSecretDescription}
-                  descriptionFocused={descriptionFocused}
-                  onDescriptionFocusedChange={setDescriptionFocused}
-                  descriptionChanged={descriptionChanged}
-                  savePending={updateSecretMetadata.isPending}
-                  onSave={() => void updateSecretDescription()}
-                  refreshPending={secretQuery.isFetching}
-                  onRefresh={() => {
-                    void secretQuery.refetch().then((result) => {
-                      if (result.error) {
-                        showError(getErrorMessage(result.error, t("secrets.refreshError")))
-                      }
-                    })
-                  }}
                 />
+                {secretQuery.isError && <div className="border-t border-border">{retrySecretDetails}</div>}
               </CardContent>
             </Card>
           </SlideIn>
@@ -390,7 +357,7 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
             </Card>
           </SlideIn>
 
-          {showVersionsCard ? (
+          {versions.length > 0 ? (
             <SlideIn>
               <Card>
                 <CardContent className="p-0">
@@ -399,7 +366,6 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
                     secretId={secret.id}
                     secretName={secret.name}
                     versions={versions}
-                    errorMessage={versionsErrorMessage}
                   />
                 </CardContent>
               </Card>

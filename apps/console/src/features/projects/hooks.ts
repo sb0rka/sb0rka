@@ -744,12 +744,17 @@ export function useRevealSecretVersionValue(
 
 export function useUpdateSecretMetadata(projectId: string, secretId: string) {
   const qc = useQueryClient()
+  const secretKey = ["projects", projectId, "secrets", secretId] as const
 
   return useMutation<SecretResponse, Error, UpdateSecretMetadataRequest>({
     mutationFn: (data: UpdateSecretMetadataRequest) => updateSecretMetadata(projectId, secretId, data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets", secretId] })
-      qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets"] })
+    onSuccess: async (updated) => {
+      await qc.cancelQueries({ queryKey: secretKey, exact: true })
+      qc.setQueryData<SecretResponse>(secretKey, (current) => {
+        if (!current) return current
+        return { ...current, description: updated.description, updated_at: updated.updated_at }
+      })
+      void qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets"] })
     },
   })
 }
