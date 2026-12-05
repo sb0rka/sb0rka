@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react"
+import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button, Textarea, cn, useToast } from "@sb0rka/ui"
 import { formatDateTime } from "@/lib/format-date"
@@ -12,31 +12,22 @@ export function SecretInfo({ projectId, secret }: { projectId: string; secret: S
   const updateMetadata = useUpdateSecretMetadata(projectId, secret.public_id)
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null)
   const descriptionLabelId = useId()
-  const editButton = useRef<HTMLButtonElement>(null)
-  const restoreEditFocus = useRef(false)
-  const isEditing = descriptionDraft !== null
   const savedDescription = normalizeSecretDescription(secret.description)
   const creator = [secret.created_by_subject_kind, secret.created_by_subject_id]
     .filter(Boolean)
     .join(" ")
 
-  useLayoutEffect(() => {
-    if (!isEditing && restoreEditFocus.current) {
-      restoreEditFocus.current = false
-      editButton.current?.focus()
+  async function saveDescription() {
+    if (descriptionDraft === null || updateMetadata.isPending) {
+      return
     }
-  }, [isEditing])
-
-  async function saveDescription(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (descriptionDraft === null || descriptionDraft === savedDescription || updateMetadata.isPending) {
+    if (descriptionDraft === savedDescription) {
+      setDescriptionDraft(null)
       return
     }
 
-    const form = event.currentTarget
     try {
       await updateMetadata.mutateAsync({ description: descriptionDraft })
-      restoreEditFocus.current = form.contains(document.activeElement) || document.activeElement === document.body
       setDescriptionDraft(null)
       showSuccess(t("secrets.updateDescriptionSuccess"))
     } catch (error) {
@@ -47,61 +38,20 @@ export function SecretInfo({ projectId, secret }: { projectId: string; secret: S
   return (
     <div className="grid px-4 py-4 sm:p-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="min-w-0 lg:pr-6">
-        <h3 id={descriptionLabelId} className="text-sm font-medium text-foreground">
+        <label htmlFor={descriptionLabelId} className="block text-sm font-medium text-foreground">
           {t("secrets.secretDescription")}
-        </h3>
-        {descriptionDraft !== null ? (
-          <form className="mt-2 space-y-3" onSubmit={saveDescription}>
-            <Textarea
-              autoFocus
-              rows={3}
-              value={descriptionDraft}
-              readOnly={updateMetadata.isPending}
-              onChange={(event) => setDescriptionDraft(event.target.value)}
-              aria-labelledby={descriptionLabelId}
-              className="resize-y"
-            />
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="submit"
-                size="sm"
-                disabled={descriptionDraft === savedDescription || updateMetadata.isPending}
-              >
-                {updateMetadata.isPending ? t("common.saving") : t("common.actions.saveChanges")}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={updateMetadata.isPending}
-                onClick={() => {
-                  restoreEditFocus.current = true
-                  setDescriptionDraft(null)
-                }}
-              >
-                {t("common.actions.cancel")}
-              </Button>
-            </div>
-          </form>
-        ) : (
-          <>
-            {savedDescription && (
-              <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-5 text-muted-foreground">
-                {savedDescription}
-              </p>
-            )}
-            <Button
-              ref={editButton}
-              type="button"
-              variant="outline"
-              size="sm"
-              className="mt-2"
-              onClick={() => setDescriptionDraft(savedDescription)}
-            >
-              {t(savedDescription ? "secrets.editDescription" : "secrets.addDescription")}
-            </Button>
-          </>
-        )}
+        </label>
+        <Textarea
+          id={descriptionLabelId}
+          rows={3}
+          placeholder={t("secrets.addDescription")}
+          value={descriptionDraft ?? savedDescription}
+          readOnly={updateMetadata.isPending}
+          aria-busy={updateMetadata.isPending}
+          onChange={(event) => setDescriptionDraft(event.target.value)}
+          onBlur={() => void saveDescription()}
+          className="mt-2 resize-y"
+        />
       </div>
 
       <dl className="mt-4 grid min-w-0 grid-cols-2 content-start gap-x-4 gap-y-4 border-t border-border pt-4 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.2fr)]">
