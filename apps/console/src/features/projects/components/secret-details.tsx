@@ -417,10 +417,10 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="update-secret-value">{t("secrets.valueLabel")}</Label>
                 <div className="flex items-center gap-2">
+                  {/* A native password field can trigger the browser's save-password prompt. */}
                   <Input
                     id="update-secret-value"
-                    name="secret-value"
-                    type={isUpdateValueVisible ? "text" : "password"}
+                    type="text"
                     autoComplete="off"
                     autoCorrect="off"
                     autoCapitalize="off"
@@ -431,7 +431,10 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
                     placeholder={t("secrets.valuePlaceholder")}
                     value={updateValueDraft}
                     onChange={(e) => setUpdateValueDraft(e.target.value)}
-                    className="min-w-0"
+                    className={cn(
+                      "min-w-0",
+                      !isUpdateValueVisible && updateValueDraft !== "" && "[-webkit-text-security:disc]",
+                    )}
                     autoFocus
                   />
                   <Button

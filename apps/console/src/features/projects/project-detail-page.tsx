@@ -101,10 +101,10 @@ export function ProjectDetailPage() {
         tablesCount: "—",
         columnsCount: "—",
         currentVersionNo: secret.current_version_no,
-        createdAt: resourceTimestampsById[secret.public_id]?.createdAt ?? "",
-        updatedAt: resourceTimestampsById[secret.public_id]?.updatedAt ?? "",
+        createdAt: secret.created_at,
+        updatedAt: secret.updated_at,
       })),
-    [resourceTimestampsById, secretsData?.secrets],
+    [secretsData?.secrets],
   )
 
   useDatabaseStatusToasts(id, databases)
