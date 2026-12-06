@@ -10,7 +10,6 @@ import {
   RotateCw,
 } from "lucide-react"
 import {
-  Badge,
   Button,
   Card,
   CardContent,
@@ -99,6 +98,9 @@ export function LlmSecretDetails({
 
   const maskedKey = formatKeyDigestPreview(getCurrentLlmKeyDigest(secretQuery.data ?? secret))
   const currentVersionNo = secretQuery.data?.current_version_no ?? secret.current_version_no
+  const apiKeyLabel = currentVersionNo
+    ? `${t("models.dialog.apiKey")} v${currentVersionNo}`
+    : t("models.dialog.apiKey")
   const baseUrl = gateway.data?.base_url
 
   const boundModels = useMemo(() => modelsQuery.data?.models ?? [], [modelsQuery.data])
@@ -270,14 +272,14 @@ export function LlmSecretDetails({
         <Card className="overflow-hidden">
           <CardContent className="grid grid-cols-1 gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-0">
             <div className="flex min-w-0 flex-col gap-1.5 lg:pr-6">
-              <p className="text-sm font-medium text-foreground">{t("models.dialog.apiKey")}</p>
+              <p className="text-sm font-medium text-foreground">{apiKeyLabel}</p>
               <div className="relative">
                 <div className="flex min-w-0 items-center gap-2">
                   <input
                     type="text"
                     readOnly
                     value={displayedKey}
-                    aria-label={t("models.dialog.apiKey")}
+                    aria-label={apiKeyLabel}
                     autoComplete="off"
                     spellCheck={false}
                     className="h-9 min-w-0 flex-1 cursor-text rounded-md border-0 bg-secondary px-2.5 font-mono text-xs font-semibold text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -431,47 +433,33 @@ export function LlmSecretDetails({
 
       <SlideIn>
         <Card className="overflow-hidden">
-          <div
-            tabIndex={0}
+          <button
+            type="button"
             aria-expanded={isManagementOpen}
             aria-controls={MANAGED_PANEL_ID}
-            aria-label={t("models.keys.manageTitle")}
             onClick={() => setIsManagementOpen((current) => !current)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault()
-                setIsManagementOpen((current) => !current)
-              }
-            }}
-            className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 px-4 py-4 outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-ring sm:px-6"
+            className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-4 text-left outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)_auto] sm:px-6"
           >
-            <KeyRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <div className="flex min-w-0 flex-1 items-center">
-              <p className="min-w-0 text-sm font-semibold text-foreground">
-                {t("models.keys.manageTitle")}
-              </p>
-              {currentVersionNo ? (
-                <Badge variant="active" className="ml-4 align-text-bottom">
-                  {t("secrets.currentVersion")}: {currentVersionNo}
-                </Badge>
-              ) : null}
-            </div>
-            <p className="min-w-0 text-xs text-muted-foreground">
+            <KeyRound className="size-4 text-muted-foreground" aria-hidden />
+            <span className="min-w-0 text-sm font-semibold text-foreground">
+              {t("models.keys.manageTitle")}
+            </span>
+            <span className="col-start-2 row-start-2 text-xs text-muted-foreground sm:col-start-3 sm:row-start-1 sm:text-right">
               {versions.length > 0
                 ? t("models.keys.manageSummaryVersions", { count: versions.length })
                 : t("models.keys.manageSummary")}
-            </p>
+            </span>
             <ChevronDown
               className={cn(
-                "size-4 shrink-0 text-muted-foreground transition-transform",
+                "col-start-3 row-start-1 size-4 text-muted-foreground motion-safe:transition-transform sm:col-start-4",
                 isManagementOpen && "rotate-180",
               )}
               aria-hidden
             />
-          </div>
+          </button>
 
           <div id={MANAGED_PANEL_ID} className="border-t border-border" hidden={!isManagementOpen}>
-            <SecretInfo projectId={projectId} secret={secretQuery.data ?? secret} />
+            <SecretInfo projectId={projectId} secret={secretQuery.data ?? secret} layout="generic" />
 
             {secretQuery.isError && (
               <div className="border-t border-border">
@@ -489,24 +477,26 @@ export function LlmSecretDetails({
                   secretId={secret.public_id}
                   secretName={secret.name}
                   versions={versions}
+                  layout="generic"
                 />
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-4 sm:px-6">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-foreground">{t("projects.settings.dangerTitle")}</p>
-                <p className="text-xs text-muted-foreground">{t("secrets.dangerDescription")}</p>
+            <CardHeader className="items-start border-t border-border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+              <div className="space-y-2">
+                <CardTitle className="text-xl">{t("projects.settings.dangerTitle")}</CardTitle>
+                <CardDescription>{t("secrets.dangerDescription")}</CardDescription>
               </div>
               <Button
                 type="button"
+                className="shrink-0 max-sm:w-full max-sm:min-h-11 max-sm:border-destructive"
                 variant="delete"
                 disabled={deleteKey.isPending}
                 onClick={() => void handleDelete()}
               >
                 {deleteKey.isPending ? t("common.deleting") : t("secrets.deleteButton")}
               </Button>
-            </div>
+            </CardHeader>
           </div>
         </Card>
       </SlideIn>
