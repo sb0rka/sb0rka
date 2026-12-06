@@ -3,12 +3,13 @@ package app
 import (
 	"os"
 	"strings"
+
+	"github.com/sb0rka/sb0rka/apps/s0c/internal/client"
 )
 
 const (
-	DefaultAPIBaseURL             = "https://api.sb0rka.ru"
-	DefaultAuthBaseURL            = "https://auth.sb0rka.ru"
-	DefaultRefreshTokenCookieName = "__Host-refresh_token"
+	DefaultAPIBaseURL  = "https://api.sb0rka.ru"
+	DefaultAuthBaseURL = "https://auth.sb0rka.ru"
 )
 
 func ResolveBaseURLs(getenv func(string) string) (string, string) {
@@ -30,7 +31,7 @@ func ResolveRefreshTokenCookieName(getenv func(string) string) string {
 		name = strings.TrimSpace(getenv("REFRESH_TOKEN_COOKIE_NAME"))
 	}
 	if name == "" {
-		name = DefaultRefreshTokenCookieName
+		name = client.DefaultRefreshTokenCookieName
 	}
 
 	return name

@@ -12,7 +12,10 @@ import (
 	"time"
 )
 
-const defaultHTTPTimeout = 15 * time.Second
+const (
+	defaultHTTPTimeout            = 15 * time.Second
+	DefaultRefreshTokenCookieName = "__Secure-refresh_token"
+)
 
 type Client struct {
 	baseURL                string
@@ -63,7 +66,7 @@ func NewClient(baseURL string, userAgent string, opts ...ClientOption) *Client {
 	client := &Client{
 		baseURL:                strings.TrimRight(strings.TrimSpace(baseURL), "/"),
 		userAgent:              strings.TrimSpace(userAgent),
-		refreshTokenCookieName: "__Host-refresh_token",
+		refreshTokenCookieName: DefaultRefreshTokenCookieName,
 		httpClient: &http.Client{
 			Timeout: defaultHTTPTimeout,
 		},
