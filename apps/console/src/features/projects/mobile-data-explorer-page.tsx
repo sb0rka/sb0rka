@@ -503,7 +503,10 @@ function MobileExplorerHeader({
   const sqlTabLabel = isQueryRunning ? t("databaseQuery.running") : t("dataExplorer.tabSql")
 
   return (
-    <header className="flex w-full min-w-0 shrink-0 items-center gap-2 overflow-hidden border-b border-border bg-card px-3 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+    <header
+      data-toast-anchor
+      className="flex w-full min-w-0 shrink-0 items-center gap-2 overflow-hidden border-b border-border bg-card px-3 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]"
+    >
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
