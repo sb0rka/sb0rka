@@ -205,21 +205,6 @@ function estimateModelRequestCost(
   return cost
 }
 
-function formatRequestCost(amount: number, currency: ModelCurrency): string | null {
-  if (!Number.isFinite(amount) || amount < 0) return null
-  const separator = currencyDecimalSeparator(currency)
-  if (amount === 0) return withCurrencySign("0", currency)
-  // Sub-cent replies need the extra digits; two-decimal money would show them as zero.
-  if (amount < 0.01) {
-    const precise = amount.toFixed(8).replace(/0+$/, "").replace(/\.$/, "")
-    if (Number(precise) === 0) return withCurrencySign("0", currency)
-    const text = formatRawAmount(precise, separator)
-    return text ? withCurrencySign(text, currency) : null
-  }
-  const text = formatDisplayAmount(amount.toFixed(2), separator)
-  return text ? withCurrencySign(text, currency) : null
-}
-
 export function formatModelRequestCost(
   model: LLMModel,
   usage: OpenAiRequestUsage,
@@ -228,7 +213,11 @@ export function formatModelRequestCost(
   const currency = modelCurrency(language)
   const amount = estimateModelRequestCost(model, usage, currency)
   if (amount == null) return null
-  return formatRequestCost(amount, currency)
+  return new Intl.NumberFormat(language, {
+    style: "currency",
+    currency,
+    maximumSignificantDigits: 3,
+  }).format(amount)
 }
 
 // Catalogs run into hundreds of models, so a slug-only match hides entries users

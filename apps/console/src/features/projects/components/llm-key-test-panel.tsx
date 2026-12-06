@@ -196,10 +196,22 @@ export function LlmKeyTestPanel({
   const canSend = Boolean(baseUrl) && trimmedPrompt.length > 0 && !mutation.isPending
   const isAbortedError = mutation.isError && mutation.error.name === "AbortError"
   const reply = mutation.isSuccess ? mutation.data : null
-  const replyCost = reply?.response.usage
-    ? formatModelRequestCost(reply.model, reply.response.usage, i18n.language)
-    : null
   const sendLabel = t("models.dialog.testSend")
+
+  function formatReplySummary({ model, modelLabel, response }: TestResult) {
+    const { latencyMs, usage } = response
+    const time = latencyMs < 1000
+      ? t("models.dialog.testLatencyMs", { ms: latencyMs })
+      : t("models.dialog.testLatencySeconds", { seconds: latencyMs / 1000 })
+    const summary = { model: modelLabel, time }
+    if (!usage) return t("models.dialog.testReplySummary", summary)
+
+    const tokenUsage = t("models.dialog.testTokenUsage", { count: usage.totalTokens })
+    const cost = formatModelRequestCost(model, usage, i18n.language)
+    return cost
+      ? t("models.dialog.testReplySummaryWithCost", { ...summary, tokenUsage, cost })
+      : t("models.dialog.testReplySummaryWithTokens", { ...summary, tokenUsage })
+  }
 
   function submitPrompt() {
     if (!canSend) return
@@ -248,26 +260,14 @@ export function LlmKeyTestPanel({
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">
                 {reply.response.text}
               </p>
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+                {formatReplySummary(reply)}
+              </p>
             </div>
           ) : null}
         </div>
 
         <div className="shrink-0 px-2.5 pb-2.5">
-          {reply ? (
-            <div className="mx-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-t-lg border border-b-0 border-border/70 bg-muted/50 px-2.5 py-1 text-[11px] text-muted-foreground dark:bg-muted/25">
-              <span className="min-w-0 truncate font-medium text-foreground/85">
-                {reply.modelLabel}
-              </span>
-              <span className="shrink-0 font-mono tabular-nums">
-                {t("models.dialog.testLatency", { ms: reply.response.latencyMs })}
-                {reply.response.usage?.totalTokens
-                  ? ` · ${t("models.dialog.testTokens", { count: reply.response.usage.totalTokens })}`
-                  : ""}
-                {replyCost ? ` · ${replyCost}` : ""}
-              </span>
-            </div>
-          ) : null}
-
           <form
             onSubmit={handleSubmit}
             autoComplete="off"
