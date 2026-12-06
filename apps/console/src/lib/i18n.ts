@@ -262,7 +262,9 @@ const resources = {
         logout: "Выйти",
         openProfileMenu: "Открыть меню профиля",
         toggleTheme: "Переключить тему",
-        contactForm: "Написать нам",
+        contactsTitle: "Контакты и помощь",
+        contactsHint: "Свяжитесь с нами удобным вам способом",
+        support: "Поддержка",
       },
       tabs: {
         overview: "Обзор",
@@ -1321,7 +1323,9 @@ const resources = {
         logout: "Log out",
         openProfileMenu: "Open profile menu",
         toggleTheme: "Toggle theme",
-        contactForm: "Write to us",
+        contactsTitle: "Contacts and help",
+        contactsHint: "Reach us in whichever way is easier",
+        support: "Support",
       },
       tabs: {
         overview: "Overview",
