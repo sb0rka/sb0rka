@@ -19,7 +19,7 @@ When you create a database, Sb0rka automatically:
 
 1. Generates a random alphanumeric password.
 2. Encrypts it and stores it as a secret named `DATABASE_<public_id>_PASSWORD`.
-3. Tags both the database resource and the secret resource with `database_resource_id = <resource_id>` so they can be linked together.
+3. Tags both the database resource and the secret resource with `db_secret` = `<public_id database>_<public_id secret>` so they can be linked together.
 
 This means every database has exactly one corresponding secret that holds its password.
 

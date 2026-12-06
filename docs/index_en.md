@@ -1,17 +1,21 @@
 ---
 title: "Documentation"
-description: "Sb0rka is a cloud platform for managed PostgreSQL databases and encrypted secrets. Get started in minutes with the REST API or the s0c CLI."
+description: "Sb0rka is a cloud platform for securely running and orchestrating AI agents. Get started in minutes with the REST API or the s0c CLI."
 ---
 
-Sb0rka gives you managed PostgreSQL databases with instant connection URIs, encrypted secrets storage, and a developer-friendly CLI — all in one platform. Whether you're building with the REST API or scripting with AI using `s0c`, you're up and running in minutes.
+Sb0rka is a cloud platform for securely running and orchestrating AI agents. It lets you run managed micro-VMs and PostgreSQL databases, collaborate with your team, store secrets and environment variables, and talk to LLMs through a single API. Whether you work with the REST API or automate tasks with AI in the `s0c` CLI, you can get started in minutes.
 
-## What you can do with Sb0rka
+## Capabilities
 
 <CardGroup cols={2}>
 
-- [Managed Databases](solutions/databases_en) - Provision dedicated PostgreSQL databases inside any project. Each database gets a secure connection URI. [database]
+- [LLM API Gateway](solutions/llm-api_en) — Connect AI models to your products through a single API. Configure the list of available models for each key. [robot]
 
-- [Encrypted Secrets](solutions/secrets_en) - Store API keys, passwords, and environment variables securely. Reveal them only when needed. [lock]
+- [Managed micro-VMs](solutions/vms_en) — Run virtual machines for the tasks your AI agents carry out. Each micro-VM gets an isolated space. [cpu]
+
+- [Managed databases](solutions/databases_en) — Create PostgreSQL clusters inside your projects. Each database gets an isolated space and a unique connection URI. [database]
+
+- [Encrypted secrets](solutions/secrets_en) — Securely store LLM API keys, passwords, and environment variables, and keep team development in one place. [lock]
 
 </CardGroup>
 
@@ -19,8 +23,22 @@ Sb0rka gives you managed PostgreSQL databases with instant connection URIs, encr
 
 <CardGroup cols={2}>
 
-- [Console](console/quickstart_en) - A web interface for managing projects and databases. Use it to create your first project, provision a database, and retrieve a ready-to-use connection string for any application. [rocket]
+- [Console](console/quickstart_en) — A web interface for managing projects and resources. Create your first project, issue a key for AI model access, and launch your first agent. [rocket]
 
-- [s0c CLI](cli/overview_en) - The command-line interface, it wraps the Sb0rka API in a focused set of commands so you can manage projects, databases, and connections, and work in `psql` without leaving the terminal. [terminal]
+- [s0c CLI](cli/overview_en) — A command-line interface that wraps the Sb0rka API in a set of commands, so you can manage projects and resources without leaving the terminal. [terminal]
+
+</CardGroup>
+
+## Concepts
+
+<CardGroup cols={2}>
+
+- [Projects](concepts/projects_en) — Manage projects. [folder]
+
+- [Resources](concepts/resources_en) — Manage project resources. [folder]
+
+- [Organizations](concepts/organizations_en) — Manage organizations and your team. [folder]
+
+- [Telemetry](concepts/telemetry_en) — Monitor infrastructure. [folder]
 
 </CardGroup>

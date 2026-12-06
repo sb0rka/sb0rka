@@ -1,34 +1,64 @@
 ---
 title: "Encrypted secrets storage"
-description: "Secrets store sensitive values like API keys and passwords, encrypted at rest in your project. Only the reveal endpoint returns a plaintext secret value."
+description: "Secrets store sensitive project values in encrypted form. A value lives in versions and is returned only by the reveal endpoint. An llm_key secret is an API key for accessing models through the gateway."
 ---
 
-Secrets are encrypted key-value pairs scoped to a project. You use them to store sensitive configuration—API keys, tokens, environment variables, database passwords—alongside your other resources without exposing values in list responses or logs. Sb0rka encrypts every secret value before writing it to storage and only decrypts it when you explicitly call the **reveal** endpoint.
+Secrets are encrypted values scoped to a project: API keys, tokens, environment variables, and database passwords. Each value is stored as a version. Sb0rka encrypts it on write and decrypts it only when you call **reveal**.
 
 <Note>
-  The secret value itself is **never** included in list or create responses. Only the `revealed_at` timestamp tells you when the value was last accessed. To read the actual value, call the reveal endpoint.
+  The secret value is not returned on create, in lists, or in metadata. Only reveal returns it.
 </Note>
 
 ## Secret fields
 
-| Field         | Type              | Description                                                                           |
-| ------------- | ----------------- | ------------------------------------------------------------------------------------- |
-| `public_id`   | hex-string        | Public identifier for the secret (12 lowercase hex characters). API paths use this value. |
-| `name`        | string            | A descriptive name for the secret (for example, `LLM_API_KEY`).                       |
-| `description` | string \| null    | Optional description of what the secret is used for.                                  |
-| `revealed_at` | timestamp \| null | The last time the secret value was revealed. `null` if the value has never been read. |
+| Field                | Type           | Description                                                                                          |
+| -------------------- | -------------- | ---------------------------------------------------------------------------------------------------- |
+| `public_id`          | hex-string     | Public identifier of the resource (12 lowercase hex characters). API paths use it as `{resource_id}`. |
+| `name`               | string         | Secret name.                                                                                         |
+| `description`        | string \| null | Optional description.                                                                                |
+| `current_version_no` | integer        | Number of the current version. Reveal without a version number reads this version.                  |
+
+## Versions
+
+Creating a secret writes version `1`. A new value is a new version:
+
+`POST /projects/{project_id}/resources/{resource_id}/secret/versions`
+
+```json
+{ "secret_value": "..." }
+```
+
+The version number is `current_version_no + 1` and becomes current.
+
+| Method | Path                                                                                          | What it does                                      |
+| ------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| GET    | `/projects/{project_id}/resources/{resource_id}/secret/versions`                              | List versions                                     |
+| GET    | `/projects/{project_id}/resources/{resource_id}/secret/versions/{version_no}`                 | Version metadata, without the value               |
+| POST   | `/projects/{project_id}/resources/{resource_id}/secret/versions/{version_no}/disable`         | Disable a version (`state`: `disabled`)           |
+
+An active version has `state` = `active`.
 
 ## Revealing a secret
 
-To retrieve the plaintext value, send a request to the reveal endpoint for the secret's `public_id`:
+To retrieve the plaintext value of the current version, call the reveal endpoint with the secret's `public_id`:
+
+`POST /projects/{project_id}/resources/{resource_id}/secret/reveal`
+
+A specific version, including a disabled one:
+
+`POST /projects/{project_id}/resources/{resource_id}/secret/versions/{version_no}/reveal`
 
 ```json
 {
-  "secret_value": "sk_live_abc123..."
+  "version_no": 1,
+  "payload_kind": "text",
+  "value": "sk_live_abc123..."
 }
 ```
 
-Calling the reveal endpoint also updates `revealed_at` to the current timestamp, giving you an audit trail of when values were last read.
+## Keys for model access
+
+A secret with `purpose` = `llm_key` is an API key for accessing models through the LLM API Gateway. The client sends it in the `Authorization: Bearer <key>` header. The platform issues the value; `secret_value` in the create request is ignored. A new version of such a key is also generated on the server.
 
 ## System secrets
 
