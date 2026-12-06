@@ -25,6 +25,40 @@ const Z_FLOATING = 100
 
 type StuckEdge = "top" | "bottom" | null
 
+function useToastAnchor(viewportRef: RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current
+    if (!viewport) return
+
+    let anchor: HTMLElement | null = null
+    const updateOffset = () => {
+      const bounds = anchor?.getBoundingClientRect()
+      if (bounds && bounds.height > 0) {
+        viewport.style.setProperty("--toast-anchor-bottom", `${bounds.bottom}px`)
+      } else {
+        viewport.style.removeProperty("--toast-anchor-bottom")
+      }
+    }
+    const resizeObserver = new ResizeObserver(updateOffset)
+    const findAnchor = () => {
+      if (anchor?.isConnected) return
+      resizeObserver.disconnect()
+      anchor = document.querySelector<HTMLElement>("[data-toast-anchor]")
+      if (anchor) resizeObserver.observe(anchor, { box: "border-box" })
+      updateOffset()
+    }
+
+    // Routes can replace the toolbar while a toast is still visible.
+    const mutationObserver = new MutationObserver(findAnchor)
+    mutationObserver.observe(document.body, { childList: true, subtree: true })
+    findAnchor()
+    return () => {
+      mutationObserver.disconnect()
+      resizeObserver.disconnect()
+    }
+  }, [viewportRef])
+}
+
 function useStackedToasts(
   containerRef: RefObject<HTMLDivElement | null>,
   count: number,
@@ -142,7 +176,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const { dismissToast } = useA11yLabels()
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const idRef = useRef(0)
+  const viewportRef = useRef<HTMLDivElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
+  useToastAnchor(viewportRef)
   useStackedToasts(containerRef, toasts.length)
   const timeoutsRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(
     new Map(),
@@ -222,11 +258,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <PinnedToastContext.Provider value={pinnedToast}>
         {children}
         <div
+          ref={viewportRef}
           className={cn(
             "pointer-events-none fixed z-[100] flex flex-col gap-2",
-            "inset-x-4 bottom-[calc(5.75rem+env(safe-area-inset-bottom))]",
-            "max-h-[calc(100dvh-var(--app-header-height)-5.75rem-env(safe-area-inset-bottom)-env(safe-area-inset-top,0px)-0.75rem)]",
-            "md:inset-x-auto md:bottom-[10px] md:right-[10px] md:w-full md:max-w-[400px]",
+            "inset-x-4 top-[calc(var(--toast-anchor-bottom,env(safe-area-inset-top,0px))+8px)]",
+            "max-h-[calc(100dvh-var(--toast-anchor-bottom,env(safe-area-inset-top,0px))-8px-5.75rem-env(safe-area-inset-bottom,0px))]",
+            "md:inset-x-auto md:top-auto md:bottom-[10px] md:right-[10px] md:w-full md:max-w-[400px]",
             "md:max-h-[calc(100dvh-var(--app-header-height)-env(safe-area-inset-top,0px)-1.25rem)]",
           )}
         >
@@ -235,8 +272,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               ref={containerRef}
               aria-live="polite"
               className={cn(
-                "pointer-events-auto flex max-h-[20dvh] w-full flex-auto flex-col gap-2 md:max-h-[35dvh]",
-                "overflow-y-auto overscroll-contain [scrollbar-width:none]",
+                "flex min-h-0 w-full flex-auto flex-col items-center gap-2 self-center max-md:max-w-[400px] md:pointer-events-auto md:max-h-[35dvh]",
+                "overflow-y-auto overscroll-contain [scrollbar-width:none] max-md:-my-1 max-md:py-1",
               )}
             >
               {toasts.map((toast) => (
@@ -246,10 +283,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   onPointerEnter={() => pauseClose(toast.id)}
                   onPointerLeave={() => resumeClose(toast.id)}
                   className={cn(
-                    "sticky flex w-full shrink-0 items-center gap-3 overflow-hidden",
-                    "rounded-lg border border-border bg-card p-4 text-card-foreground shadow-lg",
-                    "data-[stuck=top]:origin-top data-[stuck=bottom]:origin-bottom",
-                    "data-[depth=1]:[scale:97%] data-[depth=2]:[scale:90%]",
+                    "pointer-events-auto flex w-fit max-w-full shrink-0 items-center gap-2 md:sticky md:w-full md:gap-3 md:overflow-hidden",
+                    "rounded-lg border border-border bg-card pl-3 pr-1 text-card-foreground shadow-lg md:p-4",
+                    "md:data-[stuck=top]:origin-top md:data-[stuck=bottom]:origin-bottom",
+                    "md:data-[depth=1]:[scale:97%] md:data-[depth=2]:[scale:90%]",
                   )}
                 >
                   {toast.type === "success" && (
@@ -270,10 +307,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                       aria-hidden
                     />
                   )}
-                  <p className="min-w-0 flex-1 text-[13px] font-medium leading-5">
+                  <p className="min-w-0 flex-1 text-[13px] font-medium leading-5 max-md:py-1 max-md:[overflow-wrap:anywhere]">
                     {toast.message}
                   </p>
                   <CloseButton
+                    className="max-md:relative max-md:grid max-md:size-9 max-md:shrink-0 max-md:place-items-center max-md:before:absolute max-md:before:-inset-1"
                     onClick={() => dismiss(toast.id)}
                     aria-label={dismissToast}
                   />
@@ -283,7 +321,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           )}
           <div
             ref={setPinnedToast}
-            className="pointer-events-auto w-full shrink-0 empty:hidden"
+            className="pointer-events-auto w-full shrink-0 self-center empty:hidden max-md:max-w-[400px]"
           />
         </div>
       </PinnedToastContext.Provider>
