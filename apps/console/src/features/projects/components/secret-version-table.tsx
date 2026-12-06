@@ -205,12 +205,12 @@ export function SecretVersionRow({
               >
                 {showEyeOff ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </Button>
-              {isActive && (
+              {isActive ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="icon"
-                  className={cn("shrink-0", isGeneric && styles.disableIcon)}
+                  className={cn("shrink-0", isGeneric && styles.inlineDisable)}
                   onClick={() => void handleDisableSecret(version.version_no)}
                   disabled={disableSecret.isPending}
                   title={disableLabel}
@@ -218,9 +218,8 @@ export function SecretVersionRow({
                 >
                   <X aria-hidden="true" className="h-4 w-4" />
                 </Button>
-              )}
-              {!isGeneric && !isActive && (
-                <span className="h-9 w-9 shrink-0" aria-hidden="true" />
+              ) : (
+                <span className={cn("h-9 w-9 shrink-0", isGeneric && styles.inlineDisable)} aria-hidden="true" />
               )}
               <FloatingHint message={copyMessage} placement="bottom" align="end" />
             </div>

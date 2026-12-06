@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
-import { Copy, Eye, EyeOff, KeyRound, Pencil, X } from "lucide-react"
+import { Copy, Eye, EyeOff, KeyRound, Pencil, Share, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
   Badge,
@@ -52,13 +52,7 @@ interface SecretDetailsProps {
   onClose: () => void
 }
 
-function SecretTitleRow({
-  secret,
-  secretPublicId,
-}: {
-  secret: SecretRow
-  secretPublicId: string
-}) {
+function SecretTitleRow({ secret }: { secret: SecretRow }) {
   return (
     <div className="flex min-w-0 items-center justify-between gap-6">
       <h3
@@ -67,32 +61,36 @@ function SecretTitleRow({
       >
         {secret.name}
       </h3>
-      <SecretPublicId publicId={secretPublicId} />
+      <SecretShareButton />
     </div>
   )
 }
 
-function SecretPublicId({ publicId }: { publicId: string }) {
+function SecretShareButton() {
   const { t } = useTranslation()
   const { message, copy } = useCopyHint()
+  const copyLinkLabel = t("secrets.copyLink")
 
   return (
-    <div className="relative mr-1 flex min-w-0 shrink-0 items-center gap-2">
+    <div className="relative mr-1 flex shrink-0 items-center">
       <button
         type="button"
-        onClick={() => void copy(publicId)}
+        onClick={() => void copy(window.location.href, t("secrets.urlCopied"))}
         className={cn(
           "inline-flex shrink-0 items-center justify-center text-muted-foreground",
           buttonPressClass,
         )}
-        aria-label={t("secrets.copyPublicId")}
+        aria-label={copyLinkLabel}
+        title={copyLinkLabel}
       >
-        <Copy className="size-4 shrink-0" />
+        <Share className="size-4 shrink-0" aria-hidden="true" />
       </button>
-      <span className="max-w-[14rem] truncate text-left text-sm leading-5 text-muted-foreground">
-        {publicId}
-      </span>
-      <FloatingHint message={message} placement="bottom" align="end" />
+      <FloatingHint
+        message={message}
+        placement="bottom"
+        align="end"
+        className="w-max max-w-[calc(100vw-2rem)]"
+      />
     </div>
   )
 }
@@ -119,7 +117,6 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
   const [isTagModalOpen, setIsTagModalOpen] = useState(false)
   const revealRequest = useRef(0)
   const { message: copySecretMessage, copy: copyText, clear: clearCopyHint } = useCopyHint()
-  const secretPublicId = secretQuery.data?.public_id ?? secret.id
   const currentVersion = secretQuery.data?.current_version_no
   const revealedSecret = revealSecretValue.data
   const visibleValue = isValueVisible && revealedSecret?.version_no === currentVersion
@@ -264,7 +261,7 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
   return (
     <PageStagger className="flex flex-col gap-6">
       <SlideIn className="flex flex-col gap-2">
-        <SecretTitleRow secret={secret} secretPublicId={secretPublicId} />
+        <SecretTitleRow secret={secret} />
         <SecretTags
           tags={tagsQuery.data?.tags}
           isDetaching={detachResourceTag.isPending}
@@ -395,7 +392,7 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
                 </div>
                 <Button
                   type="button"
-                  className="shrink-0"
+                  className="shrink-0 max-sm:w-full max-sm:min-h-11 max-sm:border-destructive"
                   variant="delete"
                   onClick={() => void handleDeleteSecret()}
                   disabled={deleteSecret.isPending}
