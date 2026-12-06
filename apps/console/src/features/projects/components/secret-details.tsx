@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
-import { Copy, Eye, EyeOff, KeyRound, X } from "lucide-react"
+import { Copy, Eye, EyeOff, KeyRound, Pencil, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
   Badge,
@@ -246,9 +246,10 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
     }
   }
 
-  const maskedValue = "•••••••••••••••••••••••"
+  const maskedValue = "••••••••••"
   const displayedValue = visibleValue || maskedValue
   const valueVisibilityLabel = t(visibleValue ? "secrets.hideValue" : "secrets.revealValue")
+  const updateValueLabel = t("secrets.updateValue")
   const updateValueVisibilityLabel = t(isUpdateValueVisible ? "secrets.hideValue" : "secrets.revealValue")
 
   const versions = listPreviousVersions(secretQuery.data)
@@ -308,8 +309,8 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
                     : t("secrets.currentValue")}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="flex flex-wrap items-center gap-3 px-4 pb-4 sm:px-6 sm:pb-6">
-                <div className="relative flex min-w-0 max-w-xl flex-[1_1_17rem] items-center gap-2">
+              <CardContent className="flex items-center gap-2 px-4 pb-4 sm:flex-wrap sm:gap-3 sm:px-6 sm:pb-6">
+                <div className="relative flex min-w-0 max-w-xl flex-1 items-center gap-2 sm:flex-[1_1_17rem]">
                   <input
                     type="text"
                     readOnly
@@ -317,13 +318,13 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
                     aria-label={t("secrets.currentValue")}
                     autoComplete="off"
                     spellCheck={false}
-                    className="h-9 min-w-0 flex-1 cursor-text rounded-md border-0 bg-secondary px-2.5 font-mono text-xs font-semibold text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className="h-11 min-w-0 flex-1 cursor-text rounded-md border-0 bg-secondary px-2.5 font-mono text-xs font-semibold text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring sm:h-9"
                   />
                   <Button
                     type="button"
                     variant="outline"
                     size="icon"
-                    className="shrink-0"
+                    className="h-11 w-11 shrink-0 sm:h-9 sm:w-9"
                     onClick={() => void handleSecretValue("copy")}
                     disabled={revealSecretValue.isPending}
                     title={t("secrets.copySecret")}
@@ -335,7 +336,7 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
                     type="button"
                     variant="outline"
                     size="icon"
-                    className="shrink-0"
+                    className="h-11 w-11 shrink-0 sm:h-9 sm:w-9"
                     onClick={() => void handleSecretValue("toggle")}
                     disabled={revealSecretValue.isPending}
                     title={valueVisibilityLabel}
@@ -348,11 +349,15 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
                 <Button
                   type="button"
                   variant="outline"
-                  className="shrink-0"
+                  size="icon"
+                  className="h-11 w-11 shrink-0 sm:h-9 sm:w-auto sm:px-4"
                   onClick={() => handleUpdateDialogOpenChange(true)}
                   disabled={revealSecretValue.isPending || updateSecretValue.isPending}
+                  title={updateValueLabel}
+                  aria-label={updateValueLabel}
                 >
-                  {t("secrets.updateValue")}
+                  <Pencil aria-hidden="true" className="h-4 w-4 sm:hidden" />
+                  <span className="hidden sm:inline">{updateValueLabel}</span>
                 </Button>
               </CardContent>
               <div className="border-t border-border">

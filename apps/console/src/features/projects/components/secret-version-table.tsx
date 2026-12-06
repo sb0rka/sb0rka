@@ -83,11 +83,12 @@ export function SecretVersionRow({
     ? t(visible ? "secrets.hideValue" : "secrets.revealValue")
     : t(visible ? "common.actions.hide" : "common.actions.show")
   const showEyeOff = isGeneric ? visible : !visible
-  const mobileGridAreas = isGeneric && isActive
-    ? "[grid-template-areas:'num_date'_'value_value'_'action_action']"
-    : canReveal
-      ? "[grid-template-areas:'num_date'_'value_value']"
-      : "[grid-template-areas:'num_date']"
+  const disableLabel = isGeneric
+    ? t("secrets.disableVersionTitle", { version: version.version_no })
+    : t("secrets.disableVersion")
+  const mobileGridAreas = canReveal
+    ? "[grid-template-areas:'num_date'_'value_value']"
+    : "[grid-template-areas:'num_date']"
 
   async function handleToggleSecretValue() {
     if (visible) {
@@ -141,7 +142,7 @@ export function SecretVersionRow({
     >
       <div className={cn(
         "flex min-w-0 items-center gap-3 [grid-area:num]",
-        isGeneric ? styles.number : "md:min-h-14 md:justify-center md:px-4 md:py-4",
+        isGeneric ? cn(styles.number, "flex-wrap gap-y-1") : "md:min-h-14 md:justify-center md:px-4 md:py-4",
       )}>
         <p className="text-sm font-medium tabular-nums text-foreground">
           {isGeneric ? `v${version.version_no}` : version.version_no}
@@ -174,69 +175,74 @@ export function SecretVersionRow({
               aria-label={t("secrets.valueLabel")}
               autoComplete="off"
               spellCheck={false}
-              className="h-9 min-w-0 flex-1 basis-0 cursor-text rounded-md border-0 bg-secondary px-2.5 font-mono text-xs font-semibold text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className={cn(
+                "h-9 min-w-0 flex-1 basis-0 cursor-text rounded-md border-0 bg-secondary px-2.5 font-mono text-xs font-semibold text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                isGeneric && styles.input,
+              )}
             />
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="shrink-0"
-              onClick={() => void handleCopySecretValue()}
-              disabled={revealSecretVersionValue.isPending}
-              title={t("secrets.copySecret")}
-              aria-label={t("secrets.copySecret")}
-            >
-              <Copy className="h-4 w-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="shrink-0"
-              onClick={() => void handleToggleSecretValue()}
-              disabled={revealSecretVersionValue.isPending}
-              title={isGeneric ? visibilityLabel : undefined}
-              aria-label={visibilityLabel}
-            >
-              {showEyeOff ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </Button>
-            {!isGeneric && isActive && (
+            <div className={isGeneric ? "relative ml-auto flex shrink-0 items-center gap-2" : "contents"}>
               <Button
                 type="button"
                 variant="outline"
                 size="icon"
                 className="shrink-0"
-                onClick={() => void handleDisableSecret(version.version_no)}
-                disabled={disableSecret.isPending}
-                title={t("secrets.disableVersion")}
-                aria-label={t("secrets.disableVersion")}
+                onClick={() => void handleCopySecretValue()}
+                disabled={revealSecretVersionValue.isPending}
+                title={t("secrets.copySecret")}
+                aria-label={t("secrets.copySecret")}
               >
-                <X className="h-4 w-4" />
+                <Copy className="h-4 w-4" />
               </Button>
-            )}
-            {!isGeneric && !isActive && (
-              <span className="h-9 w-9 shrink-0" aria-hidden="true" />
-            )}
-            <FloatingHint message={copyMessage} placement="bottom" align="end" />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="shrink-0"
+                onClick={() => void handleToggleSecretValue()}
+                disabled={revealSecretVersionValue.isPending}
+                title={isGeneric ? visibilityLabel : undefined}
+                aria-label={visibilityLabel}
+              >
+                {showEyeOff ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </Button>
+              {isActive && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className={cn("shrink-0", isGeneric && styles.disableIcon)}
+                  onClick={() => void handleDisableSecret(version.version_no)}
+                  disabled={disableSecret.isPending}
+                  title={disableLabel}
+                  aria-label={disableLabel}
+                >
+                  <X aria-hidden="true" className="h-4 w-4" />
+                </Button>
+              )}
+              {!isGeneric && !isActive && (
+                <span className="h-9 w-9 shrink-0" aria-hidden="true" />
+              )}
+              <FloatingHint message={copyMessage} placement="bottom" align="end" />
+            </div>
           </>
         ) : null}
       </div>
       <p className={cn(
-        "min-w-0 max-w-full justify-self-end truncate text-xs text-foreground [grid-area:date] sm:text-sm",
+        "min-w-0 max-w-full justify-self-end text-xs text-foreground [grid-area:date] sm:text-sm",
         isGeneric
-          ? styles.date
-          : "md:flex md:min-h-14 md:items-center md:justify-center md:justify-self-stretch md:px-4 md:py-4 md:text-center md:text-sm",
+          ? cn(styles.date, "text-right")
+          : "truncate md:flex md:min-h-14 md:items-center md:justify-center md:justify-self-stretch md:px-4 md:py-4 md:text-center md:text-sm",
       )}>
         {formatDateTime(version.created_at)}
       </p>
       {isGeneric && isActive && (
-        <div className={cn("flex items-center justify-end [grid-area:action]", styles.action)}>
+        <div className={cn("hidden items-center justify-end [grid-area:action]", styles.action)}>
           <Button
             type="button"
             variant="outline"
             onClick={() => void handleDisableSecret(version.version_no)}
             disabled={disableSecret.isPending}
-            aria-label={t("secrets.disableVersionTitle", { version: version.version_no })}
+            aria-label={disableLabel}
           >
             {t("secrets.disableVersion")}
           </Button>
