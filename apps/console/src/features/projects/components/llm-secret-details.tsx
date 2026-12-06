@@ -53,9 +53,6 @@ import {
 import { SecretInfo, SecretInfoLoadError } from "./secret-info"
 import { SecretVersions, listPreviousVersions } from "./secret-version-table"
 
-const MANAGED_PANEL_ID = "llm-key-management-panel"
-const CHECK_PANEL_ID = "llm-key-check-panel"
-
 interface LlmSecretDetailsProps {
   projectId: string
   secret: SecretResponse
@@ -159,11 +156,6 @@ export function LlmSecretDetails({
       revealedKeyRef.current = null
     }
   }, [])
-
-  function toggleCheck() {
-    if (!isCheckOpen) setTestPrompt(pickLlmTestPrompt(t))
-    setIsCheckOpen(!isCheckOpen)
-  }
 
   async function resolveApiKey(): Promise<string> {
     const cached = revealedKeyRef.current
@@ -326,77 +318,66 @@ export function LlmSecretDetails({
 
             <div className="flex min-w-0 flex-col gap-1.5 lg:pl-6">
               <p className="text-sm font-medium text-foreground">{t("models.dialog.baseUrl")}</p>
-              <div className="flex min-w-0 items-center gap-2">
-                <div className="min-w-0 flex-1">
-                  {baseUrl ? (
-                    <div className="relative">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <input
-                          type="text"
-                          readOnly
-                          value={baseUrl}
-                          aria-label={t("models.dialog.baseUrl")}
-                          autoComplete="off"
-                          spellCheck={false}
-                          className="h-9 min-w-0 flex-1 cursor-text rounded-md border-0 bg-secondary px-2.5 font-mono text-xs text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          className="shrink-0"
-                          onClick={() => void copyUrl(baseUrl)}
-                          title={t("models.dialog.copyUrl")}
-                          aria-label={t("models.dialog.copyUrl")}
-                        >
-                          <Copy className="h-4 w-4" aria-hidden />
-                        </Button>
-                      </div>
-                      <FloatingHint message={copyUrlMessage} placement="bottom" align="end" />
-                    </div>
-                  ) : gateway.isPending ? (
-                    <p role="status" className="flex h-9 items-center text-sm text-muted-foreground">
-                      {t("common.loading")}
-                    </p>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-2" role="alert">
-                      <p className="text-sm text-destructive">{t("models.dialog.gatewayUnavailable")}</p>
-                      <Button type="button" variant="outline" size="sm" onClick={() => void gateway.refetch()}>
-                        {t("models.retry")}
-                      </Button>
-                    </div>
-                  )}
+              {baseUrl ? (
+                <div className="relative">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={baseUrl}
+                      aria-label={t("models.dialog.baseUrl")}
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="h-9 min-w-0 flex-1 cursor-text rounded-md border-0 bg-secondary px-2.5 font-mono text-xs text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="shrink-0"
+                      onClick={() => void copyUrl(baseUrl)}
+                      title={t("models.dialog.copyUrl")}
+                      aria-label={t("models.dialog.copyUrl")}
+                    >
+                      <Copy className="h-4 w-4" aria-hidden />
+                    </Button>
+                  </div>
+                  <FloatingHint message={copyUrlMessage} placement="bottom" align="end" />
                 </div>
-                <div
-                  tabIndex={0}
-                  aria-expanded={isCheckOpen}
-                  aria-controls={CHECK_PANEL_ID}
-                  aria-label={t("models.keys.check")}
-                  onClick={toggleCheck}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault()
-                      toggleCheck()
-                    }
-                  }}
-                  className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-input px-2.5 text-sm outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  <span>{t("models.keys.check")}</span>
-                  <ChevronDown
-                    className={cn(
-                      "size-4 text-muted-foreground transition-transform",
-                      isCheckOpen && "rotate-180",
-                    )}
-                    aria-hidden
-                  />
+              ) : gateway.isPending ? (
+                <p role="status" className="flex h-9 items-center text-sm text-muted-foreground">
+                  {t("common.loading")}
+                </p>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2" role="alert">
+                  <p className="text-sm text-destructive">{t("models.dialog.gatewayUnavailable")}</p>
+                  <Button type="button" variant="outline" size="sm" onClick={() => void gateway.refetch()}>
+                    {t("models.retry")}
+                  </Button>
                 </div>
-              </div>
+              )}
               <p className="text-xs text-muted-foreground">{t("models.keys.gatewayHint")}</p>
             </div>
           </CardContent>
-          {isCheckOpen ? (
-            <div id={CHECK_PANEL_ID} className="border-t border-border px-4 py-4 sm:px-6">
-              <div className="grid gap-8 md:grid-cols-2">
+          <details
+            onToggle={(event) => {
+              const isOpen = event.currentTarget.open
+              if (isOpen && !isCheckOpen) setTestPrompt(pickLlmTestPrompt(t))
+              setIsCheckOpen(isOpen)
+            }}
+          >
+            <summary className="flex w-full cursor-pointer list-none items-center justify-between gap-4 border-t border-border px-4 py-4 text-left text-sm font-semibold text-foreground outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:px-6 [&::-webkit-details-marker]:hidden">
+              {t("models.keys.check")}
+              <ChevronDown
+                className={cn(
+                  "size-4 shrink-0 text-muted-foreground motion-safe:transition-transform",
+                  isCheckOpen && "rotate-180",
+                )}
+                aria-hidden
+              />
+            </summary>
+            {isCheckOpen && (
+              <div className="grid gap-8 border-t border-border px-4 py-4 sm:px-6 md:grid-cols-2">
                 <div className="h-full min-h-0 min-w-0">
                   {activeTestModel ? (
                     <LlmKeyTestPanel
@@ -428,78 +409,74 @@ export function LlmSecretDetails({
                   />
                 </div>
               </div>
-            </div>
-          ) : null}
+            )}
+          </details>
         </Card>
       </SlideIn>
 
       <SlideIn>
         <Card className="overflow-hidden">
-          <button
-            type="button"
-            aria-expanded={isManagementOpen}
-            aria-controls={MANAGED_PANEL_ID}
-            onClick={() => setIsManagementOpen((current) => !current)}
-            className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-4 text-left outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)_auto] sm:px-6"
-          >
-            <KeyRound className="size-4 text-muted-foreground" aria-hidden />
-            <span className="min-w-0 text-sm font-semibold text-foreground">
-              {t("models.keys.manageTitle")}
-            </span>
-            <span className="col-start-2 row-start-2 text-xs text-muted-foreground sm:col-start-3 sm:row-start-1 sm:text-right">
-              {versions.length > 0
-                ? t("models.keys.manageSummaryVersions", { count: versions.length })
-                : t("models.keys.manageSummary")}
-            </span>
-            <ChevronDown
-              className={cn(
-                "col-start-3 row-start-1 size-4 text-muted-foreground motion-safe:transition-transform sm:col-start-4",
-                isManagementOpen && "rotate-180",
+          <details onToggle={(event) => setIsManagementOpen(event.currentTarget.open)}>
+            <summary className="grid w-full cursor-pointer list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-4 text-left outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)_auto] sm:px-6 [&::-webkit-details-marker]:hidden">
+              <KeyRound className="size-4 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 text-sm font-semibold text-foreground">
+                {t("models.keys.manageTitle")}
+              </span>
+              <span className="col-start-2 row-start-2 text-xs text-muted-foreground sm:col-start-3 sm:row-start-1 sm:text-right">
+                {versions.length > 0
+                  ? t("models.keys.manageSummaryVersions", { count: versions.length })
+                  : t("models.keys.manageSummary")}
+              </span>
+              <ChevronDown
+                className={cn(
+                  "col-start-3 row-start-1 size-4 text-muted-foreground motion-safe:transition-transform sm:col-start-4",
+                  isManagementOpen && "rotate-180",
+                )}
+                aria-hidden
+              />
+            </summary>
+
+            <div className="border-t border-border">
+              <SecretInfo projectId={projectId} secret={secretQuery.data ?? secret} layout="generic" autoGrowOnMobile />
+
+              {secretQuery.isError && (
+                <div className="border-t border-border">
+                  <SecretInfoLoadError
+                    retryPending={secretQuery.isFetching}
+                    onRetry={() => void secretQuery.refetch()}
+                  />
+                </div>
               )}
-              aria-hidden
-            />
-          </button>
 
-          <div id={MANAGED_PANEL_ID} className="border-t border-border" hidden={!isManagementOpen}>
-            <SecretInfo projectId={projectId} secret={secretQuery.data ?? secret} layout="generic" autoGrowOnMobile />
+              {isManagementOpen && versions.length > 0 && (
+                <div className="border-t border-border">
+                  <SecretVersions
+                    projectId={projectId}
+                    secretId={secret.public_id}
+                    secretName={secret.name}
+                    versions={versions}
+                    layout="generic"
+                  />
+                </div>
+              )}
 
-            {secretQuery.isError && (
-              <div className="border-t border-border">
-                <SecretInfoLoadError
-                  retryPending={secretQuery.isFetching}
-                  onRetry={() => void secretQuery.refetch()}
-                />
-              </div>
-            )}
-
-            {isManagementOpen && versions.length > 0 && (
-              <div className="border-t border-border">
-                <SecretVersions
-                  projectId={projectId}
-                  secretId={secret.public_id}
-                  secretName={secret.name}
-                  versions={versions}
-                  layout="generic"
-                />
-              </div>
-            )}
-
-            <CardHeader className="items-start border-t border-border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-              <div className="space-y-2">
-                <CardTitle className="text-xl">{t("projects.settings.dangerTitle")}</CardTitle>
-                <CardDescription>{t("secrets.dangerDescription")}</CardDescription>
-              </div>
-              <Button
-                type="button"
-                className="shrink-0 max-sm:w-full max-sm:min-h-11 max-sm:border-destructive"
-                variant="delete"
-                disabled={deleteKey.isPending}
-                onClick={() => void handleDelete()}
-              >
-                {deleteKey.isPending ? t("common.deleting") : t("secrets.deleteButton")}
-              </Button>
-            </CardHeader>
-          </div>
+              <CardHeader className="items-start border-t border-border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                <div className="space-y-2">
+                  <CardTitle className="text-xl">{t("projects.settings.dangerTitle")}</CardTitle>
+                  <CardDescription>{t("secrets.dangerDescription")}</CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  className="shrink-0 max-sm:w-full max-sm:min-h-11 max-sm:border-destructive"
+                  variant="delete"
+                  disabled={deleteKey.isPending}
+                  onClick={() => void handleDelete()}
+                >
+                  {deleteKey.isPending ? t("common.deleting") : t("secrets.deleteButton")}
+                </Button>
+              </CardHeader>
+            </div>
+          </details>
         </Card>
       </SlideIn>
 
