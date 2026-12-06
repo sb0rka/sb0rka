@@ -22,6 +22,7 @@ export function SecretVersionRow({
   version,
   isLastRow,
   layout = "compact",
+  showDisableAction = true,
 }: {
   projectId: string
   secretId: string
@@ -29,6 +30,7 @@ export function SecretVersionRow({
   version: SecretVersionResponse
   isLastRow: boolean
   layout?: SecretVersionLayout
+  showDisableAction?: boolean
 }) {
   const { t } = useTranslation()
   const confirm = useConfirmDialog()
@@ -205,7 +207,7 @@ export function SecretVersionRow({
               >
                 {showEyeOff ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </Button>
-              {isActive ? (
+              {showDisableAction && (isActive ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -220,7 +222,7 @@ export function SecretVersionRow({
                 </Button>
               ) : (
                 <span className={cn("h-9 w-9 shrink-0", isGeneric && styles.inlineDisable)} aria-hidden="true" />
-              )}
+              ))}
               <FloatingHint message={copyMessage} placement="bottom" align="end" />
             </div>
           </>
@@ -234,7 +236,7 @@ export function SecretVersionRow({
       )}>
         {formatDateTime(version.created_at)}
       </p>
-      {isGeneric && isActive && (
+      {isGeneric && showDisableAction && isActive && (
         <div className={cn("hidden items-center justify-end [grid-area:action]", styles.action)}>
           <Button
             type="button"
@@ -257,12 +259,14 @@ export function SecretVersionTable({
   secretName,
   versions,
   layout = "compact",
+  showDisableAction = true,
 }: {
   projectId: string
   secretId: string
   secretName: string
   versions: SecretVersionResponse[]
   layout?: SecretVersionLayout
+  showDisableAction?: boolean
 }) {
   const { t } = useTranslation()
   const isGeneric = layout === "generic"
@@ -283,7 +287,11 @@ export function SecretVersionTable({
   }, [isGeneric, versions.length])
 
   return (
-    <div className={cn("flex min-w-0 flex-col", isGeneric && styles.container)}>
+    <div className={cn(
+      "flex min-w-0 flex-col",
+      isGeneric && styles.container,
+      isGeneric && !showDisableAction && styles.withoutDisableAction,
+    )}>
       <div className={cn("hidden shrink-0 overflow-hidden", isGeneric ? styles.header : "md:block")}>
         <div
           ref={headerRef}
@@ -324,6 +332,7 @@ export function SecretVersionTable({
               version={version}
               isLastRow={index === versions.length - 1}
               layout={layout}
+              showDisableAction={showDisableAction}
             />
           ))}
         </div>
@@ -348,12 +357,14 @@ export function SecretVersions({
   secretName,
   versions,
   layout = "compact",
+  showDisableAction = true,
 }: {
   projectId: string
   secretId: string
   secretName: string
   versions: SecretVersionResponse[]
   layout?: SecretVersionLayout
+  showDisableAction?: boolean
 }) {
   const { t } = useTranslation()
 
@@ -368,6 +379,7 @@ export function SecretVersions({
         secretName={secretName}
         versions={versions}
         layout={layout}
+        showDisableAction={showDisableAction}
       />
     </div>
   )

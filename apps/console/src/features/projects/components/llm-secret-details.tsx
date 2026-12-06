@@ -456,6 +456,7 @@ export function LlmSecretDetails({
                     secretName={secret.name}
                     versions={versions}
                     layout="generic"
+                    showDisableAction={false}
                   />
                 </div>
               )}
