@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/mail"
-	"net/url"
 	"strings"
 	"time"
 
@@ -21,79 +20,62 @@ const (
 	RouteAuthSessionRefresh = "/auth/refresh"
 )
 
-type LoginResponse struct {
-	AccessToken string `json:"access_token"`
-}
-
 func (c *Client) Login(ctx context.Context, usernameOrEmail string, password string) (string, string, *time.Time, error) {
 	usernameOrEmail = strings.TrimSpace(usernameOrEmail)
 	if usernameOrEmail == "" {
 		return "", "", nil, fmt.Errorf("username or email is required")
 	}
-	password = strings.TrimSpace(password)
 	if password == "" {
 		return "", "", nil, fmt.Errorf("password is required")
 	}
 
-	form := url.Values{}
+	reqBody := contract.AuthLoginRequest{Password: password}
 	if looksLikeEmail(usernameOrEmail) {
-		form.Set("email", usernameOrEmail)
+		reqBody.Email = &usernameOrEmail
 	} else {
-		form.Set("username", usernameOrEmail)
+		reqBody.Username = &usernameOrEmail
 	}
-	form.Set("password", password)
+	raw, err := json.Marshal(reqBody)
+	if err != nil {
+		return "", "", nil, err
+	}
 
 	respBody, httpResp, err := c.doRequest(
 		ctx,
 		http.MethodPost,
 		RouteAuthLogin,
-		strings.NewReader(form.Encode()),
+		bytes.NewReader(raw),
 		requestOptions{
 			accept:      "application/json",
-			contentType: "application/x-www-form-urlencoded",
+			contentType: "application/json",
 		},
 	)
 	if err != nil {
 		return "", "", nil, err
 	}
 
-	var payload LoginResponse
-	if err := json.Unmarshal(respBody, &payload); err != nil {
-		return "", "", nil, fmt.Errorf("decode login response: %w", err)
-	}
-
-	access := strings.TrimSpace(payload.AccessToken)
-	if access == "" {
-		return "", "", nil, fmt.Errorf("login response did not return access token")
-	}
-
-	refreshToken := readRefreshTokenFromCookies(httpResp, c.refreshTokenCookieName)
-	if refreshToken == "" {
-		return "", "", nil, fmt.Errorf("login response did not include refresh token cookie %q", c.refreshTokenCookieName)
-	}
-
-	expiresAt, err := parseJWTAccessExp(access)
-	if err != nil {
-		return "", "", nil, err
-	}
-
-	return access, refreshToken, expiresAt, nil
+	return c.decodeSession(respBody, httpResp)
 }
 
 func (c *Client) Logout(ctx context.Context, bearer string) error {
-	_, _, err := c.doRequest(ctx, http.MethodPost, RouteAuthLogout, nil, requestOptions{
+	_, resp, err := c.doRequest(ctx, http.MethodPost, RouteAuthLogout, nil, requestOptions{
 		accept: "*/*",
 		bearer: bearer,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("unexpected logout response: HTTP %d (expected 204)", resp.StatusCode)
+	}
+	return nil
 }
 
-// TODO(kompotkot): Refactor this
-
-func (c *Client) RefreshSession(ctx context.Context, refreshToken string) (string, string, *time.Time, error) {
+func (c *Client) RefreshSession(ctx context.Context, refreshToken, operation string) (string, string, *time.Time, error) {
 	respBody, httpResp, err := c.doRequest(ctx, http.MethodPost, RouteAuthSessionRefresh, bytes.NewBufferString("{}"), requestOptions{
 		accept:      "application/json",
 		contentType: "application/json",
+		operation:   operation,
 		cookies: []*http.Cookie{
 			{
 				Name:  c.refreshTokenCookieName,
@@ -106,22 +88,29 @@ func (c *Client) RefreshSession(ctx context.Context, refreshToken string) (strin
 		return "", "", nil, err
 	}
 
-	var payload contract.RefreshSessionResponse
-	if err := json.Unmarshal(respBody, &payload); err != nil {
-		return "", "", nil, fmt.Errorf("decode refresh response: %w", err)
-	}
+	return c.decodeSession(respBody, httpResp)
+}
 
-	expiresAt, err := parseExpiry(payload)
+// Native login and refresh both return the access token in JSON and the
+// refresh token in Set-Cookie. Never include these responses in errors.
+func (c *Client) decodeSession(body []byte, resp *http.Response) (string, string, *time.Time, error) {
+	var session contract.AuthLoginResponse
+	if err := json.Unmarshal(body, &session); err != nil {
+		return "", "", nil, fmt.Errorf("invalid session response")
+	}
+	access := strings.TrimSpace(session.AccessToken)
+	if access == "" {
+		return "", "", nil, fmt.Errorf("session response missing access token")
+	}
+	refresh := readRefreshTokenFromCookies(resp, c.refreshTokenCookieName)
+	if refresh == "" {
+		return "", "", nil, fmt.Errorf("session response missing refresh cookie")
+	}
+	expiresAt, err := parseJWTAccessExp(access)
 	if err != nil {
-		return "", "", nil, err
+		return "", "", nil, fmt.Errorf("session response contains an invalid expiry")
 	}
-
-	nextRefreshToken := readRefreshTokenFromCookies(httpResp, c.refreshTokenCookieName)
-	if nextRefreshToken == "" {
-		nextRefreshToken = strings.TrimSpace(payload.RefreshToken)
-	}
-
-	return payload.AccessToken, nextRefreshToken, expiresAt, nil
+	return access, refresh, expiresAt, nil
 }
 
 func readRefreshTokenFromCookies(httpResp *http.Response, cookieName string) string {
@@ -133,28 +122,10 @@ func readRefreshTokenFromCookies(httpResp *http.Response, cookieName string) str
 	return ""
 }
 
-func parseExpiry(resp contract.RefreshSessionResponse) (*time.Time, error) {
-	if resp.ExpiresIn > 0 {
-		t := time.Now().Add(time.Duration(resp.ExpiresIn) * time.Second)
-		return &t, nil
-	}
-
-	raw := strings.TrimSpace(resp.ExpiresAt)
-	if raw == "" {
-		return parseJWTAccessExp(resp.AccessToken)
-	}
-
-	t, err := time.Parse(time.RFC3339, raw)
-	if err != nil {
-		return nil, fmt.Errorf("invalid expires_at: %w", err)
-	}
-	return &t, nil
-}
-
 func parseJWTAccessExp(accessToken string) (*time.Time, error) {
 	parts := strings.Split(accessToken, ".")
-	if len(parts) < 2 {
-		return nil, fmt.Errorf("refresh response missing expires_in/expires_at and token is not JWT")
+	if len(parts) != 3 {
+		return nil, fmt.Errorf("invalid access JWT")
 	}
 
 	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
@@ -169,7 +140,7 @@ func parseJWTAccessExp(accessToken string) (*time.Time, error) {
 		return nil, fmt.Errorf("decode jwt claims: %w", err)
 	}
 	if claims.Exp <= 0 {
-		return nil, fmt.Errorf("refresh response missing expires_in/expires_at and jwt exp claim")
+		return nil, fmt.Errorf("access JWT missing valid exp claim")
 	}
 
 	t := time.Unix(claims.Exp, 0).UTC()

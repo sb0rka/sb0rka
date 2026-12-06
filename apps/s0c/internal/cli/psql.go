@@ -31,7 +31,7 @@ func NewCmdPsql() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			databaseFlag, err := cmd.Flags().GetString("database-id")
+			databaseFlag, err := cmd.Flags().GetString("dbi-id")
 			if err != nil {
 				return err
 			}
@@ -45,14 +45,8 @@ func NewCmdPsql() *cobra.Command {
 				dbID = strings.TrimSpace(cfg.DatabaseID)
 			}
 
-			switch {
-			case projectID == "" && dbID == "":
-				projectID, dbID, err = bootstrapPsqlDefaults(cmd, platformService, cfg)
-				if err != nil {
-					return err
-				}
-			case projectID == "" || dbID == "":
-				return fmt.Errorf("s0c is not configured with project and database defaults; use `s0c config -p <project-id> -d <database-id>`")
+			if projectID == "" || dbID == "" {
+				return fmt.Errorf("s0c is not configured with project and database defaults; use `s0c config set -p <project-id> -d <dbi-id>`")
 			}
 
 			project, err := platformService.GetProject(cmd.Context(), projectID)
@@ -127,47 +121,10 @@ func NewCmdPsql() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringP("project-id", "p", "", "Project public ID (overrides default from `s0c config`)")
-	cmd.Flags().StringP("database-id", "d", "", "Database public ID (overrides default from `s0c config`)")
+	cmd.Flags().StringP("project-id", "p", "", "Project public ID (overrides default from `s0c config set`)")
+	cmd.Flags().StringP("dbi-id", "d", "", "Database public ID (overrides default from `s0c config set`)")
 
 	return cmd
-}
-
-func bootstrapPsqlDefaults(cmd *cobra.Command, platformService *app.PlatformService, cfg config.Config) (string, string, error) {
-	projects, err := platformService.ListProjects(cmd.Context())
-	if err != nil {
-		return "", "", fmt.Errorf("list projects: %w", err)
-	}
-	if len(projects.Projects) > 0 {
-		return "", "", fmt.Errorf("s0c is not configured with project and database defaults; use `s0c config -p <project-id> -d <database-id>`")
-	}
-
-	project, err := platformService.CreateProject(cmd.Context(), "default", "")
-	if err != nil {
-		return "", "", fmt.Errorf("create project: %w", err)
-	}
-	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Created project %s ID: %s\n", project.Name, project.PublicID)
-	if err != nil {
-		return "", "", err
-	}
-
-	databasePayload, err := platformService.CreateDatabase(cmd.Context(), project.PublicID, "default_db", "")
-	if err != nil {
-		return "", "", fmt.Errorf("create database: %w", err)
-	}
-	database := databasePayload.DBInstance
-	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Created database %s ID: %s\n", database.Name, database.PublicID)
-	if err != nil {
-		return "", "", err
-	}
-
-	cfg.ProjectID = project.PublicID
-	cfg.DatabaseID = database.PublicID
-	if err := config.Save(cfg); err != nil {
-		return "", "", fmt.Errorf("save config: %w", err)
-	}
-
-	return project.PublicID, database.PublicID, nil
 }
 
 func withoutPGPassword(env []string) []string {
