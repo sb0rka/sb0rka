@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -12,23 +13,16 @@ import (
 	"golang.org/x/term"
 )
 
-func NewCmdAuth() *cobra.Command {
+func NewCmdLogin() *cobra.Command {
 	authService := app.NewAuthService(S0CVersion)
-
-	cmd := &cobra.Command{
-		Use:   "auth",
-		Short: "Authentication commands",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return cmd.Help()
-		},
-	}
-
-	loginCmd := &cobra.Command{
+	return &cobra.Command{
 		Use:   "login",
 		Short: "Log in and store local auth state",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if !term.IsTerminal(int(os.Stdin.Fd())) {
+				return fmt.Errorf("s0c login requires an interactive terminal")
+			}
 			_, err := fmt.Fprint(cmd.ErrOrStderr(), "Username or email: ")
 			if err != nil {
 				return err
@@ -55,7 +49,7 @@ func NewCmdAuth() *cobra.Command {
 			}
 			_, _ = fmt.Fprintln(cmd.ErrOrStderr())
 
-			password := strings.TrimSpace(string(passwordBytes))
+			password := string(passwordBytes)
 			if password == "" {
 				return fmt.Errorf("password cannot be empty")
 			}
@@ -68,23 +62,26 @@ func NewCmdAuth() *cobra.Command {
 			return err
 		},
 	}
+}
 
-	logoutCmd := &cobra.Command{
+func NewCmdLogout() *cobra.Command {
+	authService := app.NewAuthService(S0CVersion)
+	return &cobra.Command{
 		Use:   "logout",
 		Short: "Log out and clear local auth/config state",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := authService.Logout(cmd.Context()); err != nil {
+			err := authService.Logout(cmd.Context())
+			if errors.Is(err, app.ErrNoCredentials) {
+				_, err = fmt.Fprintln(cmd.OutOrStdout(), "No saved session to revoke.")
+				return err
+			}
+			if err != nil {
 				return err
 			}
 
-			_, err := fmt.Fprintln(cmd.OutOrStdout(), "Logged out. Local auth and defaults were cleared.")
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), "Logged out. Local auth and defaults were cleared.")
 			return err
 		},
 	}
-
-	cmd.AddCommand(loginCmd)
-	cmd.AddCommand(logoutCmd)
-
-	return cmd
 }

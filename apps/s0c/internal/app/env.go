@@ -8,7 +8,7 @@ import (
 const (
 	DefaultAPIBaseURL             = "https://api.sb0rka.ru"
 	DefaultAuthBaseURL            = "https://auth.sb0rka.ru"
-	DefaultRefreshTokenCookieName = "__Secure-refresh_token"
+	DefaultRefreshTokenCookieName = "__Host-refresh_token"
 )
 
 func ResolveBaseURLs(getenv func(string) string) (string, string) {
