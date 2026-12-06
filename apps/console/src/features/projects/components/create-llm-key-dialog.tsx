@@ -17,6 +17,7 @@ import {
   useToast,
 } from "@sb0rka/ui"
 import { getGateway, revealSecretValue, type LLMModel } from "../api"
+import { pickLlmTestPrompt } from "../llm-test-prompts"
 import { GatewayUrlField, LlmKeyQuickstart } from "./llm-key-usage"
 import { suggestLlmKeyName, useCreateLlmKey } from "../use-create-llm-key"
 import { useAccountBalance } from "@/features/subscription/hooks"
@@ -104,8 +105,11 @@ export function CreateLlmKeyDialog({
   const [secretValue, setSecretValue] = useState<string | null>(null)
   const [revealFailed, setRevealFailed] = useState(false)
   const [selectedTestModelId, setSelectedTestModelId] = useState<string | null>(null)
-  const [testPrompt, setTestPrompt] = useState(() => t("models.dialog.testDefaultPrompt"))
-  const { mutation, step, create, reset } = useCreateLlmKey({ projectId })
+  const [testPrompt, setTestPrompt] = useState("")
+  const { mutation, step, create, reset } = useCreateLlmKey({
+    projectId,
+    onReady: () => setTestPrompt(pickLlmTestPrompt(t)),
+  })
   const ready = mutation.isSuccess && typeof mutation.data === "string"
   const secretId = ready ? mutation.data : null
   const gateway = useQuery({
@@ -148,7 +152,7 @@ export function CreateLlmKeyDialog({
       clearSecret()
       issuedModels.current = []
       setSelectedTestModelId(null)
-      setTestPrompt(t("models.dialog.testDefaultPrompt"))
+      setTestPrompt("")
       reset()
     }
     onOpenChange(next)
@@ -160,7 +164,6 @@ export function CreateLlmKeyDialog({
     if (!requested || models.length === 0 || mutation.isPending || mutation.isSuccess) return
     issuedModels.current = models
     setSelectedTestModelId(null)
-    setTestPrompt(t("models.dialog.testDefaultPrompt"))
     create({
       name: requested,
       description: description.trim() || undefined,

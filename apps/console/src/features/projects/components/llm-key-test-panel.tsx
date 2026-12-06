@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
-import { ArrowUp, Check, ChevronDown, Search } from "lucide-react"
+import { ArrowUp, Check, ChevronDown, Dice5, Search } from "lucide-react"
 import {
   Button,
   cn,
@@ -17,6 +17,7 @@ import {
   type LLMModel,
   type LlmTestMessageResponse,
 } from "../api"
+import { pickLlmTestPrompt } from "../llm-test-prompts"
 import { formatModelRequestCost, modelDisplayName } from "../models-utils"
 
 // Below this count a plain list stays scannable; above it a picker without a
@@ -193,10 +194,12 @@ export function LlmKeyTestPanel({
   }, [])
 
   const trimmedPrompt = prompt.trim()
-  const canSend = Boolean(baseUrl) && trimmedPrompt.length > 0 && !mutation.isPending
+  const promptDisabled = !baseUrl || mutation.isPending
+  const canSend = !promptDisabled && trimmedPrompt.length > 0
   const isAbortedError = mutation.isError && mutation.error.name === "AbortError"
   const reply = mutation.isSuccess ? mutation.data : null
   const sendLabel = t("models.dialog.testSend")
+  const randomPromptLabel = t("models.dialog.testRandomPrompt")
 
   function formatReplySummary({ model, modelLabel, response }: TestResult) {
     const { latencyMs, usage } = response
@@ -271,7 +274,7 @@ export function LlmKeyTestPanel({
           <form
             onSubmit={handleSubmit}
             autoComplete="off"
-            className="relative rounded-[14px] border border-border bg-card shadow-sm transition-colors focus-within:border-ring/80 dark:border-border/90 dark:bg-muted/35"
+            className="rounded-[14px] border border-border bg-card shadow-sm transition-colors focus-within:border-ring/80 dark:border-border/90 dark:bg-muted/35"
           >
             <div className="flex flex-col gap-2 px-3 py-2">
               <Label htmlFor="llm-key-test-prompt" className="sr-only">
@@ -279,39 +282,53 @@ export function LlmKeyTestPanel({
               </Label>
               <textarea
                 id="llm-key-test-prompt"
-                rows={1}
+                rows={3}
                 value={prompt}
-                disabled={mutation.isPending || !baseUrl}
+                disabled={promptDisabled}
                 placeholder={t("models.dialog.testPromptPlaceholder")}
                 onKeyDown={handlePromptKeyDown}
                 onChange={(event) => onPromptChange(event.target.value)}
-                className="block h-5 w-full resize-none overflow-y-auto border-0 bg-transparent p-0 text-sm leading-5 text-foreground placeholder:text-muted-foreground/75 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                className="block w-full resize-none overflow-y-auto border-0 bg-transparent p-0 text-sm leading-5 text-foreground placeholder:text-muted-foreground/75 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 md:h-10"
               />
-              <div className="flex h-5 min-w-0 items-center pr-8">
-                {models.length > 1 ? (
-                  <ModelPicker
-                    models={models}
-                    selectedModel={selectedModel}
-                    onSelectModel={onSelectModel}
-                    disabled={mutation.isPending}
-                  />
-                ) : (
-                  <span className="min-w-0 truncate text-xs font-medium leading-5 text-muted-foreground">
-                    {modelDisplayName(selectedModel)}
-                  </span>
-                )}
+              <div className="flex min-w-0 items-center gap-1">
+                <div className="flex min-w-0 flex-1 items-center">
+                  {models.length > 1 ? (
+                    <ModelPicker
+                      models={models}
+                      selectedModel={selectedModel}
+                      onSelectModel={onSelectModel}
+                      disabled={mutation.isPending}
+                    />
+                  ) : (
+                    <span className="min-w-0 truncate text-xs font-medium leading-5 text-muted-foreground">
+                      {modelDisplayName(selectedModel)}
+                    </span>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+                  disabled={promptDisabled}
+                  aria-label={randomPromptLabel}
+                  title={randomPromptLabel}
+                  onClick={() => onPromptChange(pickLlmTestPrompt(t, prompt))}
+                >
+                  <Dice5 className="size-4" aria-hidden />
+                </Button>
+                <Button
+                  type="submit"
+                  size="icon"
+                  className="size-7 shrink-0 rounded-full"
+                  disabled={!canSend}
+                  aria-label={sendLabel}
+                  title={sendLabel}
+                >
+                  <ArrowUp className="size-4" aria-hidden />
+                </Button>
               </div>
             </div>
-            <Button
-              type="submit"
-              size="icon"
-              className="absolute bottom-1 right-2 size-7 rounded-full"
-              disabled={!canSend}
-              aria-label={sendLabel}
-              title={sendLabel}
-            >
-              <ArrowUp className="size-4" aria-hidden />
-            </Button>
           </form>
         </div>
       </div>

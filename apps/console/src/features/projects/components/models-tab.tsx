@@ -265,7 +265,7 @@ export function ModelsTab({ projectId }: { projectId: string }) {
       )}
     >
       {keyId ? (
-        <LlmKeyDetails projectId={projectId} keyId={keyId} onClose={openOverview} />
+        <LlmKeyDetails key={keyId} projectId={projectId} keyId={keyId} onClose={openOverview} />
       ) : (
         <ModelsCatalog projectId={projectId} />
       )}

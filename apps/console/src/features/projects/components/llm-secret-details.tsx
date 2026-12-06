@@ -43,6 +43,7 @@ import {
   mergeCatalogModels,
   sameModelIds,
 } from "../llm-keys-utils"
+import { pickLlmTestPrompt } from "../llm-test-prompts"
 import { LlmKeyQuickstart } from "./llm-key-usage"
 import { LlmKeyTestPanel } from "./llm-key-test-panel"
 import { ModelsTable } from "./models-table"
@@ -94,7 +95,7 @@ export function LlmSecretDetails({
   const [isCheckOpen, setIsCheckOpen] = useState(false)
   const [draftModelIds, setDraftModelIds] = useState<Set<string> | null>(null)
   const [selectedTestModelId, setSelectedTestModelId] = useState<string | null>(null)
-  const [testPrompt, setTestPrompt] = useState(() => t("models.dialog.testDefaultPrompt"))
+  const [testPrompt, setTestPrompt] = useState("")
 
   const maskedKey = formatKeyDigestPreview(getCurrentLlmKeyDigest(secretQuery.data ?? secret))
   const currentVersionNo = secretQuery.data?.current_version_no ?? secret.current_version_no
@@ -143,7 +144,6 @@ export function LlmSecretDetails({
     clearPlaintext()
     setDraftModelIds(null)
     setSelectedTestModelId(null)
-    setTestPrompt(t("models.dialog.testDefaultPrompt"))
   }, [secret.public_id, clearPlaintext, t])
 
   // A rotation issues a new plaintext, so anything revealed for the old one is
@@ -157,6 +157,11 @@ export function LlmSecretDetails({
       revealedKeyRef.current = null
     }
   }, [])
+
+  function toggleCheck() {
+    if (!isCheckOpen) setTestPrompt(pickLlmTestPrompt(t))
+    setIsCheckOpen(!isCheckOpen)
+  }
 
   async function resolveApiKey(): Promise<string> {
     const cached = revealedKeyRef.current
@@ -365,11 +370,11 @@ export function LlmSecretDetails({
                   aria-expanded={isCheckOpen}
                   aria-controls={CHECK_PANEL_ID}
                   aria-label={t("models.keys.check")}
-                  onClick={() => setIsCheckOpen((current) => !current)}
+                  onClick={toggleCheck}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
                       event.preventDefault()
-                      setIsCheckOpen((current) => !current)
+                      toggleCheck()
                     }
                   }}
                   className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-input px-2.5 text-sm outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-ring"
