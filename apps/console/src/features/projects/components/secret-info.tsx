@@ -10,10 +10,12 @@ export function SecretInfo({
   projectId,
   secret,
   layout = "compact",
+  autoGrowOnMobile = false,
 }: {
   projectId: string
   secret: SecretResponse
   layout?: "compact" | "generic"
+  autoGrowOnMobile?: boolean
 }) {
   const { t } = useTranslation()
   const { showSuccess, showError } = useToast()
@@ -21,6 +23,7 @@ export function SecretInfo({
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null)
   const descriptionLabelId = useId()
   const savedDescription = normalizeSecretDescription(secret.description)
+  const description = descriptionDraft ?? savedDescription
   const isGeneric = layout === "generic"
   const creator = [secret.created_by_subject_kind, secret.created_by_subject_id]
     .filter(Boolean)
@@ -70,7 +73,11 @@ export function SecretInfo({
       "grid px-4 py-4 sm:p-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
       isGeneric && "max-w-6xl gap-4 lg:gap-6",
     )}>
-      <div className={cn("min-w-0", isGeneric ? "max-w-md lg:flex lg:flex-col" : "lg:pr-6")}>
+      <div className={cn(
+        "min-w-0",
+        isGeneric ? "max-w-md lg:flex lg:flex-col" : "lg:pr-6",
+        autoGrowOnMobile && "max-md:grid max-md:grid-cols-[minmax(0,1fr)]",
+      )}>
         <label htmlFor={descriptionLabelId} className="block text-sm font-medium text-foreground">
           {t("secrets.secretDescription")}
         </label>
@@ -78,13 +85,26 @@ export function SecretInfo({
           id={descriptionLabelId}
           rows={isGeneric ? 1 : 3}
           placeholder={t("secrets.addDescription")}
-          value={descriptionDraft ?? savedDescription}
+          value={description}
           readOnly={updateMetadata.isPending}
           aria-busy={updateMetadata.isPending}
           onChange={(event) => setDescriptionDraft(event.target.value)}
           onBlur={() => void saveDescription()}
-          className={cn("mt-2 resize-y", isGeneric && "min-h-0 py-2.5 lg:grow")}
+          className={cn(
+            "mt-2 resize-y",
+            isGeneric && "min-h-0 py-2.5 lg:grow",
+            autoGrowOnMobile && "max-md:col-start-1 max-md:row-start-2 max-md:resize-none max-md:self-stretch",
+          )}
         />
+        {/* The hidden copy sizes the shared grid row and counts trailing blank lines. */}
+        {autoGrowOnMobile ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none invisible col-start-1 row-start-2 mt-2 whitespace-pre-wrap break-words border border-transparent px-3 py-2.5 text-base md:hidden"
+          >
+            {description}{" "}
+          </div>
+        ) : null}
       </div>
 
       <div className="min-w-0">

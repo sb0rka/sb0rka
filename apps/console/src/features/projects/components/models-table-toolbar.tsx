@@ -205,16 +205,19 @@ export function ModelsTableToolbar({
         </div>
       ) : null}
       {filtersVisible || !searchable ? (
-        <div className="flex items-center gap-2 md:flex-wrap md:gap-x-4 md:gap-y-2">
+        <div className={cn(
+          "flex items-center gap-2 md:flex-wrap md:gap-x-4 md:gap-y-2",
+          scopeFilter && "max-md:flex-wrap",
+        )}>
           <div className={cn(
-            "flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1 [scrollbar-width:none] md:flex-wrap md:gap-6 md:overflow-visible md:py-0 [&::-webkit-scrollbar]:hidden",
-            !scopeFilter && "hidden md:flex",
+            "min-w-0 items-center gap-2 md:flex md:flex-1 md:flex-wrap md:gap-6",
+            scopeFilter ? "flex max-md:basis-full" : "hidden",
           )}>
             {scopeFilter ? (
               <div
                 role="group"
                 aria-label={t("models.scopeLabel")}
-                className="order-2 flex shrink-0 items-center gap-1 rounded-full border border-border p-0.5"
+                className="order-2 flex shrink-0 items-center gap-1 rounded-full border border-border p-0.5 max-md:max-w-full max-md:flex-wrap max-md:rounded-lg"
               >
                 {scopeOptions.map((option) => {
                   const pressed = scope === option
@@ -245,7 +248,10 @@ export function ModelsTableToolbar({
             ) : null}
             {filterable ? renderCapabilityChips("order-1 hidden shrink-0 flex-nowrap gap-2 md:flex md:flex-wrap") : null}
           </div>
-          <div className="flex shrink-0 items-center gap-2 md:ml-auto">
+          <div className={cn(
+            "flex shrink-0 items-center gap-2 md:ml-auto",
+            scopeFilter && "max-md:max-w-full max-md:flex-wrap",
+          )}>
             {filterable ? (
               <div
                 tabIndex={0}

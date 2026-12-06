@@ -306,7 +306,7 @@ export function LlmSecretDetails({
                     title={t(isKeyVisible ? "common.actions.hide" : "common.actions.show")}
                     aria-label={t(isKeyVisible ? "common.actions.hide" : "common.actions.show")}
                   >
-                    {isKeyVisible ? <Eye className="h-4 w-4" aria-hidden /> : <EyeOff className="h-4 w-4" aria-hidden />}
+                    {isKeyVisible ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
                   </Button>
                   <Button
                     type="button"
@@ -416,15 +416,17 @@ export function LlmSecretDetails({
                     </div>
                   )}
                 </div>
-                <LlmKeyQuickstart
-                  baseUrl={baseUrl}
-                  pending={gateway.isPending}
-                  failed={gateway.isError}
-                  onRetry={() => void gateway.refetch()}
-                  modelSlug={activeTestModel?.slug}
-                  prompt={testPrompt}
-                  resolveApiKey={resolveApiKey}
-                />
+                <div className="hidden md:contents">
+                  <LlmKeyQuickstart
+                    baseUrl={baseUrl}
+                    pending={gateway.isPending}
+                    failed={gateway.isError}
+                    onRetry={() => void gateway.refetch()}
+                    modelSlug={activeTestModel?.slug}
+                    prompt={testPrompt}
+                    resolveApiKey={resolveApiKey}
+                  />
+                </div>
               </div>
             </div>
           ) : null}
@@ -459,7 +461,7 @@ export function LlmSecretDetails({
           </button>
 
           <div id={MANAGED_PANEL_ID} className="border-t border-border" hidden={!isManagementOpen}>
-            <SecretInfo projectId={projectId} secret={secretQuery.data ?? secret} layout="generic" />
+            <SecretInfo projectId={projectId} secret={secretQuery.data ?? secret} layout="generic" autoGrowOnMobile />
 
             {secretQuery.isError && (
               <div className="border-t border-border">
