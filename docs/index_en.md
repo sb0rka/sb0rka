@@ -5,7 +5,7 @@ description: "Sb0rka is a cloud platform for securely running and managing AI ag
 
 Sb0rka is a cloud platform for securely running and managing AI agents. Run agents in managed micro-VMs, create PostgreSQL databases, and store keys, passwords, and environment variables as secrets. Work with your team in shared projects and access models through a single API. Use the REST API or `s0c` commands to automate your work.
 
-## Sb0rka solutions [#sb0rka-features]
+## Solutions [#sb0rka-features]
 
 <CardGroup cols={2}>
 
@@ -29,7 +29,7 @@ Sb0rka is a cloud platform for securely running and managing AI agents. Run agen
 
 </CardGroup>
 
-## Core concepts
+## Concepts
 
 <CardGroup cols={2}>
 
