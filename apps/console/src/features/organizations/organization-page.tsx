@@ -80,22 +80,24 @@ function OrganizationDetail({ id, userId }: { id: string; userId: string }) {
           "h-[calc(100dvh-11rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] md:h-[calc(100dvh-7.25rem)] md:flex-none",
       )}
     >
-      <SlideIn className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {tab === "settings"
-            ? t("organizations.settings.heading")
-            : t(organizationSections[tab].labelKey)}
-        </h1>
-        {canManage && (tab === "members" || tab === "invitations") && (
-          <Button
-            aria-label={t("organizations.members.invite")}
-            onClick={() => setInviteOpen(true)}
-          >
-            <span className="sm:hidden">{t("organizations.members.inviteShort")}</span>
-            <span className="hidden sm:inline">{t("organizations.members.invite")}</span>
-          </Button>
-        )}
-      </SlideIn>
+      {tab !== "access" && (
+        <SlideIn className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {tab === "settings"
+              ? t("organizations.settings.heading")
+              : t(organizationSections[tab].labelKey)}
+          </h1>
+          {canManage && (tab === "members" || tab === "invitations") && (
+            <Button
+              aria-label={t("organizations.members.invite")}
+              onClick={() => setInviteOpen(true)}
+            >
+              <span className="sm:hidden">{t("organizations.members.inviteShort")}</span>
+              <span className="hidden sm:inline">{t("organizations.members.invite")}</span>
+            </Button>
+          )}
+        </SlideIn>
+      )}
       {tab === "members" && <OrganizationMembers id={id} userId={userId} />}
       {tab === "access" && <OrganizationAccess id={id} userId={userId} />}
       {tab === "invitations" && <OrganizationInvitations id={id} canManage={canManage} />}

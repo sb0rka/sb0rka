@@ -16,7 +16,6 @@ import {
 } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
 import { useProjectRosters, useProjects } from "@/features/projects/hooks"
-import { projectRolesActorCanAssign } from "@/features/projects/project-member-roles"
 import { formatDateTime } from "@/lib/format-date"
 import {
   organizationRoles,
@@ -31,13 +30,14 @@ import {
   OrganizationRoleMenu,
   OrganizationStatus,
 } from "./components"
-import { GrantProjectAccessDialog, type GrantableProject } from "./grant-project-access-dialog"
+import { GrantProjectAccessDialog } from "./grant-project-access-dialog"
 import {
   useChangeOrganizationRole,
   useOrganizationMembers,
   useRemoveOrganizationMember,
 } from "./hooks"
 import { OrganizationTable } from "./organization-table"
+import { projectsAvailableToGrant, projectsWithAssignableRoles } from "./project-access-eligibility"
 import { organizationsRoute } from "./routes"
 import { isOrganizationUnavailable, useOrganizationWrite } from "./use-organization-write"
 
@@ -85,28 +85,16 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
   const visibleMembers = roleFilter
     ? members.filter((member) => member.role === roleFilter)
     : members
-  const manageableProjects = projects.flatMap((project, index) => {
-    const roster = rosters[index]
-    if (!roster.isSuccess) return []
-    const projectMembers = roster.data.members
-    const roles = projectRolesActorCanAssign(projectMembers.find((member) => member.subject_id === userId)?.role)
-    if (roles.length === 0) return []
-    return [{
-      id: project.public_id,
-      name: project.name,
-      roles,
-      memberIds: new Set(projectMembers.map((member) => member.subject_id)),
-    }]
-  })
+  const manageableProjects = projectsWithAssignableRoles(projects, rosters, userId)
   const failedRosters = rosters.filter((roster) => roster.isError)
   const projectAccessError = projectList.isError || failedRosters.length > 0
   const grantingMember = members.find((member) => member.user_id === grantingUserId)
-  const grantableProjects: GrantableProject[] = grantingMember
-    ? manageableProjects.filter((project) => !project.memberIds.has(grantingMember.user_id))
+  const grantableProjects = grantingMember
+    ? projectsAvailableToGrant(manageableProjects, grantingMember.user_id, userId)
     : []
 
   function canGrantProjectAccess(member: OrganizationMember) {
-    return member.user_id !== userId && manageableProjects.some((project) => !project.memberIds.has(member.user_id))
+    return projectsAvailableToGrant(manageableProjects, member.user_id, userId).length > 0
   }
 
   function retryProjectAccess() {
@@ -284,9 +272,7 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
       {grantingMember && (
         <GrantProjectAccessDialog
           key={grantingMember.user_id}
-          subjectId={grantingMember.user_id}
-          memberName={memberName(grantingMember)}
-          projects={grantableProjects}
+          recipient={{ member: grantingMember, projects: grantableProjects }}
           close={() => setGrantingUserId(null)}
         />
       )}

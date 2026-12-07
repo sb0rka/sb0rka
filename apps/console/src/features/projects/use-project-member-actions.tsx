@@ -1,6 +1,7 @@
 import { useState } from "react"
+import { Pencil, UserRoundMinus } from "lucide-react"
 import { useTranslation } from "react-i18next"
-import { DropdownMenuItem, useToast } from "@sb0rka/ui"
+import { Button, DropdownMenuItem, useToast } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
 import { OrganizationActionMenu } from "@/features/organizations/components"
 import type { ProjectMember, ProjectResponse } from "./api"
@@ -9,7 +10,9 @@ import { projectMemberErrorKey } from "./project-member-error"
 import type { ProjectMemberPermissions } from "./project-member-roles"
 import { ChangeProjectRoleDialog } from "./components/change-project-role-dialog"
 
-export function useProjectMemberActions(project: ProjectResponse) {
+const rowButtonClass = "size-9 p-0 lg:h-8 lg:w-auto lg:px-2"
+
+export function useProjectMemberActions(project: ProjectResponse, presentation: "menu" | "inline" = "menu") {
   const { t } = useTranslation()
   const confirm = useConfirmDialog()
   const { showSuccess, showError } = useToast()
@@ -38,16 +41,54 @@ export function useProjectMemberActions(project: ProjectResponse) {
     { editRoles, canRevoke }: ProjectMemberPermissions,
   ) {
     const canEdit = editRoles.length > 0
+    const hasActions = canEdit || canRevoke
+    const changeLabel = t("organizations.members.changeRole")
+    const revokeLabel = t("projects.members.revoke")
+
     return (
       <>
-        {(canEdit || canRevoke) && (
+        {hasActions && presentation === "inline" && (
+          <div className="flex flex-col items-end gap-1 lg:flex-row lg:justify-end">
+            {canEdit && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className={rowButtonClass}
+                aria-label={t("projects.members.changeRoleFor", { name, project: project.name })}
+                title={changeLabel}
+                disabled={busy}
+                onClick={() => setEditingId(member.subject_id)}
+              >
+                <Pencil className="size-4 lg:hidden" aria-hidden />
+                <span className="hidden lg:inline">{changeLabel}</span>
+              </Button>
+            )}
+            {canRevoke && (
+              <Button
+                type="button"
+                variant="delete"
+                size="sm"
+                className={rowButtonClass}
+                aria-label={t("projects.members.revokeFor", { name, project: project.name })}
+                title={revokeLabel}
+                disabled={busy}
+                onClick={() => void revoke(member.subject_id, name)}
+              >
+                <UserRoundMinus className="size-4 lg:hidden" aria-hidden />
+                <span className="hidden lg:inline">{revokeLabel}</span>
+              </Button>
+            )}
+          </div>
+        )}
+        {hasActions && presentation === "menu" && (
           <OrganizationActionMenu
             label={t("projects.members.actionsFor", { name, project: project.name })}
             disabled={busy}
           >
             {canEdit && (
               <DropdownMenuItem onSelect={() => setEditingId(member.subject_id)}>
-                {t("organizations.members.changeRole")}
+                {changeLabel}
               </DropdownMenuItem>
             )}
             {canRevoke && (
@@ -55,7 +96,7 @@ export function useProjectMemberActions(project: ProjectResponse) {
                 className="text-destructive focus:text-destructive"
                 onSelect={() => void revoke(member.subject_id, name)}
               >
-                {t("projects.members.revoke")}
+                {revokeLabel}
               </DropdownMenuItem>
             )}
           </OrganizationActionMenu>
