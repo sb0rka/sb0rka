@@ -13,18 +13,6 @@ import {
   DialogTrigger,
 } from "@sb0rka/ui"
 
-function contactUrl(raw: string | undefined): string | null {
-  const value = raw?.trim()
-  if (!value) return null
-  try {
-    const url = new URL(value)
-    if (["https:", "http:", "mailto:"].includes(url.protocol)) return url.toString()
-    return null
-  } catch {
-    return null
-  }
-}
-
 function TelegramIcon() {
   return (
     <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-foreground" aria-hidden>
@@ -48,32 +36,26 @@ function MaxIcon() {
   )
 }
 
-function mailLabel(href: string): string {
-  const url = new URL(href)
-  if (url.protocol !== "mailto:") return href
-  return decodeURIComponent(url.pathname)
-}
-
 export function ContactFormButton() {
   const { t } = useTranslation()
-  const mailHref = contactUrl(import.meta.env.VITE_CONTACT_FORM_URL)
-  const tgBotHref = contactUrl(import.meta.env.VITE_TG_BOT_URL)
-  const maxBotHref = contactUrl(import.meta.env.VITE_MAX_BOT_URL)
-  if (!mailHref && !tgBotHref && !maxBotHref) return null
+  const tgBotUsername = import.meta.env.VITE_TG_HELP_BOT_USERNAME
+  const maxBotUsername = import.meta.env.VITE_MAX_HELP_BOT_USERNAME
 
   const channels = [
-    tgBotHref
+    tgBotUsername
       ? {
-          href: tgBotHref,
+          href: `https://t.me/${tgBotUsername.replace("@", "")}`,
           name: "Telegram",
           icon: TelegramIcon,
+          username: tgBotUsername,
         }
       : null,
-    maxBotHref
+    maxBotUsername
       ? {
-          href: maxBotHref,
+          href: `https://max.ru/${maxBotUsername.replace("@", "")}`,
           name: "Max",
           icon: MaxIcon,
+          username: maxBotUsername,
         }
       : null,
   ].flatMap((channel) => (channel ? [channel] : []))
@@ -119,7 +101,7 @@ export function ContactFormButton() {
                         {channel.name}
                       </span>
                       <span className="block text-xs text-muted-foreground">
-                        {t("header.support")}
+                        {`@${channel.username}`}
                       </span>
                     </span>
                   </a>
@@ -127,20 +109,16 @@ export function ContactFormButton() {
               })}
             </div>
           ) : null}
-          {mailHref ? (
-            <a
-              href={mailHref}
-              target={mailHref.startsWith("mailto:") ? undefined : "_blank"}
-              rel={mailHref.startsWith("mailto:") ? undefined : "noopener noreferrer"}
-              className={cn(
-                "inline-flex w-fit items-center mx-auto gap-2 text-sm text-foreground hover:underline",
-                buttonPressClass,
-              )}
-            >
-              <Mail className="h-4 w-4 shrink-0" />
-              <span>{mailLabel(mailHref)}</span>
-            </a>
-          ) : null}
+          <a
+            href={"mailto:contact@sb0rka.ru"}
+            className={cn(
+              "inline-flex w-fit items-center mx-auto gap-2 text-sm text-foreground hover:underline",
+              buttonPressClass,
+            )}
+          >
+            <Mail className="h-4 w-4 shrink-0" />
+            <span>contact@sb0rka.ru</span>
+          </a>
         </div>
       </DialogContent>
     </Dialog>

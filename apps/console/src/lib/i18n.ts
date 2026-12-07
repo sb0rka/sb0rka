@@ -264,7 +264,6 @@ const resources = {
         toggleTheme: "Переключить тему",
         contactsTitle: "Контакты и помощь",
         contactsHint: "Свяжитесь с нами удобным вам способом",
-        support: "Поддержка",
       },
       tabs: {
         overview: "Обзор",
@@ -1323,9 +1322,8 @@ const resources = {
         logout: "Log out",
         openProfileMenu: "Open profile menu",
         toggleTheme: "Toggle theme",
-        contactsTitle: "Contacts and help",
-        contactsHint: "Reach us in whichever way is easier",
-        support: "Support",
+        contactsTitle: "Contact us",
+        contactsHint: "Get in touch in the way that suits you best",
       },
       tabs: {
         overview: "Overview",
