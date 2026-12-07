@@ -389,6 +389,7 @@ export function LlmSecretDetails({
                       prompt={testPrompt}
                       onPromptChange={setTestPrompt}
                       resolveApiKey={resolveApiKey}
+                      showHeader={false}
                     />
                   ) : (
                     <div className="rounded-lg border border-dashed border-border p-3.5">

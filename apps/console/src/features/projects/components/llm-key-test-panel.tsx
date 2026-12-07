@@ -32,6 +32,7 @@ interface LlmKeyTestPanelProps {
   prompt: string
   onPromptChange: (prompt: string) => void
   resolveApiKey: () => Promise<string>
+  showHeader?: boolean
 }
 
 interface TestResult {
@@ -154,6 +155,7 @@ export function LlmKeyTestPanel({
   prompt,
   onPromptChange,
   resolveApiKey,
+  showHeader = true,
 }: LlmKeyTestPanelProps) {
   const { t, i18n } = useTranslation()
   const abortRef = useRef<AbortController | null>(null)
@@ -235,22 +237,30 @@ export function LlmKeyTestPanel({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col gap-2.5">
-      <h3 className="flex h-6 shrink-0 min-w-0 items-center text-sm font-semibold text-foreground">
-        <span className="truncate">{t("models.dialog.testTitle")}</span>
-      </h3>
+      {showHeader ? (
+        <h3 className="flex h-6 shrink-0 min-w-0 items-center text-sm font-semibold text-foreground">
+          <span className="truncate">{t("models.dialog.testTitle")}</span>
+        </h3>
+      ) : null}
 
-      <div className="flex min-h-[240px] w-full min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/80 bg-muted/25 dark:bg-background">
+      <div
+        className={cn(
+          "flex min-h-[240px] w-full min-w-0 flex-1 flex-col",
+          "md:overflow-hidden md:rounded-md md:border md:border-[color-mix(in_srgb,var(--border)_80%,transparent)]",
+          "md:bg-[color-mix(in_srgb,var(--muted)_25%,transparent)] md:dark:bg-background",
+        )}
+      >
         {/* Out of flow so the reply scrolls inside the column instead of growing the dialog. */}
         <div className="relative min-h-24 w-full min-w-0 flex-1 basis-0">
           {mutation.isPending ? (
             <p
               role="status"
-              className="absolute inset-x-0 top-0 px-3.5 py-3 text-sm text-muted-foreground motion-safe:animate-pulse"
+              className="absolute inset-x-0 top-0 py-3 text-sm text-muted-foreground motion-safe:animate-pulse md:px-3.5"
             >
               {t("models.dialog.testThinking")}
             </p>
           ) : mutation.isError && !isAbortedError ? (
-            <div className="absolute inset-0 overflow-y-auto overscroll-contain p-3">
+            <div className="absolute inset-0 overflow-y-auto overscroll-contain py-3 md:px-3">
               <div
                 role="alert"
                 className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2.5 text-sm text-destructive [overflow-wrap:anywhere]"
@@ -259,7 +269,7 @@ export function LlmKeyTestPanel({
               </div>
             </div>
           ) : reply ? (
-            <div className="absolute inset-0 overflow-y-auto overscroll-contain px-3.5 py-3">
+            <div className="absolute inset-0 overflow-y-auto overscroll-contain py-3 md:px-3.5">
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">
                 {reply.response.text}
               </p>
@@ -270,7 +280,7 @@ export function LlmKeyTestPanel({
           ) : null}
         </div>
 
-        <div className="shrink-0 px-2.5 pb-2.5">
+        <div className="shrink-0 md:px-2.5 md:pb-2.5">
           <form
             onSubmit={handleSubmit}
             autoComplete="off"
