@@ -15,6 +15,8 @@ import {
   useToast,
 } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
+import { useProjectRosters, useProjects } from "@/features/projects/hooks"
+import { projectRolesActorCanAssign } from "@/features/projects/project-member-roles"
 import { formatDateTime } from "@/lib/format-date"
 import {
   organizationRoles,
@@ -29,6 +31,7 @@ import {
   OrganizationRoleMenu,
   OrganizationStatus,
 } from "./components"
+import { GrantProjectAccessDialog, type GrantableProject } from "./grant-project-access-dialog"
 import {
   useChangeOrganizationRole,
   useOrganizationMembers,
@@ -61,6 +64,10 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
   const { run, isWriting, verificationDialog } = useOrganizationWrite()
   const [roleFilter, setRoleFilter] = useState("")
   const [editingUserId, setEditingUserId] = useState<string | null>(null)
+  const [grantingUserId, setGrantingUserId] = useState<string | null>(null)
+  const projectList = useProjects()
+  const projects = projectList.data?.projects.filter((project) => project.owner_subject_id === id) ?? []
+  const rosters = useProjectRosters(projects.map((project) => project.public_id))
 
   if (membersQuery.isPending) return <OrganizationStatus loading />
   if (membersQuery.isError) {
@@ -78,11 +85,40 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
   const visibleMembers = roleFilter
     ? members.filter((member) => member.role === roleFilter)
     : members
+  const manageableProjects = projects.flatMap((project, index) => {
+    const roster = rosters[index]
+    if (!roster.isSuccess) return []
+    const projectMembers = roster.data.members
+    const roles = projectRolesActorCanAssign(projectMembers.find((member) => member.subject_id === userId)?.role)
+    if (roles.length === 0) return []
+    return [{
+      id: project.public_id,
+      name: project.name,
+      roles,
+      memberIds: new Set(projectMembers.map((member) => member.subject_id)),
+    }]
+  })
+  const failedRosters = rosters.filter((roster) => roster.isError)
+  const projectAccessError = projectList.isError || failedRosters.length > 0
+  const grantingMember = members.find((member) => member.user_id === grantingUserId)
+  const grantableProjects: GrantableProject[] = grantingMember
+    ? manageableProjects.filter((project) => !project.memberIds.has(grantingMember.user_id))
+    : []
+
+  function canGrantProjectAccess(member: OrganizationMember) {
+    return member.user_id !== userId && manageableProjects.some((project) => !project.memberIds.has(member.user_id))
+  }
+
+  function retryProjectAccess() {
+    if (projectList.isError) void projectList.refetch()
+    for (const roster of failedRosters) void roster.refetch()
+  }
+
   function canRemove(member: OrganizationMember) {
     if (member.role === "owner") return actorRole === "owner" && ownerCount > 1
     return actorRole === "owner" || actorRole === "admin"
   }
-  const hasActions = visibleMembers.some(canRemove)
+  const hasActions = visibleMembers.some((member) => canRemove(member) || canGrantProjectAccess(member))
   const editingMember = members.find((member) => member.user_id === editingUserId)
 
   async function remove(member: OrganizationMember) {
@@ -119,18 +155,33 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
       <OrganizationTable
         label={t("organizations.tabs.members")}
         filter={
-          <OptionMenu
-            label={t("organizations.members.role")}
-            value={roleFilter}
-            onChange={setRoleFilter}
-            options={[
-              { value: "", label: t("organizations.members.allRoles") },
-              ...organizationRoles.map((role) => ({
-                value: role,
-                label: t("organizations.roles." + role),
-              })),
-            ]}
-          />
+          <div className="flex flex-wrap items-center gap-3">
+            <OptionMenu
+              label={t("organizations.members.role")}
+              value={roleFilter}
+              onChange={setRoleFilter}
+              options={[
+                { value: "", label: t("organizations.members.allRoles") },
+                ...organizationRoles.map((role) => ({
+                  value: role,
+                  label: t("organizations.roles." + role),
+                })),
+              ]}
+            />
+            {projectAccessError && (
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
+                {t("organizations.projectAccess.loadError")}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={(projectList.isError && projectList.isFetching) || failedRosters.some((roster) => roster.isFetching)}
+                  onClick={retryProjectAccess}
+                >
+                  {t("organizations.retry")}
+                </Button>
+              </div>
+            )}
+          </div>
         }
         headings={
           <>
@@ -165,6 +216,8 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
             : t("common.notAvailable")
           const role = t("organizations.roles." + member.role)
           const joined = formatDateTime(member.created_at)
+          const removable = canRemove(member)
+          const grantable = canGrantProjectAccess(member)
           return (
             <tr key={member.user_id}>
               <td>
@@ -188,26 +241,29 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
               <td className="hidden text-center md:table-cell">{joined}</td>
               {hasActions && (
                 <td className="text-right">
-                  {canRemove(member) && (
+                  {(removable || grantable) && (
                     <OrganizationActionMenu
                       label={t("organizations.members.actionsFor", { name })}
                       disabled={isWriting}
                     >
-                      {canChangeRole(actorRole, member, userId) && (
+                      {grantable && (
+                        <DropdownMenuItem onSelect={() => setGrantingUserId(member.user_id)}>
+                          {t("organizations.projectAccess.grant")}
+                        </DropdownMenuItem>
+                      )}
+                      {removable && canChangeRole(actorRole, member, userId) && (
                         <DropdownMenuItem onSelect={() => setEditingUserId(member.user_id)}>
                           {t("organizations.members.changeRole")}
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem
-                        className="text-destructive focus:text-destructive"
-                        onSelect={() => void remove(member)}
-                      >
-                        {t(
-                          isSelf
-                            ? "organizations.members.leave"
-                            : "organizations.members.remove",
-                        )}
-                      </DropdownMenuItem>
+                      {removable && (
+                        <DropdownMenuItem
+                          className="text-destructive focus:text-destructive"
+                          onSelect={() => void remove(member)}
+                        >
+                          {t(isSelf ? "organizations.members.leave" : "organizations.members.remove")}
+                        </DropdownMenuItem>
+                      )}
                     </OrganizationActionMenu>
                   )}
                 </td>
@@ -223,6 +279,15 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
           busy={isWriting}
           close={() => setEditingUserId(null)}
           save={(role) => void saveRole(editingMember, role)}
+        />
+      )}
+      {grantingMember && (
+        <GrantProjectAccessDialog
+          key={grantingMember.user_id}
+          subjectId={grantingMember.user_id}
+          memberName={memberName(grantingMember)}
+          projects={grantableProjects}
+          close={() => setGrantingUserId(null)}
         />
       )}
       {verificationDialog}

@@ -1,4 +1,4 @@
-import { Children, type ReactElement } from "react"
+import { Children, type ReactElement, type ReactNode } from "react"
 import { Plus } from "lucide-react"
 import { Button } from "@sb0rka/ui"
 import { PageStagger, SlideIn, StaggerGroup } from "./motion/page-entrance"
@@ -9,6 +9,8 @@ interface ResourceListProps {
   onCreate: () => void
   emptyTitle: string
   emptyDescription: string
+  filter?: ReactNode
+  emptyAction?: { label: string; onClick: () => void }
   children: ReactElement[]
   /** Wider track so a UUID of the widest glyphs stays intact beside the open button. */
   wideCards?: boolean
@@ -20,6 +22,8 @@ export function ResourceList({
   onCreate,
   emptyTitle,
   emptyDescription,
+  filter,
+  emptyAction,
   children,
   wideCards = false,
 }: ResourceListProps) {
@@ -37,14 +41,15 @@ export function ResourceList({
           <span className="hidden md:inline">{createLabel}</span>
         </Button>
       </SlideIn>
+      {filter && <SlideIn>{filter}</SlideIn>}
       {children.length === 0 ? (
         <SlideIn className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-lg border border-border px-4 text-center shadow-sm">
           <div className="flex flex-col items-center gap-1">
             <h2 className="text-2xl font-bold tracking-tight text-foreground">{emptyTitle}</h2>
             <p className="text-sm tracking-tight text-muted-foreground">{emptyDescription}</p>
-            <Button className="mt-4" onClick={onCreate}>
-              <Plus className="mr-2 h-4 w-4" aria-hidden />
-              {createLabel}
+            <Button className="mt-4" onClick={emptyAction?.onClick ?? onCreate}>
+              {!emptyAction && <Plus className="mr-2 h-4 w-4" aria-hidden />}
+              {emptyAction?.label ?? createLabel}
             </Button>
           </div>
         </SlideIn>

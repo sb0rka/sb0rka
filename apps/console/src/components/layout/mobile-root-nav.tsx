@@ -1,6 +1,6 @@
 import { type ComponentType, useSyncExternalStore } from "react"
 import { Link, useLocation, useMatch, useSearchParams } from "react-router-dom"
-import { BarChart3, Blocks, Building, Cpu, Database, Home, KeyRound, RussianRuble, User } from "lucide-react"
+import { BarChart3, Blocks, Building, Cpu, Database, Home, KeyRound, RussianRuble, User, Users } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
   Badge,
@@ -42,6 +42,7 @@ const projectTabLabelKeyById: Record<ProjectTab, string> = {
   databases: "tabs.databases",
   "data-explorer": "tabs.dataExplorer",
   secrets: "tabs.secrets",
+  members: "tabs.members",
   settings: "tabs.settings",
 }
 
@@ -270,6 +271,12 @@ function useMobileNavItems(): MobileNavItem[] {
       href: `/projects/${projectId}?tab=secrets`,
       isActive: activeTab === "secrets",
     },
+    {
+      labelKey: "tabs.members",
+      icon: Users,
+      href: `/projects/${projectId}?tab=members`,
+      isActive: activeTab === "members",
+    },
   ]
 }
 
@@ -374,7 +381,12 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
       </header>
 
       <nav className="fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-40 rounded-2xl border border-border bg-[var(--mobile-chrome-bg)] p-1.5 shadow-lg">
-        <div className={cn("grid gap-1", mobileNavItems.length === 4 ? "grid-cols-4" : "grid-cols-3")}>
+        <div className={cn(
+          "grid gap-1",
+          mobileNavItems.length === 5 && "grid-cols-5",
+          mobileNavItems.length === 4 && "grid-cols-4",
+          mobileNavItems.length === 3 && "grid-cols-3",
+        )}>
           {mobileNavItems.map((item) => {
             const label = item.label ?? t(item.labelKey!)
             const displayLabel = compactNav && item.compactLabelKey ? t(item.compactLabelKey) : label
@@ -416,7 +428,7 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
                 }
                 upgradeLabel={item.upgradeLabel}
                 upgradeHref={item.upgradeHref}
-                className={title ? undefined : "px-0.5 max-[399px]:text-[10px]"}
+                className={!title || mobileNavItems.length === 5 ? "min-w-0 px-0.5 max-[399px]:text-[10px]" : undefined}
               >
                 <Link to={item.href} aria-label={label} aria-current={item.isActive ? "page" : undefined} />
               </MobileNavTab>

@@ -111,14 +111,22 @@ export function useProjects() {
 
 const projectMembersKey = (id: string) => ["projects", id, "members"] as const
 
-export function useProjectMembers(projectId: string) {
-  return useQuery({
+function projectMembersOptions(projectId: string) {
+  return {
     queryKey: projectMembersKey(projectId),
     queryFn: () => listProjectMembers(projectId),
     enabled: Boolean(projectId),
     staleTime: 0,
     refetchOnWindowFocus: true,
-  })
+  }
+}
+
+export function useProjectMembers(projectId: string) {
+  return useQuery(projectMembersOptions(projectId))
+}
+
+export function useProjectRosters(projectIds: string[]) {
+  return useQueries({ queries: projectIds.map(projectMembersOptions) })
 }
 
 export function useUpdateProjectMemberRole(projectId: string) {
@@ -138,10 +146,14 @@ export function useRemoveProjectMember(projectId: string) {
   })
 }
 
-export function useAddProjectMember(subjectId: string) {
+export function useAddProjectMember() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ projectId, role }: { projectId: string; role: AssignableProjectRole }) =>
+    mutationFn: ({ projectId, subjectId, role }: {
+      projectId: string
+      subjectId: string
+      role: AssignableProjectRole
+    }) =>
       addProjectMember(projectId, subjectId, role),
     onSettled: (_data, _error, { projectId }) =>
       client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),

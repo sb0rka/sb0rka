@@ -1,16 +1,17 @@
 import { useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import { Building } from "lucide-react"
-import { Badge, buttonPressClass, cn } from "@sb0rka/ui"
+import { Badge, Button, buttonPressClass, cn } from "@sb0rka/ui"
 import { databasesEnabled } from "@/features/system/info"
 import { useProjects, useDatabases } from "./hooks"
 import type { ProjectResponse } from "./api"
 import { CreateProjectDialog } from "./create-project-dialog"
 import { ResourceList } from "@/components/resource-list"
 import { ResourceCard } from "@/components/resource-card"
-import { useAuth } from "../auth/auth-provider"
+import { OptionMenu, OrganizationStatus } from "../organizations/components"
 import { useOrganizations } from "../organizations/hooks"
+import { isOrganizationProject } from "./project-ownership"
 
 function ProjectCard({
   project,
@@ -32,9 +33,7 @@ function ProjectCard({
       openLabel={t("projects.cardConnect")}
       copyLabel={t("projects.detail.copyProjectId")}
       mark={organizationName ? (
-        <span title={organizationName} aria-label={organizationName} className="inline-flex">
-          <Building className="size-4" aria-hidden />
-        </span>
+        <Building className="size-4" aria-hidden />
       ) : undefined}
       badge={
         <Badge
@@ -45,6 +44,11 @@ function ProjectCard({
         </Badge>
       }
     >
+      {organizationName && (
+        <p className="truncate text-sm text-muted-foreground" title={organizationName}>
+          {organizationName}
+        </p>
+      )}
       {databasesEnabled ? (
         <div className="hidden text-sm leading-5 text-muted-foreground md:block">
           {isLoading ? (
@@ -81,20 +85,58 @@ function ProjectCard({
 
 export function ProjectsPage() {
   const { t } = useTranslation()
-  const { user } = useAuth()
   const [createOpen, setCreateOpen] = useState(false)
-  const { data, isLoading } = useProjects()
-  const projects = data?.projects ?? []
-  const organizations = useOrganizations(
-    projects.some((project) => project.owner_subject_id && project.owner_subject_id !== user?.id),
-  )
+  const [searchParams, setSearchParams] = useSearchParams()
+  const owner = searchParams.get("organization") ?? ""
+  const projectList = useProjects()
+  const projects = projectList.data?.projects ?? []
+  const organizations = useOrganizations()
   const organizationNames = new Map(
     organizations.data?.organizations.map((org) => [org.id, org.name]),
   )
+  const visibleProjects = projects.filter((project) => {
+    if (!owner) return true
+    if (owner === "personal") return !isOrganizationProject(project)
+    return project.owner_subject_id === owner
+  })
+  const ownerOptions = [
+    { value: "", label: t("projects.allProjects") },
+    { value: "personal", label: t("projects.createDialog.personal") },
+    ...Array.from(organizationNames, ([value, label]) => ({ value, label })),
+  ]
+  const unnamedOwners = new Set(
+    projects
+      .filter((project) => isOrganizationProject(project) && !organizationNames.has(project.owner_subject_id))
+      .map((project) => project.owner_subject_id),
+  )
+  for (const value of unnamedOwners) {
+    ownerOptions.push({
+      value,
+      label: t("projects.filter.unnamedOrganization", { id: value.slice(0, 8) }),
+    })
+  }
+  const clearFilter = () => changeOwner("")
+
+  function changeOwner(value: string) {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous)
+      if (value) next.set("organization", value)
+      else next.delete("organization")
+      return next
+    })
+  }
 
   return (
     <>
-      {isLoading ? (
+      {projectList.isError ? (
+        <OrganizationStatus error action={
+          <Button variant="outline" disabled={projectList.isFetching} onClick={() => void projectList.refetch()}>
+            {t("organizations.retry")}
+          </Button>
+        }>
+          {t("projects.loadError")}
+        </OrganizationStatus>
+      ) : projectList.isLoading ? (
         <div className="flex min-h-[500px] flex-1 items-center justify-center">
           <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
         </div>
@@ -103,10 +145,30 @@ export function ProjectsPage() {
           title={t("projects.title")}
           createLabel={t("projects.create")}
           onCreate={() => setCreateOpen(true)}
-          emptyTitle={t("projects.emptyTitle")}
-          emptyDescription={t("projects.emptyDescription")}
+          emptyTitle={t(owner ? "projects.noProjects" : "projects.emptyTitle")}
+          emptyDescription={t(owner ? "projects.filter.empty" : "projects.emptyDescription")}
+          emptyAction={owner ? { label: t("projects.filter.clear"), onClick: clearFilter } : undefined}
+          filter={
+            <div className="flex flex-wrap items-center gap-3">
+              <OptionMenu
+                label={t("projects.filter.label")}
+                value={owner}
+                options={ownerOptions}
+                placeholder={t("organizations.fallbackName")}
+                onChange={changeOwner}
+              />
+              {organizations.isError && (
+                <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
+                  {t("projects.filter.loadError")}
+                  <Button size="sm" variant="outline" onClick={() => void organizations.refetch()}>
+                    {t("organizations.retry")}
+                  </Button>
+                </div>
+              )}
+            </div>
+          }
         >
-          {projects.map((project) => (
+          {visibleProjects.map((project) => (
             <ProjectCard
               key={project.public_id}
               project={project}
@@ -120,14 +182,5 @@ export function ProjectsPage() {
 
       <CreateProjectDialog open={createOpen} onOpenChange={setCreateOpen} />
     </>
-  )
-}
-
-function isOrganizationProject(project: ProjectResponse) {
-  // The API bills personal projects to their owner and organization projects to the owner's user account.
-  return Boolean(
-    project.owner_subject_id &&
-    project.billing_subject_id &&
-    project.owner_subject_id !== project.billing_subject_id,
   )
 }

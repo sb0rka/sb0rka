@@ -4,7 +4,7 @@ import { SlideIn } from "@/components/motion/page-entrance"
 
 interface OrganizationTableProps {
   label: string
-  filter: ReactNode
+  filter?: ReactNode
   headings: ReactNode
   children: ReactNode
   emptyMessage?: string
@@ -20,7 +20,7 @@ export function OrganizationTable({
   return (
     <SlideIn className="flex min-h-0 flex-1 flex-col">
       <Card className="flex min-h-0 flex-1 flex-col overflow-hidden pb-6">
-        <div className="shrink-0 p-4 pb-3 md:p-6 md:pb-4">{filter}</div>
+        {filter && <div className="shrink-0 p-4 pb-3 md:p-6 md:pb-4">{filter}</div>}
         <ScrollArea className="min-h-0 flex-1 md:mx-6">
           <div className="w-full min-w-0">
             <table

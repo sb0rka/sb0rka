@@ -38,6 +38,7 @@ const projectTabLabelKeyById: Record<ProjectTab, string> = {
   databases: "tabs.databases",
   "data-explorer": "tabs.dataExplorer",
   secrets: "tabs.secrets",
+  members: "tabs.members",
   settings: "tabs.settings",
 }
 
@@ -99,6 +100,7 @@ function AppLayoutContent() {
     databases: t(projectTabLabelKeyById.databases),
     "data-explorer": t(projectTabLabelKeyById["data-explorer"]),
     secrets: t(projectTabLabelKeyById.secrets),
+    members: t(projectTabLabelKeyById.members),
     settings: t(projectTabLabelKeyById.settings),
   }
   const breadcrumbs: BreadcrumbItem[] = isProjectOpen

@@ -30,6 +30,7 @@ import {
   type CreateDatabaseFormState,
   type CreateDatabaseFormActions,
 } from "./components/project-detail-tabs"
+import { MembersTab } from "./components/members-tab"
 import type { CreateSecretRequest, DatabaseResponse } from "./api"
 import { parseDraftTag } from "./parse-draft-tag"
 import { PageStagger } from "@/components/motion/page-entrance"
@@ -255,6 +256,7 @@ export function ProjectDetailPage() {
           isCreateSecretPending={createSecret.isPending}
           onCreateSecret={handleCreateSecret}
         />
+        <MembersTab key={id} project={project} />
         <SettingsTab
           projectId={id}
           projectName={project.name}

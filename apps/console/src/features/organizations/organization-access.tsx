@@ -1,384 +1,200 @@
-import { useState, type FormEvent } from "react"
+import { useState } from "react"
+import { Link } from "react-router-dom"
 import { useTranslation } from "react-i18next"
-import {
-  Badge,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DropdownMenuItem,
-  Label,
-  useToast,
-} from "@sb0rka/ui"
-import { useConfirmDialog } from "@/components/confirm-dialog-provider"
-import {
-  assignableProjectRoles,
-  type AssignableProjectRole,
-  type ProjectMember,
-} from "@/features/projects/api"
-import { useProjectMembers, useProjects, useRemoveProjectMember, useUpdateProjectMemberRole } from "@/features/projects/hooks"
-import { ApiError } from "@/lib/api-client"
-import { formatDateTime } from "@/lib/format-date"
+import { Badge, Button } from "@sb0rka/ui"
+import type { ProjectMember, ProjectResponse } from "@/features/projects/api"
+import { useProjectRosters, useProjects } from "@/features/projects/hooks"
+import { ProjectRoleBadge } from "@/features/projects/components/project-role-badge"
+import { projectMemberPermissions, type ProjectMemberPermissions } from "@/features/projects/project-member-roles"
+import { useProjectMemberActions } from "@/features/projects/use-project-member-actions"
 import type { OrganizationMember } from "./api"
-import { AddToProjectDialog } from "./add-to-project-dialog"
-import {
-  OptionMenu,
-  OrganizationActionMenu,
-  OrganizationLoadError,
-  OrganizationStatus,
-} from "./components"
+import { OptionMenu, OrganizationLoadError, OrganizationStatus } from "./components"
 import { useOrganizationMembers } from "./hooks"
 import { OrganizationTable } from "./organization-table"
 
-const roleRank = { viewer: 1, editor: 2, admin: 3, owner: 4 } as const
-
-function accessStatusVariant(role: ProjectMember["role"] | undefined) {
-  if (!role) return "inactive" as const
-  if (role === "owner" || role === "admin") return "destructive" as const
-  return "active" as const
-}
-
-function canChangeRole(actor: ProjectMember["role"] | undefined, target: ProjectMember["role"]) {
-  if (target === "agent" || target === "owner" || !actor || actor === "agent") return false
-  return roleRank[target] < roleRank[actor]
-}
-
-function canRevokeAccess(
-  actor: ProjectMember["role"] | undefined,
-  target: ProjectMember["role"],
-  ownerCount: number,
-) {
-  if (!actor || actor === "agent") return false
-  if (target === "owner") return actor === "owner" && ownerCount > 1
-  if (actor === "owner") return true
-  return actor === "admin" && target !== "admin"
-}
-
-function rolesActorCanAssign(actor: ProjectMember["role"] | undefined) {
-  if (!actor || actor === "agent") return []
-  return assignableProjectRoles.filter((role) => roleRank[role] < roleRank[actor])
-}
-
 export function OrganizationAccess({ id, userId }: { id: string; userId: string }) {
   const { t } = useTranslation()
-  const confirm = useConfirmDialog()
-  const { showSuccess, showError } = useToast()
-  const [selectedId, setSelectedId] = useState("")
-  const [adding, setAdding] = useState<{ projectId: string; userId: string } | null>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
+  const [projectFilter, setProjectFilter] = useState("")
+  const [memberFilter, setMemberFilter] = useState("")
   const projectList = useProjects()
-  const organizationMembers = useOrganizationMembers(id)
   const projects = projectList.data?.projects.filter((project) => project.owner_subject_id === id) ?? []
-  const selected = projects.find((project) => project.public_id === selectedId) ?? projects[0]
-  const projectMembers = useProjectMembers(selected?.public_id ?? "")
-  const updateRole = useUpdateProjectMemberRole(selected?.public_id ?? "")
-  const removeMember = useRemoveProjectMember(selected?.public_id ?? "")
+  const organization = useOrganizationMembers(projects.length > 0 ? id : "")
+  const rosters = useProjectRosters(projects.map((project) => project.public_id))
 
-  if (projectList.isError || organizationMembers.isError) {
-    return (
-      <OrganizationLoadError
-        retry={() => {
-          if (projectList.isError) void projectList.refetch()
-          if (organizationMembers.isError) void organizationMembers.refetch()
-        }}
-      />
-    )
-  }
-  if (projectList.isPending || organizationMembers.isPending) return <OrganizationStatus loading />
-  if (!selected) return <OrganizationStatus>{t("organizations.addToProject.empty")}</OrganizationStatus>
+  if (projectList.isPending) return <OrganizationStatus loading />
+  if (projectList.isError) return <OrganizationLoadError retry={() => void projectList.refetch()} />
 
-  const memberships = new Map(
-    projectMembers.data?.members.map((member) => [member.subject_id, member]),
+  const identities = new Map(
+    organization.data?.members.map((member) => [member.user_id, member]),
   )
-  const ownerCount = [...memberships.values()].filter((member) => member.role === "owner").length
-  const actorRole = memberships.get(userId)?.role
-  const canAdd = projectMembers.isSuccess && (actorRole === "owner" || actorRole === "admin")
-  const members = [...organizationMembers.data.members].sort((left, right) => {
-    const leftAdded = Date.parse(memberships.get(left.user_id)?.created_at ?? "") || 0
-    const rightAdded = Date.parse(memberships.get(right.user_id)?.created_at ?? "") || 0
-    return rightAdded - leftAdded
-  })
-  const addingMember =
-    adding?.projectId === selected.public_id
-      ? members.find((member) => member.user_id === adding.userId)
-      : undefined
-  const editingMember = members.find((member) => member.user_id === editingId)
-  const editingMembership = editingMember ? memberships.get(editingMember.user_id) : undefined
-
-  function memberActions(member: OrganizationMember, membership: ProjectMember | undefined) {
-    const canEdit = member.user_id !== userId && Boolean(membership && canChangeRole(actorRole, membership.role))
-    const canRevoke = member.user_id !== userId && Boolean(membership && canRevokeAccess(actorRole, membership.role, ownerCount))
-    const canGrant = !membership && canAdd
-    if (!canEdit && !canGrant && !canRevoke) return null
-    const name = member.username || member.email || member.user_id
-    const busy = updateRole.isPending || removeMember.isPending
-    return (
-      <OrganizationActionMenu
-        label={t("organizations.members.actionsFor", { name })}
-        disabled={busy}
-      >
-        {canGrant && (
-          <DropdownMenuItem
-            onSelect={() => setAdding({ projectId: selected.public_id, userId: member.user_id })}
-          >
-            {t("common.actions.add")}
-          </DropdownMenuItem>
-        )}
-        {canEdit && (
-          <DropdownMenuItem onSelect={() => setEditingId(member.user_id)}>
-            {t("organizations.members.changeRole")}
-          </DropdownMenuItem>
-        )}
-        {canRevoke && (
-          <DropdownMenuItem
-            className="text-destructive focus:text-destructive"
-            onSelect={() => void revokeAccess(member.user_id)}
-          >
-            {t("organizations.addToProject.revoke")}
-          </DropdownMenuItem>
-        )}
-      </OrganizationActionMenu>
-    )
-  }
-
-  async function revokeAccess(subjectId: string) {
-    const confirmed = await confirm({
-      title: t("organizations.addToProject.revokeTitle"),
-      description: t("organizations.addToProject.revokeDescription"),
-      confirmText: t("organizations.addToProject.revoke"),
-      confirmVariant: "destructive",
+  const selectedProject = projects.find((project) => project.public_id === projectFilter)
+  const memberIds = new Set(
+    rosters.flatMap((roster) => roster.isSuccess ? roster.data.members.map((member) => member.subject_id) : []),
+  )
+  if (memberFilter) memberIds.add(memberFilter)
+  const memberOptions = Array.from(memberIds, (value) => {
+    const identity = identities.get(value)
+    const label = identity?.username && identity.email
+      ? `${identity.username} (${identity.email})`
+      : identity?.username || identity?.email || value
+    return { value, label }
+  }).sort((left, right) => left.label.localeCompare(right.label))
+  const visibleRosters = projects
+    .map((project, index) => ({ project, roster: rosters[index] }))
+    .filter(({ project }) => !selectedProject || project.public_id === selectedProject.public_id)
+    .map(({ project, roster }) => {
+      const members = roster.isSuccess ? roster.data.members : []
+      const getPermissions = projectMemberPermissions(members, userId)
+      const rows = members
+        .filter((member) => !memberFilter || member.subject_id === memberFilter)
+        .map((member) => ({ member, permissions: getPermissions(member) }))
+      return { project, roster, rows }
     })
-    if (!confirmed) return
-    removeMember.mutate(subjectId, {
-      onSuccess: () => showSuccess(t("organizations.addToProject.revoked")),
-      onError: (error) => showError(t(changeRoleErrorKey(error instanceof Error ? error : new Error()))),
-    })
-  }
-
-  const rows = projectMembers.isSuccess
-    ? members.map((member) => ({ member, actions: memberActions(member, memberships.get(member.user_id)) }))
-    : []
-  const hasActions = rows.some((row) => row.actions)
-  const columnCount = 4 + (hasActions ? 1 : 0)
+  const noMatches = memberFilter && visibleRosters.every(({ roster, rows }) =>
+    roster.isSuccess && rows.length === 0,
+  )
+  const hasActions = visibleRosters.some(({ rows }) =>
+    rows.some(({ permissions }) => permissions.canRevoke || permissions.editRoles.length > 0),
+  )
 
   return (
-    <>
-      <OrganizationTable
-        label={t("organizations.tabs.access")}
-        filter={
-          <OptionMenu
-            label={t("projects.fallbackProject")}
-            value={selected.public_id}
-            options={projects.map((project) => ({ value: project.public_id, label: project.name }))}
-            onChange={(projectId) => {
-              setSelectedId(projectId)
-              setAdding(null)
-              setEditingId(null)
-            }}
+    <OrganizationTable
+      label={t("organizations.tabs.access")}
+      filter={projects.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="w-full min-w-0 sm:w-60">
+            <OptionMenu
+              id="organization-access-project"
+              label={t("organizations.access.filterByProject")}
+              value={selectedProject?.public_id ?? ""}
+              options={[
+                { value: "", label: t("projects.allProjects") },
+                ...projects.map((project) => ({ value: project.public_id, label: project.name })),
+              ]}
+              onChange={setProjectFilter}
+            />
+          </div>
+          <div className="w-full min-w-0 sm:w-60">
+            <OptionMenu
+              id="organization-access-member"
+              label={t("organizations.access.filterByMember")}
+              value={memberFilter}
+              options={[{ value: "", label: t("organizations.access.allMembers") }, ...memberOptions]}
+              disabled={memberOptions.length === 0}
+              onChange={setMemberFilter}
+            />
+          </div>
+          {organization.isError && (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
+              {t("projects.members.organizationLoadError")}
+              <Button size="sm" variant="outline" disabled={organization.isFetching} onClick={() => void organization.refetch()}>
+                {t("organizations.retry")}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+      headings={
+        <>
+          <th scope="col" className="w-[30%] !px-2 md:!px-4">{t("projects.fallbackProject")}</th>
+          <th scope="col" className="!px-2 md:!px-4">{t("projects.members.account")}</th>
+          <th scope="col" className="w-[30%] !px-2 md:w-1/5 md:!px-4">{t("projects.members.role")}</th>
+          {hasActions && (
+            <th scope="col" className="w-12 md:w-16">
+              <span className="sr-only">{t("organizations.members.actions")}</span>
+            </th>
+          )}
+        </>
+      }
+      emptyMessage={projects.length === 0
+        ? t("organizations.access.empty")
+        : noMatches ? t("organizations.noResults") : undefined}
+    >
+      {visibleRosters
+        .filter(({ roster, rows }) => !memberFilter || !roster.isSuccess || rows.length > 0)
+        .map(({ project, roster, rows }) => (
+          <ProjectAccessRows
+            key={project.public_id}
+            project={project}
+            userId={userId}
+            identities={identities}
+            roster={roster}
+            rows={rows}
+            hasActions={hasActions}
           />
-        }
-        headings={
-          <>
-            <th scope="col">{t("organizations.members.account")}</th>
-            <th scope="col" className="hidden w-1/5 text-center md:table-cell">
-              {t("common.labels.status")}
-            </th>
-            <th scope="col" className="hidden w-1/5 text-center md:table-cell">
-              {t("common.labels.createdAt")}
-            </th>
-            <th scope="col" className="hidden w-1/5 text-center md:table-cell">
-              {t("common.labels.updatedAt")}
-            </th>
-            {hasActions && (
-              <th scope="col" className="w-16">
-                <span className="sr-only">{t("organizations.members.actions")}</span>
-              </th>
-            )}
-          </>
-        }
-        emptyMessage={
-          projectMembers.isSuccess && members.length === 0
-            ? t("organizations.members.empty")
-            : undefined
-        }
-      >
-        {projectMembers.isSuccess ? (
-          rows.map(({ member, actions }) => {
-            const name = member.username || member.email || member.user_id
-            const isSelf = member.user_id === userId
-            const membership = memberships.get(member.user_id)
-            const created = formatDateTime(membership?.created_at)
-            const updated = formatDateTime(membership?.updated_at)
-            const statusBadge = (
-              <Badge
-                variant={accessStatusVariant(membership?.role)}
-                className="w-fit shrink-0"
-              >
-                {membership
-                  ? t(`organizations.addToProject.roles.${membership.role}`)
-                  : t("organizations.addToProject.notAdded")}
-              </Badge>
-            )
-            return (
-              <tr key={member.user_id}>
-                <td>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="min-w-0 break-all font-medium">{name}</span>
-                    {isSelf && (
-                      <Badge variant="inactive">{t("organizations.members.you")}</Badge>
-                    )}
-                    <span className="md:hidden">{statusBadge}</span>
-                  </div>
-                  {member.email && member.email !== name && (
-                    <p className="break-all text-xs text-muted-foreground">{member.email}</p>
-                  )}
-                  {membership && (
-                    <p className="text-muted-foreground md:hidden">
-                      {created} · {updated}
-                    </p>
-                  )}
-                </td>
-                <td className="hidden text-center md:table-cell">{statusBadge}</td>
-                <td className="hidden text-center md:table-cell">{created}</td>
-                <td className="hidden text-center md:table-cell">{updated}</td>
-                {hasActions && <td className="text-right">{actions}</td>}
-              </tr>
-            )
-          })
-        ) : (
-          <tr>
-            <td colSpan={columnCount} className="text-muted-foreground">
-              {projectMembers.isError ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <span role="alert">{t("organizations.addToProject.loadError")}</span>
-                  <Button type="button" size="sm" variant="outline" onClick={() => void projectMembers.refetch()}>
-                    {t("organizations.retry")}
-                  </Button>
-                </div>
-              ) : (
-                <span role="status">{t("common.loading")}</span>
-              )}
-            </td>
-          </tr>
-        )}
-      </OrganizationTable>
-      {addingMember && (
-        <AddToProjectDialog
-          memberId={addingMember.user_id}
-          memberName={addingMember.username || addingMember.email || addingMember.user_id}
-          project={selected}
-          canAssignAdmin={actorRole === "owner"}
-          canAdd={canAdd && !memberships.has(addingMember.user_id)}
-          close={() => setAdding(null)}
-        />
-      )}
-      {editingMember && editingMembership && canChangeRole(actorRole, editingMembership.role) && (
-        <ChangeProjectRoleDialog
-          key={editingMember.user_id}
-          currentRole={editingMembership.role}
-          roles={rolesActorCanAssign(actorRole)}
-          busy={updateRole.isPending}
-          error={updateRole.error}
-          close={() => {
-            updateRole.reset()
-            setEditingId(null)
-          }}
-          save={(role) =>
-            updateRole.mutate(
-              { subjectId: editingMember.user_id, role },
-              {
-                onSuccess: () => {
-                  showSuccess(t("organizations.addToProject.roleChanged"))
-                  setEditingId(null)
-                },
-              },
-            )
-          }
-        />
-      )}
-    </>
+        ))}
+    </OrganizationTable>
   )
 }
 
-function ChangeProjectRoleDialog({
-  currentRole,
-  roles,
-  busy,
-  error,
-  close,
-  save,
+function ProjectAccessRows({
+  project,
+  userId,
+  identities,
+  roster,
+  rows,
+  hasActions,
 }: {
-  currentRole: ProjectMember["role"]
-  roles: AssignableProjectRole[]
-  busy: boolean
-  error: Error | null
-  close: () => void
-  save: (role: AssignableProjectRole) => void
+  project: ProjectResponse
+  userId: string
+  identities: Map<string, OrganizationMember>
+  roster: ReturnType<typeof useProjectRosters>[number]
+  rows: { member: ProjectMember; permissions: ProjectMemberPermissions }[]
+  hasActions: boolean
 }) {
   const { t } = useTranslation()
-  const initial = roles.find((role) => role === currentRole) ?? roles[0] ?? ""
-  const [role, setRole] = useState<AssignableProjectRole | "">(initial)
-  const canSubmit = roles.includes(role as AssignableProjectRole) && role !== currentRole && !busy
+  const { renderActions } = useProjectMemberActions(project)
+  const projectLink = (
+    <Link
+      to={`/projects/${project.public_id}?tab=members`}
+      className="rounded-sm font-medium underline-offset-4 [overflow-wrap:anywhere] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      {project.name}
+    </Link>
+  )
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (canSubmit) save(role as AssignableProjectRole)
+  if (rows.length > 0) {
+    return rows.map(({ member, permissions }) => {
+      const identity = identities.get(member.subject_id)
+      const name = identity?.username || identity?.email || member.subject_id
+      return (
+        <tr key={member.subject_id}>
+          <td className="!px-2 md:!px-4">{projectLink}</td>
+          <td className="!px-2 md:!px-4">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+              {member.subject_id === userId && <Badge variant="inactive">{t("organizations.members.you")}</Badge>}
+            </div>
+            {identity?.email && identity.email !== name && (
+              <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{identity.email}</p>
+            )}
+          </td>
+          <td className="!px-2 md:!px-4"><ProjectRoleBadge role={member.role} /></td>
+          {hasActions && (
+            <td className="text-right !px-1 md:!px-4">{renderActions(member, name, permissions)}</td>
+          )}
+        </tr>
+      )
+    })
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !busy) close() }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("organizations.members.changeRole")}</DialogTitle>
-          <DialogDescription>
-            {t("organizations.addToProject.changeRoleDescription")}
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={submit} className="space-y-4">
-          <div className="space-y-4 px-6">
-            <div className="space-y-1.5">
-              <Label htmlFor="access-member-role">{t("organizations.addToProject.role")}</Label>
-              <OptionMenu<AssignableProjectRole>
-                id="access-member-role"
-                label={t("organizations.addToProject.role")}
-                value={role}
-                options={roles.map((value) => ({
-                  value,
-                  label: t(`organizations.addToProject.roles.${value}`),
-                }))}
-                placeholder={t("organizations.members.chooseRole")}
-                disabled={busy}
-                onChange={setRole}
-              />
-            </div>
-            {error && (
-              <p className="text-sm text-destructive" role="alert">
-                {t(changeRoleErrorKey(error))}
-              </p>
-            )}
+    <tr>
+      <td className="!px-2 md:!px-4">{projectLink}</td>
+      <td colSpan={hasActions ? 3 : 2} className="text-muted-foreground">
+        {roster.isError ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span role="status">{t("projects.members.loadError")}</span>
+            <Button size="sm" variant="outline" disabled={roster.isFetching} onClick={() => void roster.refetch()}>
+              {t("organizations.retry")}
+            </Button>
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={close}>
-              {t("common.actions.cancel")}
-            </Button>
-            <Button type="submit" disabled={!canSubmit} aria-busy={busy}>
-              {t(busy ? "common.saving" : "common.actions.saveChanges")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        ) : roster.isPending ? (
+          <span role="status">{t("common.loading")}</span>
+        ) : (
+          t("projects.members.empty")
+        )}
+      </td>
+    </tr>
   )
-}
-
-function changeRoleErrorKey(error: Error) {
-  if (error instanceof ApiError) {
-    if (error.status === 403) return "organizations.errors.forbidden"
-    if (error.status === 404) return "organizations.addToProject.unavailable"
-    if (error.status === 409) return "organizations.errors.conflict"
-  }
-  return "organizations.errors.save"
 }
