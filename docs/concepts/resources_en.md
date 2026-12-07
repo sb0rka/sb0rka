@@ -1,47 +1,43 @@
 ---
 title: "Resources and tags"
-description: "Resources are the unified abstraction for all objects in a project. Databases and secrets are resources. Attach key-value tags to any resource for organization."
+description: "A resource is the record for objects in a project: databases, secrets, and micro-VMs. Key-value tags label any resource."
 ---
 
-Every object you create inside a project—whether a database or a secret—is backed by a resource record. Resources give every object a consistent identity: a public `public_id` for API paths and lifecycle timestamps. Because all objects share this structure, you can manage them through a single resources API regardless of their type, and you can organize them with tags.
+Every object inside a project — a database, a secret, or a micro-VM — is a resource record. They share the same identity: a `public_id` for API paths and lifecycle timestamps. The project's resources are listed with one call, `GET /projects/{project_id}/resources`. Tags are only labels and filters for the user, and they are not a constant at the infrastructure level.
 
 ## Resource fields
 
-| Field           | Type       | Description                                                                                                            |
-| --------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `public_id`     | hex-string | Public identifier for the resource (12 lowercase hex characters). API paths use this value. Databases and secrets expose the same value as `public_id`. |
-| `id`            | uuid       | Internal identifier. Not used in API paths.                                                                            |
-| `kind`          | string     | Resource type: `dbi` or `secret`.                                                                                      |
-| `created_at`    | timestamp  | When the resource was created.                                                                                         |
-| `updated_at`    | timestamp  | When the resource was last updated.                                                                                    |
+| Field            | Type           | Description                                                                      |
+| ---------------- | -------------- | -------------------------------------------------------------------------------- |
+| `public_id`      | hex-string     | Public identifier (12 lowercase hex characters). API paths use this value.       |
+| `id`             | UUID           | Internal identifier.                                                             |
+| `kind`           | string         | Resource type: `dbi`, `secret`, or `vm`.                                         |
+| `resource_state` | object \| null | State.                                                                           |
+| `created_at`     | timestamp      | Creation time.                                                                   |
+| `updated_at`     | timestamp      | Last update time.                                                                |
 
 ## Tags
 
-Tags are key-value labels you attach to individual resources. You use them to organize, filter, and annotate your databases and secrets—for example, tagging a database with `env=production` or `team=backend`.
+Tags are key-value labels attached to a single resource. They let the user filter and group resources in any order, for example `env` = `production` or `team` = `backend`.
 
 ### Tag fields
 
-| Field        | Type           | Description                                           |
-| ------------ | -------------- | ----------------------------------------------------- |
-| `id`         | integer        | Unique identifier for the tag.                        |
-| `project_id` | hex-string     | The project this tag belongs to.                      |
-| `tag_key`    | string         | The label key, for example `env`.                     |
-| `tag_value`  | string         | The label value, for example `production`.            |
-| `color`      | string \| null | Optional hex color for display purposes.              |
-| `is_system`  | boolean        | Whether this tag was created automatically by Sb0rka. |
+| Field         | Type           | Description                                |
+| ------------- | -------------- | ------------------------------------------ |
+| `id`          | integer        | Tag identifier.                            |
+| `project_id`  | UUID           | Project the tag belongs to.                |
+| `tag_key`     | string         | Key, for example `env`.                    |
+| `tag_value`   | string         | Value, for example `production`.           |
+| `color`       | string \| null | Optional display color.                    |
+| `is_system`   | boolean        | The platform created the tag.              |
+| `is_readonly` | boolean        | The tag cannot be changed or detached.     |
 
 ## System tags
 
-Sb0rka automatically creates system tags when certain resources are provisioned. You cannot create system tags yourself.
+The platform creates system tags itself, for example for an LLM gateway API key or a database password.
 
-The most common system tag is created when you provision a database:
+<Warning>
 
-| Tag key                | Tag value                | Attached to                                                |
-| ---------------------- | ------------------------ | ---------------------------------------------------------- |
-| `database_resource_id` | `<database resource_id>` | Both the database resource and its linked password secret. |
+You cannot attach or detach such a tag manually.
 
-This tag is what allows the database URI endpoint to locate the correct credential secret for a given database. Both the database and its secret carry the same `database_resource_id` tag, making it straightforward to find all resources related to a specific database.
-
-<Note>
-  System tags have `is_system: true`. You can read and list them, but treat them as read-only.
-</Note>
+</Warning>

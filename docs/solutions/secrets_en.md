@@ -6,7 +6,9 @@ description: "Secrets store sensitive project values in encrypted form. A value 
 Secrets are encrypted values scoped to a project: API keys, tokens, environment variables, and database passwords. Each value is stored as a version. Sb0rka encrypts it on write and decrypts it only when you call **reveal**.
 
 <Note>
-  The secret value is not returned on create, in lists, or in metadata. Only reveal returns it.
+
+The secret value is not returned on create, in lists, or in metadata. Only reveal returns it.
+
 </Note>
 
 ## Secret fields
@@ -69,7 +71,9 @@ Sb0rka creates some secrets automatically on your behalf. When you provision a d
 - Can be revealed and used exactly like any other secret.
 
 <Warning>
-  System secrets prefixed with DATABASE_ are bound to specific database resources and cannot be deleted or renamed.
+
+System secrets prefixed with DATABASE_ are bound to specific database resources and cannot be deleted or renamed.
+
 </Warning>
 
 ## Secret limits
