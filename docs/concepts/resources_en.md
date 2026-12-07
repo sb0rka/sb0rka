@@ -1,24 +1,24 @@
 ---
 title: "Resources and tags"
-description: "A resource is the record for objects in a project: databases, secrets, and micro-VMs. Key-value tags label any resource."
+description: "A resource is a record for a database, secret, or micro-VM in a project. Use tags to label and group resources."
 ---
 
-Every object inside a project — a database, a secret, or a micro-VM — is a resource record. They share the same identity: a `public_id` for API paths and lifecycle timestamps. The project's resources are listed with one call, `GET /projects/{project_id}/resources`. Tags are only labels and filters for the user, and they are not a constant at the infrastructure level.
+Every database, secret, and micro-VM in a project has a resource record. The record includes a `public_id` for API request paths and timestamps for creation and the latest update. To list a project's resources, send `GET /projects/{project_id}/resources`.
 
 ## Resource fields
 
-| Field            | Type           | Description                                                                      |
-| ---------------- | -------------- | -------------------------------------------------------------------------------- |
-| `public_id`      | hex-string     | Public identifier (12 lowercase hex characters). API paths use this value.       |
-| `id`             | UUID           | Internal identifier.                                                             |
-| `kind`           | string         | Resource type: `dbi`, `secret`, or `vm`.                                         |
-| `resource_state` | object \| null | State.                                                                           |
-| `created_at`     | timestamp      | Creation time.                                                                   |
-| `updated_at`     | timestamp      | Last update time.                                                                |
+| Field            | Type           | Description |
+| ---------------- | -------------- | ----------- |
+| `public_id`      | hex-string     | Public ID (12 lowercase hexadecimal characters). Use it in API request paths. |
+| `id`             | UUID           | Internal ID. |
+| `kind`           | string         | Resource type (`dbi`, `secret`, or `vm`). |
+| `resource_state` | object \| null | State. |
+| `created_at`     | timestamp      | Creation time. |
+| `updated_at`     | timestamp      | Last update time. |
 
 ## Tags
 
-Tags are key-value labels attached to a single resource. They let the user filter and group resources in any order, for example `env` = `production` or `team` = `backend`.
+A tag is a key-value label you can attach to a resource. Tags are used only to filter and group resources. For example, use `env` = `production` to find resources in the production environment or `team` = `backend` to find resources for the backend team.
 
 ### Tag fields
 
@@ -28,16 +28,16 @@ Tags are key-value labels attached to a single resource. They let the user filte
 | `project_id`  | UUID           | Project the tag belongs to.                |
 | `tag_key`     | string         | Key, for example `env`.                    |
 | `tag_value`   | string         | Value, for example `production`.           |
-| `color`       | string \| null | Optional display color.                    |
+| `color`       | string \| null | Tag color, if set.                          |
 | `is_system`   | boolean        | The platform created the tag.              |
 | `is_readonly` | boolean        | The tag cannot be changed or detached.     |
 
 ## System tags
 
-The platform creates system tags itself, for example for an LLM gateway API key or a database password.
+Sb0rka creates system tags automatically, for example for an LLM gateway API key or a database password.
 
 <Warning>
 
-You cannot attach or detach such a tag manually.
+You can't attach, remove, or edit system tags manually.
 
 </Warning>

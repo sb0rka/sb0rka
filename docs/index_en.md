@@ -1,21 +1,21 @@
 ---
 title: "Documentation"
-description: "Sb0rka is a cloud platform for securely running and orchestrating AI agents. Get started in minutes with the REST API or the s0c CLI."
+description: "Sb0rka is a cloud platform for securely running and managing AI agents. Use the REST API or the s0c CLI."
 ---
 
-Sb0rka is a cloud platform for securely running and orchestrating AI agents. It lets you run managed micro-VMs and PostgreSQL databases, collaborate with your team, store secrets and environment variables, and talk to LLMs through a single API. Whether you work with the REST API or automate tasks with AI in the `s0c` CLI, you can get started in minutes.
+Sb0rka is a cloud platform for securely running and managing AI agents. Run agents in managed micro-VMs, create PostgreSQL databases, and store keys, passwords, and environment variables as secrets. Work with your team in shared projects and access models through a single API. Use the REST API or `s0c` commands to automate your work.
 
-## Capabilities
+## Sb0rka features
 
 <CardGroup cols={2}>
 
-- [LLM API Gateway](solutions/llm-api_en) — Connect AI models to your products through a single API. Configure the list of available models for each key. [robot]
+- [LLM API Gateway](solutions/llm-api_en) — Connect your applications to AI models through a single API. Choose which models each key can access. [robot]
 
-- [Managed micro-VMs](solutions/vms_en) — Run virtual machines for the tasks your AI agents carry out. Each micro-VM gets an isolated space. [cpu]
+- [Managed micro-VMs](solutions/vms_en) — Run AI agents in isolated virtual machines. [cpu]
 
-- [Managed databases](solutions/databases_en) — Create PostgreSQL clusters inside your projects. Each database gets an isolated space and a unique connection URI. [database]
+- [Managed databases](solutions/databases_en) — Create PostgreSQL clusters in your projects. Each cluster runs in an isolated environment and has its own connection string. [database]
 
-- [Encrypted secrets](solutions/secrets_en) — Securely store LLM API keys, passwords, and environment variables, and keep team development in one place. [lock]
+- [Encrypted secrets](solutions/secrets_en) — Store model API keys, passwords, and environment variables as encrypted secrets in shared projects. [lock]
 
 </CardGroup>
 
@@ -23,13 +23,13 @@ Sb0rka is a cloud platform for securely running and orchestrating AI agents. It 
 
 <CardGroup cols={2}>
 
-- [Console](console/quickstart_en) — A web interface for managing projects and resources. Create your first project, issue a key for AI model access, and launch your first agent. [rocket]
+- [Console](console/quickstart_en) — Create a project, generate an API key for model access, and launch your first agent from your browser. [rocket]
 
-- [s0c CLI](cli/overview_en) — A command-line interface that wraps the Sb0rka API in a set of commands, so you can manage projects and resources without leaving the terminal. [terminal]
+- [s0c CLI](cli/overview_en) — Manage projects and resources from your terminal. [terminal]
 
 </CardGroup>
 
-## Concepts
+## Core concepts
 
 <CardGroup cols={2}>
 

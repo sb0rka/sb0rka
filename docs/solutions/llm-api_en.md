@@ -1,13 +1,13 @@
 ---
 title: "LLM API Gateway"
-description: "A single OpenAI-compatible API for models from different providers. Sb0rka routes the request and grants access through a project API key to an allowed list of models."
+description: "One OpenAI-compatible API for models from multiple providers. A project API key gives you access to the models you select."
 ---
 
-The LLM API Gateway is a single access point for models from different providers. The client calls one OpenAI-format API, and the gateway routes the request to the provider of the selected model.
+The LLM API Gateway gives you access to models from multiple providers through one API. It accepts requests in OpenAI's format and routes each request to the provider for the model you select.
 
-## URL
+## Gateway URL
 
-The gateway address is returned by a public method:
+Get the gateway's base URL from this public endpoint.
 
 `GET /llm/gateway`
 
@@ -15,32 +15,38 @@ The gateway address is returned by a public method:
 { "base_url": "https://<gateway-host>/v1" }
 ```
 
-A model is called at `POST {base_url}/chat/completions`. The `model` field takes a `slug` from the model catalog. The key goes in the `Authorization: Bearer` header.
+Call `POST {base_url}/chat/completions` with the model's `slug` from the catalog in the `model` field. Send your API key as a bearer token in the `Authorization` header.
 
 ```bash
 curl "$BASE_URL/chat/completions" \
   -H "Authorization: Bearer $SB0RKA_LLM_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"<slug>","messages":[{"role":"user","content":"On the line."}]}'
+  -d '{"model":"<slug>","messages":[{"role":"user","content":"Hello!"}]}'
 ```
 
 ## Model catalog
 
-`GET /llm/models` returns the active models, their configuration, and pricing. Binding a model to a key requires its `id` (UUID). A gateway request uses the `slug`.
+`GET /llm/models` lists active models, their settings, and pricing. Use a model's `id` (a UUID) to add it to a key's list. Use its `slug` when sending a request to the gateway.
 
 ## API key
 
-An LLM API key is a project secret with `purpose` = `llm_key`. How to issue one, rotate its version, and reveal it is described in [secrets](/solutions/secrets_en). In requests to the LLM API, that secret is the Bearer token for the gateway.
+Sb0rka stores the gateway API key as a project secret with `purpose` set to `llm_key`. Use the secret value as the bearer token in gateway requests. For details on creating, rotating, and retrieving the key, see [Encrypted secret storage](/solutions/secrets_en).
+
+<Note>
+
+Sb0rka generates gateway API keys for you. You can't set the key value manually.
+
+</Note>
 
 ## Model access
 
-Each key has its own model list, and the key can call only the models on that list.
+A key grants access only to the models on its list.
 
-Get the key's current model list:
+This request lists the models the key can access.
 
 `GET /projects/{project_id}/resources/{resource_id}/secret/models`
 
-Replace the list in full. `models` contains UUIDs from the catalog `id` field:
+This request replaces the entire list. Pass the model UUIDs from the catalog's `id` field in `models`.
 
 `PATCH /projects/{project_id}/resources/{resource_id}/secret/models`
 
@@ -48,4 +54,4 @@ Replace the list in full. `models` contains UUIDs from the catalog `id` field:
 { "models": ["<uuid>", "<uuid>"] }
 ```
 
-`{resource_id}` is the `public_id` of the key secret.
+Replace `{resource_id}` with the `public_id` of the secret that holds the key.

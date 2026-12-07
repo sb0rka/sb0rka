@@ -1,30 +1,28 @@
 ---
 title: "Console"
-description: "Sb0rka web console for managing projects and databases: sign in, create your first project, and retrieve a connection URI."
+description: "Sign in to the Sb0rka console, create a project and a database, and get the connection string."
 ---
 
-Sb0rka Console is the web interface for managing your projects and databases. It lets you create your first project, provision a database, and retrieve a ready-to-use connection string for any application.
+Use the Sb0rka console to manage projects and databases in your browser. To connect an application, create a database in a project and copy its connection string.
 
-Open [https://sb0rka.ru/console](https://sb0rka.ru/console), then sign in to your existing account or create a new one.
+Open the [Sb0rka console](https://sb0rka.ru/console) and sign in or create an account.
 
 ## Getting started
 
 ### Create your first project
 
-After signing in, create your first project. A project is the main container for your resources, including databases.
+After you sign in, create a project to hold your databases and other resources.
 
-<img src="../imgs/console-1.png" alt="Create your first project" />
+<img src="../imgs/console-1.png" alt="Creating a project in the console" />
 
 ### Create a database
 
-Open the project you created, switch to the databases tab, and create a new database. At this step, Sb0rka automatically prepares the resource so it is ready to use.
+In your project, open the **Databases** tab and create a database. Sb0rka provisions it automatically.
 
-<img src="../imgs/console-2.png" alt="Create a database" />
+<img src="../imgs/console-2.png" alt="Creating a database in the console" />
 
-### Copy the connection URI
+### Copy the connection string
 
-Open the page for the database you created. There you will find the `connection URI` - a ready-made connection string that you can paste into your application, use in a PostgreSQL client, or store in an environment variable such as `DATABASE_URL`.
+Open the database page and click **Copy URI**. Use the connection string in your application or a PostgreSQL client, or store it in an environment variable such as `DATABASE_URL`.
 
-<img src="../imgs/console-3.png" alt="Get the connection URI" />
-
-After that, the database is ready to use and can be connected to from any compatible tool or service.
+<img src="../imgs/console-3.png" alt="Copying the connection string in the console" />

@@ -1,6 +1,6 @@
 ---
 title: "Telemetry"
-description: "Telemetry shows the load on project resources and token usage."
+description: "Monitor resource load and token usage in your projects."
 ---
 
-Telemetry in Sb0rka lets you watch project resources: connection count, database size, network usage, and other metrics. Token usage is available for each API key.
+Track project metrics such as connection counts, database size, and network traffic in Sb0rka. You can also see how many tokens each API key has used.

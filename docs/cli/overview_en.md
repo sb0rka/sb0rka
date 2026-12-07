@@ -1,37 +1,81 @@
 ---
 title: "s0c CLI"
-description: "s0c is the official Sb0rka CLI. Manage projects and databases, open psql sessions, and integrate Sb0rka into scripts and AI agent workflows."
+description: "Use s0c to create an API key for LLM API Gateway, choose which models it can access, and send your first request."
 ---
 
-`s0c` is the official command-line interface for Sb0rka. It wraps the Sb0rka API in a set of focused commands so you can manage projects, databases, and connections without leaving your terminal. Every command is designed to be composable: JSON goes to stdout, HTTP 4xx bodies also go to stdout, diagnostics go to stderr, and any failure exits with a non-zero code — making `s0c` safe to embed in scripts, CI pipelines, and AI agent toolchains.
-
-## What you can do with s0c
-
-- **Authenticate** — paste your username/email and password once; `s0c` validates it and stores credentials locally under `~/.s0c/credentials.json`. Linux, macOS, BSD, and Windows are supported; on Windows the file is protected only by the user profile's permissions, without the ownership and permission checks used on Unix.
-- **Manage projects** — list all projects on your account.
-- **Manage databases** — list databases, create new ones, and retrieve connection URIs.
-- **Open psql sessions** — jump straight into an interactive `psql` session using your Sb0rka connection details. The command requires a default project and database to be saved first.
-- **Set defaults** — store a default project ID and database ID so you never have to pass them on every command.
-
-## Designed for scripts and agents
-
-`s0c` follows conventions that make it easy to integrate into automated workflows:
-
-- API responses are single-line JSON by default; add `--pretty` for human-readable output.
-- HTTP 4xx bodies go to stdout as server JSON or, for text responses, an object with `status` and `error`. Local, network, and HTTP 5xx errors go to stderr.
-- Non-zero exit codes on failure mean any shell or agent can detect and handle errors reliably.
-- `s0c dbis uri` emits only the raw connection URI string — nothing else — so you can capture it directly with `$(...)`.
+`s0c` is the official Sb0rka CLI. You can use it to manage project infrastructure and create API keys for [LLM API Gateway](/solutions/llm-api_en) from your terminal.
 
 ## Quickstart
 
 <Steps>
 
-1. Install - Use `go install github.com/sb0rka/sb0rka/apps/s0c@latest` (requires Go), or download a prebuilt binary from [GitHub Releases](https://github.com/sb0rka/sb0rka/releases).
+<Step title="Install s0c">
 
-2. Authenticate - Run `s0c login` and sign in with your Sb0rka credentials.
+```bash
+curl -fsSL https://raw.githubusercontent.com/sb0rka/install/main/s0c/install.sh | bash
+```
 
-3. Create a project with `s0c projects create --name example`. Pass its `public_id` to `s0c dbis create --project-id <project_id> --name example_db`.
+If you have Go installed, you can also run `go install github.com/sb0rka/sb0rka/apps/s0c@latest`. Prebuilt binaries are available from [GitHub Releases](https://github.com/sb0rka/sb0rka/releases).
 
-4. Save the default project and database with `s0c config set -p <project_id> -d <database_id>`. Save an organization with `s0c config set -o <organization_id>`. Run `s0c config unset` to clear all defaults.
+</Step>
+
+<Step title="Sign in and select a project">
+
+Run `s0c login` and enter your username or email address and your password. Find an existing project with `s0c projects list`, or create one with `s0c projects create --name example`.
+
+Copy the project's `public_id` from the response and set it as your default with `s0c config set --project-id '<project-public-id>'`. To use another project for a command, pass its ID with `--project-id`.
+
+</Step>
+
+<Step title="Create an API key">
+
+```bash
+s0c llm keys create --name example-llm
+```
+
+Sb0rka generates the key and stores it as a project secret with the purpose `llm_key`. Save the `public_id` from the response. You'll use it to manage model access and retrieve the key.
+
+</Step>
+
+<Step title="Grant access to a model">
+
+Run `s0c llm models list --pretty` to browse the model catalog. Use the model's `id` (a UUID) to configure access and its `slug` when you send a request to the gateway.
+
+```bash
+KEY_ID='<secret-public-id>'
+s0c llm keys models set --id "$KEY_ID" --model-ids '<model-id>'
+```
+
+This command replaces the entire list of allowed models. To grant access to more than one model, pass their UUIDs as a comma-separated list. Run `s0c llm keys models list --id "$KEY_ID"` to check which models the key can access.
+
+</Step>
+
+<Step title="Send your first request">
+
+Run `s0c llm gateway get` and copy `base_url` from the response. The URL already includes `/v1`. Replace the URL and model slug placeholders below. The example captures the value from `s0c secrets reveal` in `SB0RKA_LLM_KEY` without printing it.
+
+```bash
+BASE_URL='<base-url>'
+SB0RKA_LLM_KEY="$(s0c secrets reveal --id "$KEY_ID")" &&
+curl -sS "$BASE_URL/chat/completions" \
+  -H "Authorization: Bearer $SB0RKA_LLM_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{"model":"<model-slug>","messages":[{"role":"user","content":"Hello!"}]}'
+```
+
+</Step>
 
 </Steps>
+
+## Other commands
+
+- **LLM keys.** Run `s0c llm keys rotate --id "$KEY_ID"` to generate a new version of the key. Retrieve its value with `s0c secrets reveal --id "$KEY_ID"`.
+- **Secrets.** Run `s0c secrets list` to see the project's secrets. When you create a regular secret or a new version, `s0c secrets create` and `s0c secrets versions create` read the value from standard input. Use the `s0c secrets versions` command group to list or disable versions.
+- **Organizations.** Run `s0c orgs list` to see your organizations and `s0c orgs members list --id '<organization-uuid>'` to see an organization's members. If you own the organization, you can create a project for it by passing its `id` to `s0c projects create` with `--organization-id`.
+- **Databases.** Use `s0c dbis list` to list the databases in a project, `s0c dbis create` to create one, and `s0c dbis uri` to get its connection string.
+
+## Scripts and AI agents
+
+- By default, `s0c` writes API responses to stdout as single-line JSON. Use `--pretty` to format the output across multiple lines with indentation.
+- For HTTP 4xx responses, `s0c` writes the server's JSON to stdout. If the server returns plain text, `s0c` wraps it in an object with `status` and `error` fields. Local errors, network errors, and HTTP 5xx responses go to stderr.
+- On failure, `s0c` returns a nonzero exit code that a script or agent can check.

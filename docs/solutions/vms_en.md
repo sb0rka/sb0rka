@@ -1,6 +1,6 @@
 ---
 title: "Managed micro-VMs"
-description: "Sb0rka provides a dedicated micro-VM in your project for AI agent tasks."
+description: "Dedicated micro-VMs for AI agent workloads in Sb0rka projects."
 ---
 
-When you create a micro-VM on Sb0rka, you get a dedicated environment in your project for your AI agents' tasks.
+Create a micro-VM in your Sb0rka project to run AI agent workloads in a dedicated environment.
