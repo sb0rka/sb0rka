@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useQueries } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
-import { ArrowDown, ArrowUp } from "lucide-react"
+import { ArrowDown, ArrowUp, Check, ListFilter, Search, X } from "lucide-react"
 import {
   Button,
   cn,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Input,
   ScrollArea,
   ScrollBar,
@@ -35,7 +39,7 @@ interface SecretDetailsTableProps {
   isFilterError: boolean
   onRetryFilter: () => void
   onFilterChange: (filter: SecretFilter) => void
-  onRowClick?: (row: SecretRow) => void
+  onRowClick: (row: SecretRow) => void
 }
 
 function SecretTypeFilter({
@@ -259,6 +263,7 @@ export function SecretDetailsTable({
   const { t } = useTranslation()
   const headerRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState("")
   const [sort, setSort] = useState<{
     column: SortColumn
@@ -340,35 +345,110 @@ export function SecretDetailsTable({
   }
 
   const visibleEmptyMessage = rows.length > 0 ? t("secrets.emptyFiltered") : emptyMessage
+  const sortLabels: Record<SortColumn, string> = {
+    name: t("common.labels.name"),
+    version: t("secrets.version"),
+    createdAt: t("common.labels.createdAt"),
+    updatedAt: t("common.labels.updatedAt"),
+  }
+  const SortDirectionIcon = sort.direction === "asc" ? ArrowUp : ArrowDown
 
   return (
     <div className="flex h-0 min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 flex-col gap-2 p-6 pb-4">
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder={t("secrets.searchPlaceholder")}
-          aria-label={t("secrets.searchPlaceholder")}
-          className="h-9 max-w-96"
-        />
-        <SecretTypeFilter filter={filter} counts={filterCounts} onChange={onFilterChange} />
+      <div className="flex shrink-0 flex-col gap-2 pb-3 md:p-6 md:pb-4">
+        <div className="relative w-full md:contents">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground md:hidden" aria-hidden />
+          <Input
+            ref={searchRef}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t("secrets.searchPlaceholder")}
+            aria-label={t("secrets.searchPlaceholder")}
+            className="h-9 max-md:h-11 max-md:pl-9 max-md:pr-12 max-md:text-base md:max-w-96"
+          />
+          {search ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="absolute inset-y-0 right-0 h-11 w-11 text-muted-foreground md:hidden"
+              aria-label={t("secrets.clearSearch")}
+              onClick={() => {
+                setSearch("")
+                searchRef.current?.focus()
+              }}
+            >
+              <X className="size-4" aria-hidden />
+            </Button>
+          ) : null}
+        </div>
+        <div className="hidden md:contents">
+          <SecretTypeFilter filter={filter} counts={filterCounts} onChange={onFilterChange} />
+        </div>
+        <div className="grid grid-cols-2 gap-2 md:hidden">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 min-w-0 justify-start gap-1.5 px-2"
+                aria-label={`${t("secrets.filtersLabel")}: ${t(`secrets.filters.${filter}`)}`}
+              >
+                <ListFilter className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="flex-1 truncate text-left">{t(`secrets.filters.${filter}`)}</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {secretFilters.map((option) => (
+                <DropdownMenuItem key={option} className="min-h-11 gap-2" onSelect={() => onFilterChange(option)}>
+                  <span className="flex-1">{t(`secrets.filters.${option}`)}</span>
+                  {filterCounts[option] !== null ? (
+                    <span className="tabular-nums text-muted-foreground">{filterCounts[option]}</span>
+                  ) : null}
+                  <Check className={cn("size-4", filter !== option && "invisible")} aria-hidden />
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 min-w-0 justify-between gap-1.5 px-3"
+                aria-label={t("secrets.sortLabel", {
+                  column: sortLabels[sort.column],
+                  direction: t(`secrets.sortDirection.${sort.direction}`),
+                })}
+              >
+                <span className="truncate">{sortLabels[sort.column]}</span>
+                <SortDirectionIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {(Object.keys(sortLabels) as SortColumn[]).map((column) => (
+                <DropdownMenuItem key={column} className="min-h-11 gap-2" onSelect={() => handleSort(column)}>
+                  <span className="flex-1">{sortLabels[column]}</span>
+                  {sort.column === column ? <SortDirectionIcon className="size-4" aria-hidden /> : null}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
 
-      <div className="flex h-0 min-h-0 flex-1 flex-col overflow-hidden pb-6 md:px-6">
+      <div className="flex h-0 min-h-0 flex-1 flex-col overflow-hidden md:px-6 md:pb-6">
         <div className="flex h-0 min-h-0 flex-1 flex-col overflow-hidden md:hidden">
-          <div className="flex h-10 shrink-0 items-center border-b border-border px-4 text-xs font-medium text-muted-foreground">
-            {t("common.labels.name")}
-          </div>
           <ScrollArea className="h-0 min-h-0 flex-1">
             {isFilterError ? (
-              <div role="alert" className="flex flex-col items-start gap-3 px-4 py-8">
+              <div role="alert" className="flex flex-col items-start gap-3 py-8">
                 <p className="text-xs text-destructive">{t("secrets.filterLoadError")}</p>
                 <Button type="button" variant="outline" onClick={onRetryFilter}>
                   {t("secrets.retry")}
                 </Button>
               </div>
             ) : isFilterLoading ? (
-              <div role="status" className="px-4 py-8 text-xs text-muted-foreground">
+              <div role="status" className="py-8 text-xs text-muted-foreground">
                 {t("common.loading")}
               </div>
             ) : (
@@ -377,7 +457,6 @@ export function SecretDetailsTable({
                 emptyMessage={visibleEmptyMessage}
                 searchQuery={search}
                 onRowClick={onRowClick}
-                showHeader={false}
               />
             )}
           </ScrollArea>

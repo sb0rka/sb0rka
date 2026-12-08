@@ -1,5 +1,6 @@
+import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ArrowUpDown, Check, Search } from "lucide-react"
+import { ArrowUpDown, Check, ChevronDown, Search } from "lucide-react"
 import {
   Button,
   cn,
@@ -38,6 +39,7 @@ export function ModelsTableToolbar({
   scope,
   onScopeChange,
   scopeCounts,
+  flush = false,
 }: {
   filterable: boolean
   selection?: ModelsTableSelection
@@ -56,8 +58,11 @@ export function ModelsTableToolbar({
   scope: ModelsTableScope
   onScopeChange: (scope: ModelsTableScope) => void
   scopeCounts: Record<ModelsTableScope, number>
+  flush?: boolean
 }) {
   const { t } = useTranslation()
+  const [capabilitiesOpen, setCapabilitiesOpen] = useState(false)
+  const capabilitiesPanelId = useId()
   const selectionLabel = selectedCount === 0
     ? t("models.selection.none")
     : selectedCount === total
@@ -67,21 +72,79 @@ export function ModelsTableToolbar({
   const filtersVisible = filterable || scopeFilter
   const selectionBesideSearch = searchable && Boolean(selection)
 
-  const selectionStatus = selection ? (
-    <div className="flex items-center gap-1 text-sm text-muted-foreground">
-      <span aria-live="polite" className="tabular-nums">{selectionLabel}</span>
-      <span aria-hidden>·</span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="h-auto px-1 py-0 text-sm"
-        onClick={selectedCount === 0 ? onSelectAll : () => selection.onChange(new Set())}
-      >
-        {t(selectedCount === 0 ? "models.selectAllModels" : "models.clearSelection")}
-      </Button>
-    </div>
-  ) : null
+  function renderSelectionStatus() {
+    if (!selection) return null
+    return (
+      <div className="flex items-center gap-1 text-sm text-muted-foreground">
+        <span aria-live="polite" className="tabular-nums">{selectionLabel}</span>
+        <span aria-hidden>·</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-auto px-1 py-0 text-sm"
+          onClick={selectedCount === 0 ? onSelectAll : () => selection.onChange(new Set())}
+        >
+          {t(selectedCount === 0 ? "models.selectAllModels" : "models.clearSelection")}
+        </Button>
+      </div>
+    )
+  }
+
+  function renderMobileSelection() {
+    if (!selection) return null
+    const clear = selectedCount > 0
+    return (
+      <div className="ml-auto flex shrink-0 items-center gap-0.5 md:hidden">
+        <span className="sr-only" aria-live="polite">{selectionLabel}</span>
+        <span aria-hidden className="font-mono text-xs tabular-nums text-muted-foreground">
+          {selectedCount}/{total}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 px-1.5 text-xs text-muted-foreground"
+          aria-label={t(clear ? "models.clearSelection" : "models.selectAllModels")}
+          onClick={clear ? () => selection.onChange(new Set()) : onSelectAll}
+        >
+          {t(clear ? "models.clearSelectionShort" : "models.selectAllShort")}
+        </Button>
+      </div>
+    )
+  }
+
+  function renderCapabilityChips(className: string) {
+    return (
+      <div role="group" aria-label={t("models.filtersLabel")} className={className}>
+        {MODEL_CAPABILITIES.map((capability) => {
+          const pressed = capabilities.includes(capability)
+          const Icon = CAPABILITY_ICONS[capability]
+          return (
+            <div
+              key={capability}
+              tabIndex={0}
+              aria-pressed={pressed}
+              onClick={() => onToggleCapability(capability)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault()
+                  onToggleCapability(capability)
+                }
+              }}
+              className={cn(
+                "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
+                pressed && "border-foreground/50 bg-secondary text-foreground",
+              )}
+            >
+              <Icon className="size-3.5" aria-hidden />
+              {labels[capability]}
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
 
   const sortMenu = (
     <DropdownMenu>
@@ -103,10 +166,13 @@ export function ModelsTableToolbar({
   )
 
   return (
-    <div className="flex shrink-0 flex-col gap-3 p-6 pb-4">
+    <div className={cn(
+      "flex shrink-0 flex-col gap-3 md:p-6 md:pb-4",
+      flush ? "px-0 pb-3 pt-0" : "px-4 py-3",
+    )}>
       {searchable ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <div className="relative w-full max-w-96">
+        <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-x-3 md:gap-y-2">
+          <div className="relative w-full md:max-w-96">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden
@@ -132,22 +198,26 @@ export function ModelsTableToolbar({
               <span aria-hidden>×</span>
             </Button>
           </div>
-          {selectionBesideSearch || !filtersVisible ? (
-            <div className="ml-auto flex shrink-0 items-center gap-2">
-              {selectionBesideSearch ? selectionStatus : null}
-              {filtersVisible ? null : sortMenu}
-            </div>
+          {selectionBesideSearch ? (
+            <div className="ml-auto hidden shrink-0 md:flex">{renderSelectionStatus()}</div>
           ) : null}
+          {filtersVisible ? null : <div className="flex justify-end md:ml-auto">{sortMenu}</div>}
         </div>
       ) : null}
       {filtersVisible || !searchable ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-6">
+        <div className={cn(
+          "flex items-center gap-2 md:flex-wrap md:gap-x-4 md:gap-y-2",
+          scopeFilter && "max-md:flex-wrap",
+        )}>
+          <div className={cn(
+            "min-w-0 items-center gap-2 md:flex md:flex-1 md:flex-wrap md:gap-6",
+            scopeFilter ? "flex max-md:basis-full" : "hidden",
+          )}>
             {scopeFilter ? (
               <div
                 role="group"
                 aria-label={t("models.scopeLabel")}
-                className="order-2 flex shrink-0 items-center gap-1 rounded-full border border-border p-0.5"
+                className="order-2 flex shrink-0 items-center gap-1 rounded-full border border-border p-0.5 max-md:max-w-full max-md:flex-wrap max-md:rounded-lg"
               >
                 {scopeOptions.map((option) => {
                   const pressed = scope === option
@@ -176,40 +246,45 @@ export function ModelsTableToolbar({
                 })}
               </div>
             ) : null}
+            {filterable ? renderCapabilityChips("order-1 hidden shrink-0 flex-nowrap gap-2 md:flex md:flex-wrap") : null}
+          </div>
+          <div className={cn(
+            "flex shrink-0 items-center gap-2 md:ml-auto",
+            scopeFilter && "max-md:max-w-full max-md:flex-wrap",
+          )}>
             {filterable ? (
-              <div role="group" aria-label={t("models.filtersLabel")} className="order-1 flex flex-wrap gap-2">
-                {MODEL_CAPABILITIES.map((capability) => {
-                  const pressed = capabilities.includes(capability)
-                  const Icon = CAPABILITY_ICONS[capability]
-                  return (
-                    <div
-                      key={capability}
-                      tabIndex={0}
-                      aria-pressed={pressed}
-                      onClick={() => onToggleCapability(capability)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault()
-                          onToggleCapability(capability)
-                        }
-                      }}
-                      className={cn(
-                        "inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
-                        pressed && "border-foreground/50 bg-secondary text-foreground",
-                      )}
-                    >
-                      <Icon className="size-3.5" aria-hidden />
-                      {labels[capability]}
-                    </div>
-                  )
-                })}
+              <div
+                tabIndex={0}
+                aria-expanded={capabilitiesOpen}
+                aria-controls={capabilitiesPanelId}
+                onClick={() => setCapabilitiesOpen((open) => !open)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault()
+                    setCapabilitiesOpen((open) => !open)
+                  }
+                }}
+                className={cn(
+                  "flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-input px-3 text-xs font-medium outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring md:hidden",
+                  capabilitiesOpen && "bg-accent text-accent-foreground",
+                )}
+              >
+                <span>{t("models.filtersToggle")}</span>
+                {capabilities.length > 0 ? (
+                  <span className="tabular-nums">{capabilities.length}</span>
+                ) : null}
+                <ChevronDown className={cn("size-4 text-muted-foreground", capabilitiesOpen && "rotate-180")} aria-hidden />
               </div>
             ) : null}
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            {selectionBesideSearch ? null : selectionStatus}
+            {selectionBesideSearch ? null : <div className="hidden md:flex">{renderSelectionStatus()}</div>}
             {sortMenu}
           </div>
+          {renderMobileSelection()}
+        </div>
+      ) : null}
+      {filterable ? (
+        <div id={capabilitiesPanelId} className={cn("md:hidden", !capabilitiesOpen && "hidden")}>
+          {renderCapabilityChips("flex flex-wrap gap-2")}
         </div>
       ) : null}
     </div>

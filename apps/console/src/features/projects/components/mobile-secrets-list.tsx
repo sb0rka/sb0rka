@@ -1,19 +1,14 @@
 import { useTranslation } from "react-i18next"
-import {
-  buttonPressClass,
-  cn,
-} from "@sb0rka/ui"
+import { ChevronRight } from "lucide-react"
+import { formatDateOnly } from "@/lib/format-date"
 import type { SecretRow } from "./project-detail-tab-types"
 
 interface MobileSecretsListProps {
   rows: SecretRow[]
   emptyMessage: string
   searchQuery?: string
-  onRowClick?: (row: SecretRow) => void
-  showHeader?: boolean
+  onRowClick: (row: SecretRow) => void
 }
-
-const ROW_CELL_CLASS = "flex h-12 items-center border-b border-border px-4 py-3 last:border-b-0"
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -50,55 +45,36 @@ export function MobileSecretsList({
   emptyMessage,
   searchQuery = "",
   onRowClick,
-  showHeader = true,
 }: MobileSecretsListProps) {
   const { t } = useTranslation()
 
   if (rows.length === 0) {
-    return <div className="px-4 py-8 text-xs text-muted-foreground">{emptyMessage}</div>
+    return <p className="py-8 text-sm text-muted-foreground">{emptyMessage}</p>
   }
 
   return (
-    <div className="flex w-full flex-col">
-      {showHeader ? (
-        <div className="flex h-10 items-center border-b border-border px-4 text-xs font-medium text-muted-foreground">
-          {t("common.labels.name")}
-        </div>
-      ) : null}
-      {rows.map((row) => {
-        const isInteractive = Boolean(onRowClick)
-
-        return (
-          <div
-            key={row.id}
-            role={isInteractive ? "button" : undefined}
-            tabIndex={isInteractive ? 0 : undefined}
-            onClick={isInteractive ? () => onRowClick?.(row) : undefined}
-            onKeyDown={
-              isInteractive
-                ? (e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault()
-                      onRowClick?.(row)
-                    }
-                  }
-                : undefined
-            }
-            className={cn(
-              ROW_CELL_CLASS,
-              isInteractive &&
-                cn(
-                  "cursor-pointer hover:bg-muted focus-visible:bg-muted focus-visible:outline-none",
-                  buttonPressClass,
-                ),
-            )}
+    <ul className="w-full divide-y divide-border border-t border-border pb-3">
+      {rows.map((row) => (
+        <li key={row.id}>
+          <button
+            type="button"
+            onClick={() => onRowClick(row)}
+            className="flex min-h-16 w-full items-center justify-between gap-3 px-1 py-2.5 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            <p className="truncate text-xs font-medium text-foreground">
-              {renderHighlightedText(row.name, searchQuery)}
-            </p>
-          </div>
-        )
-      })}
-    </div>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+                {renderHighlightedText(row.name, searchQuery)}
+              </span>
+              <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+                <span>{t("secrets.version")} {row.currentVersionNo || "—"}</span>
+                <span aria-hidden>·</span>
+                <span>{t("common.labels.updatedAt")} {formatDateOnly(row.updatedAt)}</span>
+              </span>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }

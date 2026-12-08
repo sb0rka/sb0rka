@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient, useQueries } from "@tanstack/react-query"
+import { useQuery, useMutation, useQueryClient, useQueries, type UseQueryOptions } from "@tanstack/react-query"
 import { useEffect, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "@/features/auth/auth-provider"
@@ -592,6 +592,7 @@ export function useSecrets(projectId: string) {
     queryKey: ["projects", projectId, "secrets"],
     queryFn: () => listSecrets(projectId),
     enabled: isAuthenticated && !!projectId,
+    refetchOnWindowFocus: "always",
   })
 }
 
@@ -600,12 +601,28 @@ export function useCreateSecret(projectId: string) {
 
   return useMutation({
     mutationFn: (data: CreateSecretRequest) => createSecret(projectId, data),
-    onSuccess: (created) => {
+    onSuccess: async (created) => {
+      const secretsKey = ["projects", projectId, "secrets"] as const
+
+      // A list request started before creation could overwrite the new row.
+      await qc.cancelQueries({ queryKey: secretsKey, exact: true })
+
       // The create response is enough to classify a user secret, so the list
       // filter does not wait on a follow-up detail fetch.
-      qc.setQueryData(["projects", projectId, "secrets", created.public_id], created)
-      qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets"] })
-      qc.invalidateQueries({ queryKey: ["projects", projectId, "resources"] })
+      qc.setQueryData([...secretsKey, created.public_id], created)
+      qc.setQueryData<SecretListResponse>(secretsKey, (current) => {
+        if (current?.secrets.some((secret) => secret.public_id === created.public_id)) {
+          return current
+        }
+
+        return {
+          project_id: current?.project_id ?? created.project_id,
+          secrets: [created, ...(current?.secrets ?? [])],
+        }
+      })
+
+      void qc.invalidateQueries({ queryKey: secretsKey })
+      void qc.invalidateQueries({ queryKey: ["projects", projectId, "resources"] })
     },
   })
 }
@@ -649,13 +666,18 @@ export function useResources(projectId: string) {
   })
 }
 
-export function useSecret(projectId: string, secretId: string) {
+export function useSecret(
+  projectId: string,
+  secretId: string,
+  options?: Pick<UseQueryOptions<SecretResponse>, "refetchOnWindowFocus">,
+) {
   const { isAuthenticated } = useAuth()
 
   return useQuery<SecretResponse>({
     queryKey: ["projects", projectId, "secrets", secretId],
     queryFn: () => getSecret(projectId, secretId),
     enabled: isAuthenticated && !!projectId && !!secretId,
+    ...options,
   })
 }
 
@@ -744,12 +766,17 @@ export function useRevealSecretVersionValue(
 
 export function useUpdateSecretMetadata(projectId: string, secretId: string) {
   const qc = useQueryClient()
+  const secretKey = ["projects", projectId, "secrets", secretId] as const
 
   return useMutation<SecretResponse, Error, UpdateSecretMetadataRequest>({
     mutationFn: (data: UpdateSecretMetadataRequest) => updateSecretMetadata(projectId, secretId, data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets", secretId] })
-      qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets"] })
+    onSuccess: async (updated) => {
+      await qc.cancelQueries({ queryKey: secretKey, exact: true })
+      qc.setQueryData<SecretResponse>(secretKey, (current) => {
+        if (!current) return current
+        return { ...current, description: updated.description, updated_at: updated.updated_at }
+      })
+      void qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets"] })
     },
   })
 }

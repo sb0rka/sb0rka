@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
-import { ArrowUp, Check, ChevronDown, Search } from "lucide-react"
+import { ArrowUp, Check, ChevronDown, Dice5, Search } from "lucide-react"
 import {
   Button,
   cn,
@@ -17,6 +17,7 @@ import {
   type LLMModel,
   type LlmTestMessageResponse,
 } from "../api"
+import { pickLlmTestPrompt } from "../llm-test-prompts"
 import { formatModelRequestCost, modelDisplayName } from "../models-utils"
 
 // Below this count a plain list stays scannable; above it a picker without a
@@ -31,6 +32,7 @@ interface LlmKeyTestPanelProps {
   prompt: string
   onPromptChange: (prompt: string) => void
   resolveApiKey: () => Promise<string>
+  showHeader?: boolean
 }
 
 interface TestResult {
@@ -153,6 +155,7 @@ export function LlmKeyTestPanel({
   prompt,
   onPromptChange,
   resolveApiKey,
+  showHeader = true,
 }: LlmKeyTestPanelProps) {
   const { t, i18n } = useTranslation()
   const abortRef = useRef<AbortController | null>(null)
@@ -193,13 +196,27 @@ export function LlmKeyTestPanel({
   }, [])
 
   const trimmedPrompt = prompt.trim()
-  const canSend = Boolean(baseUrl) && trimmedPrompt.length > 0 && !mutation.isPending
+  const promptDisabled = !baseUrl || mutation.isPending
+  const canSend = !promptDisabled && trimmedPrompt.length > 0
   const isAbortedError = mutation.isError && mutation.error.name === "AbortError"
   const reply = mutation.isSuccess ? mutation.data : null
-  const replyCost = reply?.response.usage
-    ? formatModelRequestCost(reply.model, reply.response.usage, i18n.language)
-    : null
   const sendLabel = t("models.dialog.testSend")
+  const randomPromptLabel = t("models.dialog.testRandomPrompt")
+
+  function formatReplySummary({ model, modelLabel, response }: TestResult) {
+    const { latencyMs, usage } = response
+    const time = latencyMs < 1000
+      ? t("models.dialog.testLatencyMs", { ms: latencyMs })
+      : t("models.dialog.testLatencySeconds", { seconds: latencyMs / 1000 })
+    const summary = { model: modelLabel, time }
+    if (!usage) return t("models.dialog.testReplySummary", summary)
+
+    const tokenUsage = t("models.dialog.testTokenUsage", { count: usage.totalTokens })
+    const cost = formatModelRequestCost(model, usage, i18n.language)
+    return cost
+      ? t("models.dialog.testReplySummaryWithCost", { ...summary, tokenUsage, cost })
+      : t("models.dialog.testReplySummaryWithTokens", { ...summary, tokenUsage })
+  }
 
   function submitPrompt() {
     if (!canSend) return
@@ -220,22 +237,30 @@ export function LlmKeyTestPanel({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col gap-2.5">
-      <h3 className="flex h-6 shrink-0 min-w-0 items-center text-sm font-semibold text-foreground">
-        <span className="truncate">{t("models.dialog.testTitle")}</span>
-      </h3>
+      {showHeader ? (
+        <h3 className="flex h-6 shrink-0 min-w-0 items-center text-sm font-semibold text-foreground">
+          <span className="truncate">{t("models.dialog.testTitle")}</span>
+        </h3>
+      ) : null}
 
-      <div className="flex min-h-[240px] w-full min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/80 bg-muted/25 dark:bg-background">
+      <div
+        className={cn(
+          "flex min-h-[240px] w-full min-w-0 flex-1 flex-col",
+          "md:overflow-hidden md:rounded-md md:border md:border-[color-mix(in_srgb,var(--border)_80%,transparent)]",
+          "md:bg-[color-mix(in_srgb,var(--muted)_25%,transparent)] md:dark:bg-background",
+        )}
+      >
         {/* Out of flow so the reply scrolls inside the column instead of growing the dialog. */}
         <div className="relative min-h-24 w-full min-w-0 flex-1 basis-0">
           {mutation.isPending ? (
             <p
               role="status"
-              className="absolute inset-x-0 top-0 px-3.5 py-3 text-sm text-muted-foreground motion-safe:animate-pulse"
+              className="absolute inset-x-0 top-0 py-3 text-sm text-muted-foreground motion-safe:animate-pulse md:px-3.5"
             >
               {t("models.dialog.testThinking")}
             </p>
           ) : mutation.isError && !isAbortedError ? (
-            <div className="absolute inset-0 overflow-y-auto overscroll-contain p-3">
+            <div className="absolute inset-0 overflow-y-auto overscroll-contain py-3 md:px-3">
               <div
                 role="alert"
                 className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2.5 text-sm text-destructive [overflow-wrap:anywhere]"
@@ -244,34 +269,22 @@ export function LlmKeyTestPanel({
               </div>
             </div>
           ) : reply ? (
-            <div className="absolute inset-0 overflow-y-auto overscroll-contain px-3.5 py-3">
+            <div className="absolute inset-0 overflow-y-auto overscroll-contain py-3 md:px-3.5">
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">
                 {reply.response.text}
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+                {formatReplySummary(reply)}
               </p>
             </div>
           ) : null}
         </div>
 
-        <div className="shrink-0 px-2.5 pb-2.5">
-          {reply ? (
-            <div className="mx-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-t-lg border border-b-0 border-border/70 bg-muted/50 px-2.5 py-1 text-[11px] text-muted-foreground dark:bg-muted/25">
-              <span className="min-w-0 truncate font-medium text-foreground/85">
-                {reply.modelLabel}
-              </span>
-              <span className="shrink-0 font-mono tabular-nums">
-                {t("models.dialog.testLatency", { ms: reply.response.latencyMs })}
-                {reply.response.usage?.totalTokens
-                  ? ` · ${t("models.dialog.testTokens", { count: reply.response.usage.totalTokens })}`
-                  : ""}
-                {replyCost ? ` · ${replyCost}` : ""}
-              </span>
-            </div>
-          ) : null}
-
+        <div className="shrink-0 md:px-2.5 md:pb-2.5">
           <form
             onSubmit={handleSubmit}
             autoComplete="off"
-            className="relative rounded-[14px] border border-border bg-card shadow-sm transition-colors focus-within:border-ring/80 dark:border-border/90 dark:bg-muted/35"
+            className="rounded-[14px] border border-border bg-card shadow-sm transition-colors focus-within:border-ring/80 dark:border-border/90 dark:bg-muted/35"
           >
             <div className="flex flex-col gap-2 px-3 py-2">
               <Label htmlFor="llm-key-test-prompt" className="sr-only">
@@ -279,39 +292,53 @@ export function LlmKeyTestPanel({
               </Label>
               <textarea
                 id="llm-key-test-prompt"
-                rows={1}
+                rows={3}
                 value={prompt}
-                disabled={mutation.isPending || !baseUrl}
+                disabled={promptDisabled}
                 placeholder={t("models.dialog.testPromptPlaceholder")}
                 onKeyDown={handlePromptKeyDown}
                 onChange={(event) => onPromptChange(event.target.value)}
-                className="block h-5 w-full resize-none overflow-y-auto border-0 bg-transparent p-0 text-sm leading-5 text-foreground placeholder:text-muted-foreground/75 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                className="block w-full resize-none overflow-y-auto border-0 bg-transparent p-0 text-sm leading-5 text-foreground placeholder:text-muted-foreground/75 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 md:h-10"
               />
-              <div className="flex h-5 min-w-0 items-center pr-8">
-                {models.length > 1 ? (
-                  <ModelPicker
-                    models={models}
-                    selectedModel={selectedModel}
-                    onSelectModel={onSelectModel}
-                    disabled={mutation.isPending}
-                  />
-                ) : (
-                  <span className="min-w-0 truncate text-xs font-medium leading-5 text-muted-foreground">
-                    {modelDisplayName(selectedModel)}
-                  </span>
-                )}
+              <div className="flex min-w-0 items-center gap-1">
+                <div className="flex min-w-0 flex-1 items-center">
+                  {models.length > 1 ? (
+                    <ModelPicker
+                      models={models}
+                      selectedModel={selectedModel}
+                      onSelectModel={onSelectModel}
+                      disabled={mutation.isPending}
+                    />
+                  ) : (
+                    <span className="min-w-0 truncate text-xs font-medium leading-5 text-muted-foreground">
+                      {modelDisplayName(selectedModel)}
+                    </span>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+                  disabled={promptDisabled}
+                  aria-label={randomPromptLabel}
+                  title={randomPromptLabel}
+                  onClick={() => onPromptChange(pickLlmTestPrompt(t, prompt))}
+                >
+                  <Dice5 className="size-4" aria-hidden />
+                </Button>
+                <Button
+                  type="submit"
+                  size="icon"
+                  className="size-7 shrink-0 rounded-full"
+                  disabled={!canSend}
+                  aria-label={sendLabel}
+                  title={sendLabel}
+                >
+                  <ArrowUp className="size-4" aria-hidden />
+                </Button>
               </div>
             </div>
-            <Button
-              type="submit"
-              size="icon"
-              className="absolute bottom-1 right-2 size-7 rounded-full"
-              disabled={!canSend}
-              aria-label={sendLabel}
-              title={sendLabel}
-            >
-              <ArrowUp className="size-4" aria-hidden />
-            </Button>
           </form>
         </div>
       </div>
