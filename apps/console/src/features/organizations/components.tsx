@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from "react"
+import { useId, useState, type FormEvent, type ReactNode, type Ref } from "react"
 import { Check, ChevronDown, Ellipsis } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
@@ -235,16 +235,19 @@ export function OrganizationFieldsForm({
 export function OrganizationActionMenu({
   label,
   disabled,
+  triggerRef,
   children,
 }: {
   label: string
   disabled?: boolean
+  triggerRef?: Ref<HTMLButtonElement>
   children: ReactNode
 }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          ref={triggerRef}
           type="button"
           variant="ghost"
           className="active:!transform-none"

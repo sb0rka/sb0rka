@@ -19,6 +19,7 @@ export interface ConfirmDialogOptions {
   confirmText?: string
   cancelText?: string
   confirmVariant?: "default" | "destructive"
+  returnFocusTo?: HTMLElement
 }
 
 interface ConfirmRequest {
@@ -34,6 +35,7 @@ const ConfirmDialogContext = createContext<ConfirmDialogContextValue | null>(nul
 export function ConfirmDialogProvider({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation()
   const requestIdRef = useRef(0)
+  const returnFocusRef = useRef<HTMLElement>()
   const [queue, setQueue] = useState<ConfirmRequest[]>([])
   const activeRequest = queue[0] ?? null
   const [userInput, setUserInput] = useState("");
@@ -52,6 +54,8 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
   }, [activeRequest, userInput])
 
   const resolveRequest = useCallback((requestId: number, result: boolean) => {
+    if (activeRequest?.id !== requestId) return
+    returnFocusRef.current = activeRequest.options.returnFocusTo
     setQueue((current) => {
       if (!current.length || current[0].id !== requestId) return current
       const request = current[0]
@@ -61,7 +65,7 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
       queueMicrotask(() => request.resolve(result))
       return current.slice(1)
     })
-  }, [])
+  }, [activeRequest])
 
   const confirm = useCallback((options: ConfirmDialogOptions) => {
     return new Promise<boolean>((resolve) => {
@@ -89,7 +93,14 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
           }
         }}
       >
-        <DialogContent>
+        <DialogContent onCloseAutoFocus={(event) => {
+          const target = returnFocusRef.current
+          returnFocusRef.current = undefined
+          if (target?.isConnected) {
+            event.preventDefault()
+            target.focus()
+          }
+        }}>
           <DialogHeader>
             <DialogTitle>{activeRequest?.options.title}</DialogTitle>
             {activeRequest?.options.description ? (
