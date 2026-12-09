@@ -1,16 +1,17 @@
 import { useState, type FormEvent } from "react"
+import { KeyRound, LogOut, Pencil, UserRoundMinus, type LucideIcon } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import {
   Badge,
   Button,
+  cn,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DropdownMenuItem,
   Label,
   useToast,
 } from "@sb0rka/ui"
@@ -25,7 +26,6 @@ import {
 } from "./api"
 import {
   OptionMenu,
-  OrganizationActionMenu,
   OrganizationLoadError,
   OrganizationRoleMenu,
   OrganizationStatus,
@@ -43,6 +43,17 @@ import { isOrganizationUnavailable, useOrganizationWrite } from "./use-organizat
 
 const memberName = (member: OrganizationMember) =>
   member.username || member.email || member.user_id
+const roleFilterId = "organization-members-role-filter"
+
+function restoreActionFocus(event: Event, trigger: HTMLButtonElement) {
+  const target = trigger.isConnected && !trigger.disabled
+    ? trigger
+    : document.getElementById(roleFilterId)
+  if (target) {
+    event.preventDefault()
+    target.focus()
+  }
+}
 
 function canChangeRole(
   actor: OrganizationRole | undefined,
@@ -63,8 +74,11 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
   const removeMember = useRemoveOrganizationMember(id)
   const { run, isWriting, verificationDialog } = useOrganizationWrite()
   const [roleFilter, setRoleFilter] = useState("")
-  const [editingUserId, setEditingUserId] = useState<string | null>(null)
-  const [grantingUserId, setGrantingUserId] = useState<string | null>(null)
+  const [rowDialog, setRowDialog] = useState<{
+    kind: "edit" | "grant"
+    userId: string
+    trigger: HTMLButtonElement
+  } | null>(null)
   const projectList = useProjects()
   const projects = projectList.data?.projects.filter((project) => project.owner_subject_id === id) ?? []
   const rosters = useProjectRosters(projects.map((project) => project.public_id))
@@ -88,14 +102,7 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
   const manageableProjects = projectsWithAssignableRoles(projects, rosters, userId)
   const failedRosters = rosters.filter((roster) => roster.isError)
   const projectAccessError = projectList.isError || failedRosters.length > 0
-  const grantingMember = members.find((member) => member.user_id === grantingUserId)
-  const grantableProjects = grantingMember
-    ? projectsAvailableToGrant(manageableProjects, grantingMember.user_id, userId)
-    : []
-
-  function canGrantProjectAccess(member: OrganizationMember) {
-    return projectsAvailableToGrant(manageableProjects, member.user_id, userId).length > 0
-  }
+  const dialogMember = members.find((member) => member.user_id === rowDialog?.userId)
 
   function retryProjectAccess() {
     if (projectList.isError) void projectList.refetch()
@@ -106,10 +113,14 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
     if (member.role === "owner") return actorRole === "owner" && ownerCount > 1
     return actorRole === "owner" || actorRole === "admin"
   }
-  const hasActions = visibleMembers.some((member) => canRemove(member) || canGrantProjectAccess(member))
-  const editingMember = members.find((member) => member.user_id === editingUserId)
+  const rows = visibleMembers.map((member) => ({
+    member,
+    removable: canRemove(member),
+    grantable: projectsAvailableToGrant(manageableProjects, member.user_id, userId).length > 0,
+  }))
+  const hasActions = rows.some(({ removable, grantable }) => removable || grantable)
 
-  async function remove(member: OrganizationMember) {
+  async function remove(member: OrganizationMember, trigger: HTMLButtonElement) {
     const isSelf = member.user_id === userId
     const confirmed = await confirm({
       title: isSelf
@@ -122,6 +133,7 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
       ),
       confirmText: t(isSelf ? "organizations.members.leave" : "organizations.members.remove"),
       confirmVariant: "destructive",
+      returnFocusTo: trigger,
     })
     if (!confirmed) return
     const result = await run(() => removeMember.mutateAsync(member.user_id))
@@ -134,7 +146,7 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
     if (!canChangeRole(actorRole, member, userId)) return
     const result = await run(() => changeRole.mutateAsync({ userId: member.user_id, role }))
     if (!result.ok) return
-    setEditingUserId(null)
+    setRowDialog(null)
     showSuccess(t("organizations.members.roleChanged"))
   }
 
@@ -142,20 +154,24 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
     <>
       <OrganizationTable
         label={t("organizations.tabs.members")}
+        grouped
         filter={
           <div className="flex flex-wrap items-center gap-3">
-            <OptionMenu
-              label={t("organizations.members.role")}
-              value={roleFilter}
-              onChange={setRoleFilter}
-              options={[
-                { value: "", label: t("organizations.members.allRoles") },
-                ...organizationRoles.map((role) => ({
-                  value: role,
-                  label: t("organizations.roles." + role),
-                })),
-              ]}
-            />
+            <div className="w-full min-w-0 sm:w-60">
+              <OptionMenu
+                id={roleFilterId}
+                label={t("organizations.members.role")}
+                value={roleFilter}
+                onChange={setRoleFilter}
+                options={[
+                  { value: "", label: t("organizations.members.allRoles") },
+                  ...organizationRoles.map((role) => ({
+                    value: role,
+                    label: t("organizations.roles." + role),
+                  })),
+                ]}
+              />
+            </div>
             {projectAccessError && (
               <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
                 {t("organizations.projectAccess.loadError")}
@@ -173,18 +189,18 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
         }
         headings={
           <>
-            <th scope="col">{t("organizations.members.account")}</th>
-            <th scope="col" className="hidden w-1/5 text-center md:table-cell">
+            <th scope="col" className="!px-2 xl:!px-4">{t("organizations.members.account")}</th>
+            <th scope="col" className="w-32 !px-2 sm:w-36 xl:w-60 xl:!px-4">
               {t("organizations.members.role")}
             </th>
-            <th scope="col" className="hidden w-1/5 text-center md:table-cell">
+            <th scope="col" className="hidden w-28 !px-2 text-xs lg:table-cell xl:text-sm">
               {t("organizations.members.type")}
             </th>
-            <th scope="col" className="hidden w-1/5 text-center md:table-cell">
+            <th scope="col" className="hidden w-28 !px-2 text-xs lg:table-cell xl:w-36 xl:text-sm">
               {t("organizations.members.joined")}
             </th>
             {hasActions && (
-              <th scope="col" className="w-16">
+              <th scope="col" className="w-11 min-[375px]:w-20 xl:w-[17rem]">
                 <span className="sr-only">{t("organizations.members.actions")}</span>
               </th>
             )}
@@ -196,88 +212,147 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
             : undefined
         }
       >
-        {visibleMembers.map((member) => {
-          const name = memberName(member)
-          const isSelf = member.user_id === userId
-          const kind = member.username
-            ? t("organizations.members.types.user")
-            : t("common.notAvailable")
-          const role = t("organizations.roles." + member.role)
-          const joined = formatDateTime(member.created_at)
-          const removable = canRemove(member)
-          const grantable = canGrantProjectAccess(member)
-          return (
-            <tr key={member.user_id}>
-              <td>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="min-w-0 break-all font-medium">{name}</span>
-                  {isSelf && (
-                    <Badge variant="inactive">{t("organizations.members.you")}</Badge>
-                  )}
-                </div>
-                {member.email && member.email !== name && (
-                  <p className="break-all text-xs text-muted-foreground">
-                    {member.email}
-                  </p>
-                )}
-                <p className="text-muted-foreground md:hidden">
-                  {role} · {kind} · {joined}
-                </p>
-              </td>
-              <td className="hidden text-center md:table-cell">{role}</td>
-              <td className="hidden text-center md:table-cell">{kind}</td>
-              <td className="hidden text-center md:table-cell">{joined}</td>
-              {hasActions && (
-                <td className="text-right">
-                  {(removable || grantable) && (
-                    <OrganizationActionMenu
-                      label={t("organizations.members.actionsFor", { name })}
-                      disabled={isWriting}
+        <tbody>
+          {rows.map(({ member, removable, grantable }) => {
+            const name = memberName(member)
+            const email = member.email
+            const isSelf = member.user_id === userId
+            const kind = member.username
+              ? t("organizations.members.types.user")
+              : t("common.notAvailable")
+            const role = t("organizations.roles." + member.role)
+            const joined = formatDateTime(member.created_at)
+            const removeLabel = t(isSelf ? "organizations.members.leave" : "organizations.members.remove")
+            return (
+              <tr key={member.user_id}>
+                <td className="!px-2 xl:!px-4">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={name === email ? "min-w-0 truncate" : "min-w-0 [overflow-wrap:anywhere]"}
+                      title={name === email ? email : undefined}
                     >
+                      {name}
+                    </span>
+                    {isSelf && (
+                      <span className="text-xs text-muted-foreground">{t("organizations.access.you")}</span>
+                    )}
+                  </div>
+                  {email && email !== name && (
+                    <p className="truncate text-xs text-muted-foreground" title={email}>{email}</p>
+                  )}
+                  <div className="mt-0.5 text-xs text-muted-foreground lg:hidden">
+                    <p>{kind}</p>
+                    <time dateTime={member.created_at} className="tabular-nums">{joined}</time>
+                  </div>
+                </td>
+                <td className="!px-2 !py-2 xl:!px-4">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <Badge className="max-w-full whitespace-normal [overflow-wrap:anywhere] max-sm:px-1.5">
+                      {role}
+                    </Badge>
+                    {canChangeRole(actorRole, member, userId) && (
+                      <MemberRowAction
+                        icon={Pencil}
+                        label={t("organizations.members.changeRole")}
+                        accessibleLabel={t("organizations.members.changeRoleTitle", { name })}
+                        disabled={isWriting}
+                        onClick={(trigger) => setRowDialog({ kind: "edit", userId: member.user_id, trigger })}
+                      />
+                    )}
+                  </div>
+                </td>
+                <td className="hidden !px-2 text-xs text-muted-foreground lg:table-cell">{kind}</td>
+                <td className="hidden !px-2 text-xs tabular-nums text-muted-foreground lg:table-cell">
+                  <time dateTime={member.created_at}>{joined}</time>
+                </td>
+                {hasActions && (
+                  <td className="!px-1 !py-1 xl:!px-2">
+                    <div className="flex flex-col items-end justify-end min-[375px]:flex-row xl:gap-1">
                       {grantable && (
-                        <DropdownMenuItem onSelect={() => setGrantingUserId(member.user_id)}>
-                          {t("organizations.projectAccess.grant")}
-                        </DropdownMenuItem>
-                      )}
-                      {removable && canChangeRole(actorRole, member, userId) && (
-                        <DropdownMenuItem onSelect={() => setEditingUserId(member.user_id)}>
-                          {t("organizations.members.changeRole")}
-                        </DropdownMenuItem>
+                        <MemberRowAction
+                          icon={KeyRound}
+                          label={t("organizations.projectAccess.grantShort")}
+                          accessibleLabel={t("organizations.projectAccess.grantFor", { name })}
+                          disabled={isWriting}
+                          onClick={(trigger) => setRowDialog({ kind: "grant", userId: member.user_id, trigger })}
+                        />
                       )}
                       {removable && (
-                        <DropdownMenuItem
-                          className="text-destructive focus:text-destructive"
-                          onSelect={() => void remove(member)}
-                        >
-                          {t(isSelf ? "organizations.members.leave" : "organizations.members.remove")}
-                        </DropdownMenuItem>
+                        <MemberRowAction
+                          icon={isSelf ? LogOut : UserRoundMinus}
+                          label={removeLabel}
+                          accessibleLabel={isSelf ? removeLabel : t("organizations.members.removeFor", { name })}
+                          disabled={isWriting}
+                          destructive
+                          onClick={(trigger) => void remove(member, trigger)}
+                        />
                       )}
-                    </OrganizationActionMenu>
-                  )}
-                </td>
-              )}
-            </tr>
-          )
-        })}
+                    </div>
+                  </td>
+                )}
+              </tr>
+            )
+          })}
+        </tbody>
       </OrganizationTable>
-      {editingMember && canChangeRole(actorRole, editingMember, userId) && (
+      {rowDialog?.kind === "edit" && dialogMember && canChangeRole(actorRole, dialogMember, userId) && (
         <EditRoleDialog
-          key={editingMember.user_id}
-          member={editingMember}
+          key={dialogMember.user_id}
+          member={dialogMember}
           busy={isWriting}
-          close={() => setEditingUserId(null)}
-          save={(role) => void saveRole(editingMember, role)}
+          close={() => setRowDialog(null)}
+          save={(role) => void saveRole(dialogMember, role)}
+          onCloseAutoFocus={(event) => restoreActionFocus(event, rowDialog.trigger)}
         />
       )}
-      {grantingMember && (
+      {rowDialog?.kind === "grant" && dialogMember && (
         <GrantProjectAccessDialog
-          key={grantingMember.user_id}
-          recipient={{ member: grantingMember, projects: grantableProjects }}
-          close={() => setGrantingUserId(null)}
+          key={dialogMember.user_id}
+          recipient={{
+            member: dialogMember,
+            projects: projectsAvailableToGrant(manageableProjects, dialogMember.user_id, userId),
+          }}
+          close={() => setRowDialog(null)}
+          onCloseAutoFocus={(event) => restoreActionFocus(event, rowDialog.trigger)}
         />
       )}
       {verificationDialog}
     </>
+  )
+}
+
+function MemberRowAction({
+  icon: Icon,
+  label,
+  accessibleLabel,
+  disabled,
+  destructive,
+  onClick,
+}: {
+  icon: LucideIcon
+  label: string
+  accessibleLabel: string
+  disabled: boolean
+  destructive?: boolean
+  onClick: (trigger: HTMLButtonElement) => void
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className={cn(
+        "size-9 shrink-0 p-0 xl:h-8 xl:w-auto xl:px-2",
+        destructive && "text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive",
+      )}
+      aria-label={accessibleLabel}
+      title={label}
+      disabled={disabled}
+      onClick={(event) => onClick(event.currentTarget)}
+    >
+      <Icon className="size-4 xl:hidden" aria-hidden />
+      <span className="hidden xl:inline">{label}</span>
+    </Button>
   )
 }
 
@@ -286,11 +361,13 @@ function EditRoleDialog({
   busy,
   close,
   save,
+  onCloseAutoFocus,
 }: {
   member: OrganizationMember
   busy: boolean
   close: () => void
   save: (role: AssignableOrganizationRole) => void
+  onCloseAutoFocus: (event: Event) => void
 }) {
   const { t } = useTranslation()
   const [role, setRole] = useState<AssignableOrganizationRole | "">(
@@ -310,7 +387,7 @@ function EditRoleDialog({
         if (!open && !busy) close()
       }}
     >
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>
             {t("organizations.members.changeRoleTitle", { name: memberName(member) })}

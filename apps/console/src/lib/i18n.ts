@@ -83,6 +83,7 @@ const resources = {
           chooseRole: "Выберите роль",
           roleChanged: "Роль изменена",
           remove: "Удалить участника",
+          removeFor: "Удалить участника {{name}}",
           removeTitle: "Удалить {{name}} из организации?",
           removeDescription: "Пользователь потеряет доступ к организации",
           removed: "Участник удалён",
@@ -101,6 +102,8 @@ const resources = {
         },
         projectAccess: {
           grant: "Предоставить доступ к проекту",
+          grantShort: "Дать доступ",
+          grantFor: "Дать доступ участнику {{name}}",
           description: "Выберите проект и роль для участника {{name}}.",
           selectDescription: "Выберите участника, проект и роль.",
           chooseMember: "Выберите участника",
@@ -1220,6 +1223,7 @@ const resources = {
           chooseRole: "Choose a role",
           roleChanged: "Role changed",
           remove: "Remove member",
+          removeFor: "Remove member {{name}}",
           removeTitle: "Remove {{name}} from the organization?",
           removeDescription: "The user will lose access to the organization",
           removed: "Member removed",
@@ -1238,6 +1242,8 @@ const resources = {
         },
         projectAccess: {
           grant: "Grant project access",
+          grantShort: "Grant access",
+          grantFor: "Grant access to {{name}}",
           description: "Choose a project and a role for {{name}}.",
           selectDescription: "Choose a member, project, and role.",
           chooseMember: "Choose a member",
