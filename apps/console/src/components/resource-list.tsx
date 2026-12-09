@@ -1,6 +1,6 @@
 import { Children, type ReactElement, type ReactNode } from "react"
 import { Plus } from "lucide-react"
-import { Button } from "@sb0rka/ui"
+import { Button, cn } from "@sb0rka/ui"
 import { PageStagger, SlideIn, StaggerGroup } from "./motion/page-entrance"
 
 interface ResourceListProps {
@@ -14,6 +14,7 @@ interface ResourceListProps {
   children: ReactElement[]
   /** Wider track so a UUID of the widest glyphs stays intact beside the open button. */
   wideCards?: boolean
+  fluidCards?: boolean
 }
 
 export function ResourceList({
@@ -26,6 +27,7 @@ export function ResourceList({
   emptyAction,
   children,
   wideCards = false,
+  fluidCards = false,
 }: ResourceListProps) {
   return (
     <PageStagger className="flex min-h-0 flex-1 flex-col gap-4">
@@ -55,11 +57,14 @@ export function ResourceList({
         </SlideIn>
       ) : (
         <StaggerGroup
-          className={
-            wideCards
-              ? "grid gap-3 md:gap-4 md:[grid-template-columns:repeat(auto-fill,minmax(0,480px))]"
-              : "grid gap-3 md:gap-4 md:[grid-template-columns:repeat(auto-fill,minmax(0,450px))]"
-          }
+          className={cn(
+            "grid gap-3 md:gap-4",
+            fluidCards
+              ? "grid-cols-1 md:[grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr))]"
+              : wideCards
+                ? "md:[grid-template-columns:repeat(auto-fill,minmax(0,480px))]"
+                : "md:[grid-template-columns:repeat(auto-fill,minmax(0,450px))]",
+          )}
         >
           {Children.map(children, (card) => (
             <SlideIn className="h-full min-w-0">{card}</SlideIn>

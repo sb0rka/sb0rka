@@ -15,23 +15,28 @@ import {
 import { useAuth } from "@/features/auth/auth-provider"
 import { OptionMenu } from "@/features/organizations/components"
 import { useOrganizationMemberships, useOrganizations } from "@/features/organizations/hooks"
+import type { ProjectResponse } from "./api"
 import { useCreateProject } from "./hooks"
 import { ApiError } from "@/lib/api-client"
 
 interface CreateProjectDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  preferredOrganizationId: string
+  onCreated: (project: ProjectResponse) => void
 }
 
 export function CreateProjectDialog({
   open,
   onOpenChange,
+  preferredOrganizationId,
+  onCreated,
 }: CreateProjectDialogProps) {
   const { t } = useTranslation()
   const { user } = useAuth()
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
-  const [ownerId, setOwnerId] = useState("")
+  const [selectedOwner, setSelectedOwner] = useState<string>()
   const organizationList = useOrganizations(open)
   const organizations = open ? organizationList.data?.organizations ?? [] : []
   const memberships = useOrganizationMemberships(
@@ -40,7 +45,7 @@ export function CreateProjectDialog({
   )
   const createProject = useCreateProject()
   const ownerOptions = [
-    { value: "", label: t("projects.createDialog.personal"), disabled: false },
+    { value: "personal", label: t("projects.createDialog.personal"), disabled: false },
     ...organizations.map((org, index) => {
       const membership = memberships[index]
       const role = membership.isSuccess ? membership.data.role : undefined
@@ -54,6 +59,13 @@ export function CreateProjectDialog({
       }
     }),
   ]
+  const preferredOwner = ownerOptions.find(
+    (option) => option.value === (preferredOrganizationId || "personal") && !option.disabled,
+  )
+  const ownerId = selectedOwner ?? preferredOwner?.value ?? ""
+  const preferredIndex = organizations.findIndex((org) => org.id === preferredOrganizationId)
+  const checkingPreferredOwner = Boolean(preferredOrganizationId) && !organizationList.isError &&
+    (organizationList.isPending || memberships[preferredIndex]?.isPending)
   const canSubmit =
     Boolean(name.trim()) &&
     !createProject.isPending &&
@@ -62,11 +74,12 @@ export function CreateProjectDialog({
   function reset() {
     setName("")
     setDescription("")
-    setOwnerId("")
+    setSelectedOwner(undefined)
     createProject.reset()
   }
 
   function handleOpenChange(next: boolean) {
+    if (!next && createProject.isPending) return
     if (!next) reset()
     onOpenChange(next)
   }
@@ -79,12 +92,13 @@ export function CreateProjectDialog({
       {
         name: name.trim(),
         description: description.trim(),
-        owner_subject_id: ownerId || undefined,
+        owner_subject_id: ownerId === "personal" ? undefined : ownerId,
       },
       {
-        onSuccess: () => {
+        onSuccess: (project) => {
           reset()
           onOpenChange(false)
+          onCreated(project)
         },
       },
     )
@@ -117,9 +131,9 @@ export function CreateProjectDialog({
                 id="project-owner"
                 label={t("projects.createDialog.owner")}
                 value={ownerId}
-                onChange={setOwnerId}
+                onChange={setSelectedOwner}
                 options={ownerOptions}
-                placeholder={t("projects.createDialog.chooseOwner")}
+                placeholder={t(checkingPreferredOwner ? "common.loading" : "projects.createDialog.chooseOwner")}
                 disabled={createProject.isPending}
               />
               {organizationList.isError ? (
