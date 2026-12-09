@@ -1,9 +1,13 @@
-import { useId, type ReactNode } from "react"
+import { Fragment, useId, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { useTranslation } from "react-i18next"
-import { Button } from "@sb0rka/ui"
+import { Button, cn } from "@sb0rka/ui"
+import { MiddleEllipsis } from "@/components/middle-ellipsis"
 import { OptionMenu } from "@/features/organizations/components"
+import { focusMemberFilterAfterRemoval, memberActionFocusTarget } from "@/features/organizations/member-action-focus"
+import { MobileMemberRow } from "@/features/organizations/mobile-member-row"
 import { OrganizationTable } from "@/features/organizations/organization-table"
+import { useMemberTableLayout, type MemberTableTier } from "@/features/organizations/use-member-table-layout"
 import { formatDateTime } from "@/lib/format-date"
 import type { ProjectMember, ProjectResponse } from "../api"
 import type { useProjectMembers } from "../hooks"
@@ -23,6 +27,48 @@ interface ProjectAccessRow {
 
 type MemberIdentities = ReadonlyMap<string, { username?: string; email?: string }>
 
+function accessColumnWidths(
+  tier: MemberTableTier,
+  spacious: boolean,
+  ru: boolean,
+  hasEditRole: boolean,
+) {
+  const compact = tier === "compact"
+  const role = ru
+    ? !hasEditRole
+      ? compact ? "w-36" : "w-40"
+      : tier === "full"
+        ? spacious ? "w-[17rem]" : "w-[16.5rem]"
+        : compact ? "w-[11.5rem]" : "w-48"
+    : !hasEditRole
+      ? compact ? "w-[5.75rem]" : "w-[6.75rem]"
+      : tier === "full"
+        ? spacious ? "w-52" : "w-[12.5rem]"
+        : compact ? "w-[8.25rem]" : "w-[8.5rem]"
+  return {
+    role,
+    // Longest line is "DD-MM-YYYY"; the time sits under it. Extra ch keeps a wrapped header word intact.
+    date: spacious ? "w-[calc(12ch+2rem)]" : "w-[calc(12ch+1.5rem)]",
+    actions: tier === "full"
+      ? ru
+        ? spacious ? "w-40" : "w-[9.5rem]"
+        : spacious ? "w-36" : "w-[8.5rem]"
+      : compact ? "w-[3.75rem]" : "w-16",
+  }
+}
+
+function DateTimeValue({ value }: { value: string }) {
+  const formatted = formatDateTime(value)
+  const space = formatted.indexOf(" ")
+  if (space === -1) return <time dateTime={value}>{formatted}</time>
+  return (
+    <time dateTime={value} className="flex flex-col tabular-nums leading-4">
+      <span>{formatted.slice(0, space)}</span>
+      <span>{formatted.slice(space + 1)}</span>
+    </time>
+  )
+}
+
 interface ProjectAccessTableProps {
   label: string
   rosters: ProjectAccessRoster[]
@@ -33,6 +79,7 @@ interface ProjectAccessTableProps {
   showProjects?: boolean
   selectedProjectId?: string
   projectFilter?: ReactNode
+  projectFilterId?: string
   toolbarActions?: ReactNode
 }
 
@@ -46,9 +93,14 @@ export function ProjectAccessTable({
   showProjects = false,
   selectedProjectId,
   projectFilter,
+  projectFilterId,
   toolbarActions,
 }: ProjectAccessTableProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const { containerRef, tier, isList, showMetadataColumns, showActionLabels, spacious } =
+    useMemberTableLayout(showProjects ? "access" : "projectMembers")
+  const metaText = spacious ? "text-sm" : "text-xs"
+  const ru = (i18n.resolvedLanguage ?? i18n.language).startsWith("ru")
   const memberFilterId = useId()
   const memberIds = new Set(
     rosters.flatMap(({ roster }) => roster.isSuccess ? roster.data.members.map((member) => member.subject_id) : []),
@@ -77,15 +129,55 @@ export function ProjectAccessTable({
   const hasRevokeAction = displayedRosters.some(({ rows }) =>
     rows.some(({ permissions }) => permissions.canRevoke),
   )
+  const hasEditRole = displayedRosters.some(({ rows }) =>
+    rows.some(({ permissions }) => permissions.editRoles.length > 0),
+  )
+  const widths = accessColumnWidths(tier, spacious, ru, hasEditRole)
+  const filterIds = projectFilterId ? [memberFilterId, projectFilterId] : [memberFilterId]
+  const rosterGroups = displayedRosters.map(({ project, roster, rows }) => (
+    <ProjectAccessRows
+      key={project.public_id}
+      project={project}
+      userId={userId}
+      identities={identities}
+      roster={roster}
+      rows={rows}
+      showProject={showProjects}
+      showMetadataColumns={showMetadataColumns}
+      showActionLabels={showActionLabels}
+      metaText={metaText}
+      hasRevokeAction={hasRevokeAction}
+      mobileFilterIds={isList ? filterIds : undefined}
+    />
+  ))
 
   return (
     <OrganizationTable
       label={label}
       grouped
+      containerRef={containerRef}
+      layoutTier={tier}
+      spacious={spacious}
+      fitColumns
+      mobileList={isList ? (
+        <div className={cn(showProjects && "divide-y divide-border border-t border-border")}>
+          {rosterGroups}
+        </div>
+      ) : undefined}
       filter={rosters.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3">
-          {projectFilter}
-          <div className="w-full min-w-0 sm:w-60">
+        <div className={cn(
+          "flex flex-wrap items-center gap-3",
+          isList && projectFilter && [
+            "grid grid-cols-2 gap-2",
+            "[&>div>button]:gap-1 [&>div>button]:px-2",
+            "[&>div>button>svg]:shrink-0",
+            "max-[360px]:[&>div>button]:px-1.5 max-[360px]:[&>div>button]:text-xs",
+          ],
+        )}>
+          {projectFilter && (
+            <div className={cn("min-w-0", isList ? "w-full" : "w-60")}>{projectFilter}</div>
+          )}
+          <div className={cn("min-w-0", isList ? "w-full" : "w-60")}>
             <OptionMenu
               id={memberFilterId}
               label={t("organizations.access.filterByMember")}
@@ -101,20 +193,28 @@ export function ProjectAccessTable({
       headings={
         <>
           {showProjects && (
-            <th scope="col" className="w-[22%] !px-2 lg:w-[16%] xl:w-40 xl:!px-4 2xl:w-52">
+            <th scope="col">
               {t("projects.fallbackProject")}
             </th>
           )}
-          <th scope="col" className="w-[41%] !px-2 lg:w-[23%] xl:w-60 xl:!px-4 2xl:w-72">{t("projects.members.account")}</th>
-          <th scope="col" className="!px-2 xl:!px-4">{t("projects.members.role")}</th>
-          <th scope="col" className="hidden w-[5.5rem] !px-2 text-xs lg:table-cell xl:w-32 xl:text-sm 2xl:w-36">
-            {t("projects.members.addedAt")}
+          <th scope="col" className="w-[1%] whitespace-nowrap">
+            {t("projects.members.account")}
           </th>
-          <th scope="col" className="hidden w-[5.5rem] !px-2 text-xs lg:table-cell xl:w-32 xl:text-sm 2xl:w-36">
-            {t("common.labels.updatedAt")}
+          <th scope="col" className={cn("whitespace-nowrap", widths.role)}>
+            {t("projects.members.role")}
           </th>
+          {showMetadataColumns && (
+            <th scope="col" className={cn("tabular-nums", metaText, widths.date)}>
+              {t("projects.members.addedAt")}
+            </th>
+          )}
+          {showMetadataColumns && (
+            <th scope="col" className={cn("tabular-nums", metaText, widths.date)}>
+              {t("common.labels.updatedAt")}
+            </th>
+          )}
           {hasRevokeAction && (
-            <th scope="col" className="w-11 lg:w-36">
+            <th scope="col" className={widths.actions}>
               <span className="sr-only">{t("organizations.members.actions")}</span>
             </th>
           )}
@@ -124,18 +224,7 @@ export function ProjectAccessTable({
         ? t("organizations.access.empty")
         : displayedRosters.length === 0 ? t("organizations.noResults") : undefined}
     >
-      {displayedRosters.map(({ project, roster, rows }) => (
-        <ProjectAccessRows
-          key={project.public_id}
-          project={project}
-          userId={userId}
-          identities={identities}
-          roster={roster}
-          rows={rows}
-          showProject={showProjects}
-          hasRevokeAction={hasRevokeAction}
-        />
-      ))}
+      {isList ? null : rosterGroups}
     </OrganizationTable>
   )
 }
@@ -147,47 +236,125 @@ function ProjectAccessRows({
   roster,
   rows,
   showProject,
+  showMetadataColumns,
+  showActionLabels,
+  metaText,
   hasRevokeAction,
+  mobileFilterIds,
 }: ProjectAccessRoster & {
   userId: string | undefined
   identities: MemberIdentities
   rows: ProjectAccessRow[]
   showProject: boolean
+  showMetadataColumns: boolean
+  showActionLabels: boolean
+  metaText: string
   hasRevokeAction: boolean
+  mobileFilterIds?: string[]
 }) {
   const { t } = useTranslation()
-  const { renderInlineActions } = useProjectMemberActions(project)
+  const projectHeadingId = useId()
+  const { busy, editRole, revoke, renderInlineActions, renderRoleDialog } = useProjectMemberActions(project)
+  const projectLink = (
+    <Link
+      to={`/projects/${project.public_id}?tab=members`}
+      className="rounded-sm break-words underline decoration-muted-foreground underline-offset-4 [overflow-wrap:anywhere] hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      {project.name}
+    </Link>
+  )
+  const status = rows.length === 0 && (
+    roster.isError ? (
+      <div className="flex flex-wrap items-center gap-2">
+        <span role="status">{t("projects.members.loadError")}</span>
+        <Button size="sm" variant="outline" disabled={roster.isFetching} onClick={() => void roster.refetch()}>
+          {t("organizations.retry")}
+        </Button>
+      </div>
+    ) : roster.isPending ? (
+      <span role="status">{t("common.loading")}</span>
+    ) : (
+      t("projects.members.empty")
+    )
+  )
+  const displayRows = rows.map(({ member, permissions }) => {
+    const identity = identities.get(member.subject_id)
+    const email = identity?.email
+    return { member, permissions, email, name: identity?.username || email || member.subject_id }
+  })
+
+  if (mobileFilterIds) {
+    const removeLabel = t(showProject ? "projects.members.removeFromProject" : "projects.members.revoke")
+    const content = status ? (
+      <div className="border-t border-border py-3 text-sm text-muted-foreground">{status}</div>
+    ) : (
+      <ul className="divide-y divide-border/60 border-t border-border">
+        {displayRows.map(({ member, permissions, name, email }) => {
+          const subjectId = member.subject_id
+          return (
+            <Fragment key={subjectId}>
+              <MobileMemberRow
+                name={name}
+                email={email}
+                selfLabel={subjectId === userId ? t("organizations.access.you") : undefined}
+                role={<ProjectRoleBadge role={member.role} nowrap />}
+                actionLabel={t("projects.members.actionsFor", { name, project: project.name })}
+                actions={[
+                  ...(permissions.editRoles.length > 0 ? [{
+                    label: t("organizations.members.changeRole"),
+                    disabled: busy,
+                    select: (trigger: HTMLButtonElement) => editRole(
+                      subjectId, () => memberActionFocusTarget(trigger, ...mobileFilterIds),
+                    ),
+                  }] : []),
+                  ...(permissions.canRevoke ? [{
+                    label: removeLabel,
+                    disabled: busy,
+                    destructive: true,
+                    select: (trigger: HTMLButtonElement) => void revoke(
+                      subjectId,
+                      name,
+                      () => memberActionFocusTarget(trigger, ...mobileFilterIds),
+                      removeLabel,
+                      () => focusMemberFilterAfterRemoval(trigger, ...mobileFilterIds),
+                    ),
+                  }] : []),
+                ]}
+              />
+              {renderRoleDialog(member, name, permissions.editRoles)}
+            </Fragment>
+          )
+        })}
+      </ul>
+    )
+
+    if (!showProject) return content
+
+    return (
+      <section aria-labelledby={projectHeadingId}>
+        <h2 id={projectHeadingId} className="bg-muted/30 py-3 text-sm font-semibold [&_a:focus-visible]:-outline-offset-2">
+          {projectLink}
+        </h2>
+        {content}
+      </section>
+    )
+  }
+
   const projectHeader = showProject && (
-    <th scope="rowgroup" rowSpan={Math.max(rows.length, 1)} className="align-top font-medium !px-2 xl:!px-4">
-      <Link
-        to={`/projects/${project.public_id}?tab=members`}
-        className="rounded-sm underline decoration-muted-foreground underline-offset-4 [overflow-wrap:anywhere] hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        {project.name}
-      </Link>
+    <th scope="rowgroup" rowSpan={Math.max(rows.length, 1)} className="min-w-0 overflow-hidden align-top font-medium [overflow-wrap:anywhere]">
+      {projectLink}
     </th>
   )
+  const memberColSpan = 2 + (showMetadataColumns ? 2 : 0) + (hasRevokeAction ? 1 : 0)
 
   if (rows.length === 0) {
     return (
       <tbody>
         <tr>
           {projectHeader}
-          <td colSpan={hasRevokeAction ? 3 : 2} className="text-muted-foreground !px-2 md:!px-4">
-            {roster.isError ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span role="status">{t("projects.members.loadError")}</span>
-                <Button size="sm" variant="outline" disabled={roster.isFetching} onClick={() => void roster.refetch()}>
-                  {t("organizations.retry")}
-                </Button>
-              </div>
-            ) : roster.isPending ? (
-              <span role="status">{t("common.loading")}</span>
-            ) : (
-              t("projects.members.empty")
-            )}
+          <td colSpan={memberColSpan} className="text-muted-foreground">
+            {status}
           </td>
-          <td colSpan={2} className="hidden lg:table-cell" />
         </tr>
       </tbody>
     )
@@ -195,44 +362,57 @@ function ProjectAccessRows({
 
   return (
     <tbody>
-      {rows.map(({ member, permissions }, index) => {
-        const identity = identities.get(member.subject_id)
-        const email = identity?.email
-        const name = identity?.username || email || member.subject_id
-        const { changeRole, revokeAccess } = renderInlineActions(member, name, permissions)
+      {displayRows.map(({ member, permissions, email, name }, index) => {
+        const { changeRole, revokeAccess } = renderInlineActions(member, name, permissions, showActionLabels)
         return (
           <tr key={member.subject_id}>
             {index === 0 && projectHeader}
-            <td className="!px-2 xl:!px-4">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span
-                  className={name === email ? "min-w-0 truncate" : "min-w-0 [overflow-wrap:anywhere]"}
-                  title={name === email ? email : undefined}
-                >
-                  {name}
-                </span>
-                {member.subject_id === userId && (
-                  <span className="text-xs text-muted-foreground">{t("organizations.access.you")}</span>
+            <td className="w-[1%] whitespace-nowrap">
+              <div className="inline-block max-w-[min(24rem,30cqw)] overflow-hidden align-top whitespace-normal">
+                <div>
+                  {name === email ? (
+                    <span className="inline-flex max-w-full min-w-0 items-baseline">
+                      <MiddleEllipsis text={name} />
+                      {member.subject_id === userId && (
+                        <span className="ml-1.5 shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+                          {t("organizations.access.you")}
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="[overflow-wrap:anywhere]">
+                      {name}
+                      {member.subject_id === userId && (
+                        <span className="ml-1.5 whitespace-nowrap text-xs text-muted-foreground">
+                          {t("organizations.access.you")}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </div>
+                {email && email !== name && (
+                  <MiddleEllipsis text={email} className="max-w-full text-xs text-muted-foreground" />
                 )}
               </div>
-              {email && email !== name && (
-                <p className="truncate text-xs text-muted-foreground" title={email}>{email}</p>
-              )}
             </td>
-            <td className="!px-2 !py-2 xl:!px-4">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <ProjectRoleBadge role={member.role} />
+            <td className="whitespace-nowrap">
+              <div className="flex min-w-0 items-center gap-x-1">
+                <ProjectRoleBadge role={member.role} nowrap />
                 {changeRole}
               </div>
             </td>
-            <td className="hidden !px-2 text-xs tabular-nums text-muted-foreground lg:table-cell">
-              <time dateTime={member.created_at}>{formatDateTime(member.created_at)}</time>
-            </td>
-            <td className="hidden !px-2 text-xs tabular-nums text-muted-foreground lg:table-cell">
-              <time dateTime={member.updated_at}>{formatDateTime(member.updated_at)}</time>
-            </td>
+            {showMetadataColumns && (
+              <td className={cn("text-muted-foreground", metaText)}>
+                <DateTimeValue value={member.created_at} />
+              </td>
+            )}
+            {showMetadataColumns && (
+              <td className={cn("text-muted-foreground", metaText)}>
+                <DateTimeValue value={member.updated_at} />
+              </td>
+            )}
             {hasRevokeAction && (
-              <td className="text-right !px-1 !py-1 lg:!px-2">{revokeAccess}</td>
+              <td className="text-right">{revokeAccess}</td>
             )}
           </tr>
         )

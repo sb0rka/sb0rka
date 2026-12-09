@@ -19,7 +19,7 @@ export interface ConfirmDialogOptions {
   confirmText?: string
   cancelText?: string
   confirmVariant?: "default" | "destructive"
-  returnFocusTo?: HTMLElement
+  returnFocusTo?: HTMLElement | (() => HTMLElement | undefined)
 }
 
 interface ConfirmRequest {
@@ -35,7 +35,7 @@ const ConfirmDialogContext = createContext<ConfirmDialogContextValue | null>(nul
 export function ConfirmDialogProvider({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation()
   const requestIdRef = useRef(0)
-  const returnFocusRef = useRef<HTMLElement>()
+  const returnFocusRef = useRef<ConfirmDialogOptions["returnFocusTo"]>()
   const [queue, setQueue] = useState<ConfirmRequest[]>([])
   const activeRequest = queue[0] ?? null
   const [userInput, setUserInput] = useState("");
@@ -94,8 +94,9 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
         }}
       >
         <DialogContent onCloseAutoFocus={(event) => {
-          const target = returnFocusRef.current
+          const focusTarget = returnFocusRef.current
           returnFocusRef.current = undefined
+          const target = typeof focusTarget === "function" ? focusTarget() : focusTarget
           if (target?.isConnected) {
             event.preventDefault()
             target.focus()

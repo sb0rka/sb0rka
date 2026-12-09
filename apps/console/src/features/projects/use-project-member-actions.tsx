@@ -4,35 +4,52 @@ import { useTranslation } from "react-i18next"
 import { Button, useToast } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
 import type { ProjectMember, ProjectResponse } from "./api"
-import { useRemoveProjectMember, useUpdateProjectMemberRole } from "./hooks"
+import { useProjectMemberActionsPending, useRemoveProjectMember, useUpdateProjectMemberRole } from "./hooks"
 import { projectMemberErrorKey } from "./project-member-error"
 import type { ProjectMemberPermissions } from "./project-member-roles"
 import { ChangeProjectRoleDialog } from "./components/change-project-role-dialog"
 
-const rowButtonClass = "size-9 p-0 lg:h-8 lg:w-auto lg:px-2"
+type ReturnFocusTo = HTMLElement | (() => HTMLElement | undefined)
+
+function rowButtonClass(showLabels: boolean) {
+  return showLabels ? "h-8 w-auto shrink-0 whitespace-nowrap px-2" : "size-9 shrink-0 p-0"
+}
 
 export function useProjectMemberActions(project: ProjectResponse) {
   const { t } = useTranslation()
   const confirm = useConfirmDialog()
   const { showSuccess, showError } = useToast()
-  const [editing, setEditing] = useState<{ subjectId: string; trigger?: HTMLButtonElement } | null>(null)
+  const [editing, setEditing] = useState<{ subjectId: string; returnFocusTo: ReturnFocusTo } | null>(null)
   const update = useUpdateProjectMemberRole(project.public_id)
   const remove = useRemoveProjectMember(project.public_id)
-  const busy = update.isPending || remove.isPending
+  const busy = useProjectMemberActionsPending(project.public_id)
   const changeLabel = t("organizations.members.changeRole")
   const revokeLabel = t("projects.members.revoke")
 
-  async function revoke(subjectId: string, name: string, trigger?: HTMLButtonElement) {
+  function editRole(subjectId: string, returnFocusTo: ReturnFocusTo) {
+    setEditing({ subjectId, returnFocusTo })
+  }
+
+  async function revoke(
+    subjectId: string,
+    name: string,
+    returnFocusTo: ReturnFocusTo,
+    confirmText = revokeLabel,
+    onRemoved?: () => void,
+  ) {
     const confirmed = await confirm({
       title: t("projects.members.revokeTitle", { name }),
       description: t("projects.members.revokeDescription", { project: project.name }),
-      confirmText: revokeLabel,
+      confirmText,
       confirmVariant: "destructive",
-      returnFocusTo: trigger,
+      returnFocusTo,
     })
     if (!confirmed) return
     remove.mutate(subjectId, {
-      onSuccess: () => showSuccess(t("projects.members.revoked")),
+      onSuccess: () => {
+        showSuccess(t("projects.members.revoked"))
+        onRemoved?.()
+      },
       onError: (error) => showError(t(projectMemberErrorKey(error))),
     })
   }
@@ -49,7 +66,7 @@ export function useProjectMemberActions(project: ProjectResponse) {
         roles={editRoles}
         busy={update.isPending}
         error={update.error}
-        returnFocusTo={editing.trigger}
+        returnFocusTo={editing.returnFocusTo}
         close={() => {
           update.reset()
           setEditing(null)
@@ -70,8 +87,10 @@ export function useProjectMemberActions(project: ProjectResponse) {
     member: ProjectMember,
     name: string,
     { editRoles, canRevoke }: ProjectMemberPermissions,
+    showLabels: boolean,
   ) {
     const subjectId = member.subject_id
+    const buttonClass = rowButtonClass(showLabels)
 
     return {
       changeRole: (
@@ -81,14 +100,13 @@ export function useProjectMemberActions(project: ProjectResponse) {
               type="button"
               variant="ghost"
               size="sm"
-              className={rowButtonClass}
+              className={buttonClass}
               aria-label={t("projects.members.changeRoleFor", { name, project: project.name })}
-              title={changeLabel}
+              title={showLabels ? undefined : changeLabel}
               disabled={busy}
-              onClick={(event) => setEditing({ subjectId, trigger: event.currentTarget })}
+              onClick={(event) => editRole(subjectId, event.currentTarget)}
             >
-              <Pencil className="size-4 lg:hidden" aria-hidden />
-              <span className="hidden lg:inline">{changeLabel}</span>
+              {showLabels ? changeLabel : <Pencil className="size-4" aria-hidden />}
             </Button>
           )}
           {renderRoleDialog(member, name, editRoles)}
@@ -99,18 +117,17 @@ export function useProjectMemberActions(project: ProjectResponse) {
           type="button"
           variant="ghost"
           size="sm"
-          className={`${rowButtonClass} text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive`}
+          className={`${buttonClass} text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive`}
           aria-label={t("projects.members.revokeFor", { name, project: project.name })}
-          title={revokeLabel}
+          title={showLabels ? undefined : revokeLabel}
           disabled={busy}
           onClick={(event) => void revoke(subjectId, name, event.currentTarget)}
         >
-          <UserRoundMinus className="size-4 lg:hidden" aria-hidden />
-          <span className="hidden lg:inline">{revokeLabel}</span>
+          {showLabels ? revokeLabel : <UserRoundMinus className="size-4" aria-hidden />}
         </Button>
       ),
     }
   }
 
-  return { renderInlineActions }
+  return { busy, editRole, revoke, renderInlineActions, renderRoleDialog }
 }

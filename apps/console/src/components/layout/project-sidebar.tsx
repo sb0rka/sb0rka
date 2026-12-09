@@ -47,7 +47,7 @@ export function ProjectSidebar({
       icon: projectTabIcon[tab],
       iconClassName: soon ? undefined : iconHoverClass[tab],
       isActive: !soon && activeTab === tab,
-      dividerBefore: tab === "settings",
+      dividerBefore: tab === "members",
       soonBadge: soon ? t("nav.soonBadge") : undefined,
     }
   })

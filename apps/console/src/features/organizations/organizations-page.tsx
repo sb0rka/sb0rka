@@ -11,6 +11,8 @@ import {
 } from "@sb0rka/ui"
 import { ResourceCard } from "@/components/resource-card"
 import { ResourceList } from "@/components/resource-list"
+import { useProjects } from "@/features/projects/hooks"
+import { isOrganizationProject } from "@/features/projects/project-ownership"
 import { ApiError } from "@/lib/api-client"
 import type { OrganizationFields, OrganizationListItem } from "./api"
 import {
@@ -22,7 +24,13 @@ import { useCreateOrganization, useOrganization, useOrganizations } from "./hook
 import { organizationRoute } from "./routes"
 import { useOrganizationWrite } from "./use-organization-write"
 
-function OrganizationCard({ organization }: { organization: OrganizationListItem }) {
+function OrganizationCard({
+  organization,
+  projectCountLabel,
+}: {
+  organization: OrganizationListItem
+  projectCountLabel: string
+}) {
   const { t } = useTranslation()
   // Older Auth APIs only include memberships in the detail response.
   const detail = useOrganization(organization.id, organization.member_count == null)
@@ -33,14 +41,17 @@ function OrganizationCard({ organization }: { organization: OrganizationListItem
       id={organization.id}
       name={organization.name}
       href={organizationRoute(organization.id)}
-      openLabel={t("common.actions.open")}
+      openOnCard
       copyLabel={t("organizations.copyId")}
     >
-      <p className="text-sm leading-5 text-muted-foreground">
-        {count != null
-          ? t("organizations.memberCount", { count })
-          : t(detail.isPending ? "common.loading" : "common.notAvailable")}
-      </p>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm leading-5 text-muted-foreground">
+        <p>
+          {count != null
+            ? t("organizations.memberCount", { count })
+            : t(detail.isPending ? "common.loading" : "common.notAvailable")}
+        </p>
+        <p>{projectCountLabel}</p>
+      </div>
     </ResourceCard>
   )
 }
@@ -50,6 +61,7 @@ export function OrganizationsPage() {
   const navigate = useNavigate()
   const { showSuccess } = useToast()
   const organizations = useOrganizations()
+  const projects = useProjects()
   const create = useCreateOrganization()
   const { run, isWriting, verificationDialog } = useOrganizationWrite()
   const [createOpen, setCreateOpen] = useState(false)
@@ -73,6 +85,14 @@ export function OrganizationsPage() {
   if (organizations.isError)
     return <OrganizationLoadError retry={() => void organizations.refetch()} />
 
+  const projectCounts = new Map<string, number>()
+  for (const project of projects.data?.projects ?? []) {
+    if (isOrganizationProject(project)) {
+      const ownerId = project.owner_subject_id
+      projectCounts.set(ownerId, (projectCounts.get(ownerId) ?? 0) + 1)
+    }
+  }
+
   return (
     <>
       <ResourceList
@@ -84,7 +104,13 @@ export function OrganizationsPage() {
         emptyDescription={t("organizations.emptyDescription")}
       >
         {organizations.data.organizations.map((organization) => (
-          <OrganizationCard key={organization.id} organization={organization} />
+          <OrganizationCard
+            key={organization.id}
+            organization={organization}
+            projectCountLabel={projects.data
+              ? t("organizations.projectCount", { count: projectCounts.get(organization.id) ?? 0 })
+              : t(projects.isPending ? "organizations.projectsLoading" : "organizations.projectCountUnavailable")}
+          />
         ))}
       </ResourceList>
       <Dialog

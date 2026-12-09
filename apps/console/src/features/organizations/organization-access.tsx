@@ -9,6 +9,8 @@ import { GrantProjectAccessDialog } from "./grant-project-access-dialog"
 import { useOrganizationMembers } from "./hooks"
 import { projectsAvailableToGrant, projectsWithAssignableRoles } from "./project-access-eligibility"
 
+const projectFilterId = "organization-access-project"
+
 export function OrganizationAccess({ id, userId }: { id: string; userId: string }) {
   const { t } = useTranslation()
   const [projectFilter, setProjectFilter] = useState("")
@@ -43,22 +45,21 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
       onMemberFilterChange={setMemberFilter}
       showProjects
       selectedProjectId={selectedProject?.public_id}
+      projectFilterId={projectFilterId}
       projectFilter={
-        <div className="w-full min-w-0 sm:w-60">
-          <OptionMenu
-            id="organization-access-project"
-            label={t("organizations.access.filterByProject")}
-            value={selectedProject?.public_id ?? ""}
-            options={[
-              { value: "", label: t("projects.allProjects") },
-              ...projects.map((project) => ({ value: project.public_id, label: project.name })),
-            ]}
-            onChange={setProjectFilter}
-          />
-        </div>
+        <OptionMenu
+          id={projectFilterId}
+          label={t("organizations.access.filterByProject")}
+          value={selectedProject?.public_id ?? ""}
+          options={[
+            { value: "", label: t("projects.allProjects") },
+            ...projects.map((project) => ({ value: project.public_id, label: project.name })),
+          ]}
+          onChange={setProjectFilter}
+        />
       }
       toolbarActions={organization.isError && (
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
+        <div className="col-span-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
           {t("projects.members.organizationLoadError")}
           <Button size="sm" variant="outline" disabled={organization.isFetching} onClick={() => void organization.refetch()}>
             {t("organizations.retry")}
@@ -69,7 +70,7 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
   )
 
   return (
-    <div className="flex w-full min-h-0 flex-1 flex-col gap-6">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6">
       <SlideIn className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight">
           {t("organizations.access.heading")}

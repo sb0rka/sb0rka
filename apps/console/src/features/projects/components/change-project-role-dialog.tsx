@@ -22,7 +22,7 @@ export function ChangeProjectRoleDialog({
   roles: AssignableProjectRole[]
   busy: boolean
   error: Error | null
-  returnFocusTo?: HTMLElement
+  returnFocusTo?: HTMLElement | (() => HTMLElement | undefined)
   close: () => void
   save: (role: AssignableProjectRole) => void
 }) {
@@ -40,9 +40,10 @@ export function ChangeProjectRoleDialog({
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) close() }}>
       <DialogContent onCloseAutoFocus={(event) => {
-        if (returnFocusTo?.isConnected) {
+        const target = typeof returnFocusTo === "function" ? returnFocusTo() : returnFocusTo
+        if (target?.isConnected) {
           event.preventDefault()
-          returnFocusTo.focus()
+          target.focus()
         }
       }}>
         <DialogHeader>

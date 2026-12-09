@@ -76,6 +76,8 @@ function OrganizationDetail({ id, userId }: { id: string; userId: string }) {
     <PageStagger
       className={cn(
         "flex min-h-0 flex-1 flex-col gap-6",
+        tab === "members" && "w-full min-w-0 max-w-5xl",
+        tab === "access" && "w-full min-w-0 max-w-6xl",
         tab !== "settings" &&
           "h-[calc(100dvh-11rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] md:h-[calc(100dvh-7.25rem)] md:flex-none",
       )}
