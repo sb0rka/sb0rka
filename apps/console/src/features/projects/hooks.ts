@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient, useQueries, type UseQueryOptions } from "@tanstack/react-query"
+import { useQuery, useIsMutating, useMutation, useQueryClient, useQueries, type UseQueryOptions } from "@tanstack/react-query"
 import { useEffect, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "@/features/auth/auth-provider"
@@ -129,9 +129,14 @@ export function useProjectRosters(projectIds: string[]) {
   return useQueries({ queries: projectIds.map(projectMembersOptions) })
 }
 
+export function useProjectMemberActionsPending(projectId: string) {
+  return useIsMutating({ mutationKey: projectMembersKey(projectId), exact: true }) > 0
+}
+
 export function useUpdateProjectMemberRole(projectId: string) {
   const client = useQueryClient()
   return useMutation({
+    mutationKey: projectMembersKey(projectId),
     mutationFn: ({ subjectId, role }: { subjectId: string; role: AssignableProjectRole }) =>
       updateProjectMemberRole(projectId, subjectId, role),
     onSettled: () => client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
@@ -141,6 +146,7 @@ export function useUpdateProjectMemberRole(projectId: string) {
 export function useRemoveProjectMember(projectId: string) {
   const client = useQueryClient()
   return useMutation({
+    mutationKey: projectMembersKey(projectId),
     mutationFn: (subjectId: string) => removeProjectMember(projectId, subjectId),
     onSettled: () => client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
   })

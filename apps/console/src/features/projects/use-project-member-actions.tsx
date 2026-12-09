@@ -1,9 +1,8 @@
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { Pencil, UserRoundMinus } from "lucide-react"
 import { useTranslation } from "react-i18next"
-import { Button, DropdownMenuItem, useToast } from "@sb0rka/ui"
+import { Button, useToast } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
-import { OrganizationActionMenu } from "@/features/organizations/components"
 import type { ProjectMember, ProjectResponse } from "./api"
 import { useRemoveProjectMember, useUpdateProjectMemberRole } from "./hooks"
 import { projectMemberErrorKey } from "./project-member-error"
@@ -17,7 +16,6 @@ export function useProjectMemberActions(project: ProjectResponse) {
   const confirm = useConfirmDialog()
   const { showSuccess, showError } = useToast()
   const [editing, setEditing] = useState<{ subjectId: string; trigger?: HTMLButtonElement } | null>(null)
-  const menuTriggers = useRef(new Map<string, HTMLButtonElement>())
   const update = useUpdateProjectMemberRole(project.public_id)
   const remove = useRemoveProjectMember(project.public_id)
   const busy = update.isPending || remove.isPending
@@ -114,44 +112,5 @@ export function useProjectMemberActions(project: ProjectResponse) {
     }
   }
 
-  function renderActions(
-    member: ProjectMember,
-    name: string,
-    { editRoles, canRevoke }: ProjectMemberPermissions,
-  ) {
-    const canEdit = editRoles.length > 0
-    const subjectId = member.subject_id
-
-    return (
-      <>
-        {(canEdit || canRevoke) && (
-          <OrganizationActionMenu
-            label={t("projects.members.actionsFor", { name, project: project.name })}
-            disabled={busy}
-            triggerRef={(trigger) => {
-              if (trigger) menuTriggers.current.set(subjectId, trigger)
-              else menuTriggers.current.delete(subjectId)
-            }}
-          >
-            {canEdit && (
-              <DropdownMenuItem onSelect={() => setEditing({ subjectId, trigger: menuTriggers.current.get(subjectId) })}>
-                {changeLabel}
-              </DropdownMenuItem>
-            )}
-            {canRevoke && (
-              <DropdownMenuItem
-                className="text-destructive focus:text-destructive"
-                onSelect={() => void revoke(subjectId, name, menuTriggers.current.get(subjectId))}
-              >
-                {revokeLabel}
-              </DropdownMenuItem>
-            )}
-          </OrganizationActionMenu>
-        )}
-        {renderRoleDialog(member, name, editRoles)}
-      </>
-    )
-  }
-
-  return { busy, renderActions, renderInlineActions }
+  return { renderInlineActions }
 }
