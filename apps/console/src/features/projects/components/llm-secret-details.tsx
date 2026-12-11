@@ -10,7 +10,6 @@ import {
   RotateCw,
 } from "lucide-react"
 import {
-  Badge,
   Button,
   Card,
   CardContent,
@@ -35,7 +34,6 @@ import {
   useSecret,
   useSecretModels,
   useSetSecretModels,
-  useUpdateSecretMetadata,
   useUpdateSecretValue,
 } from "../hooks"
 import {
@@ -44,19 +42,16 @@ import {
   mergeCatalogModels,
   sameModelIds,
 } from "../llm-keys-utils"
+import { pickLlmTestPrompt } from "../llm-test-prompts"
 import { LlmKeyQuickstart } from "./llm-key-usage"
 import { LlmKeyTestPanel } from "./llm-key-test-panel"
 import { ModelsTable } from "./models-table"
 import {
   getErrorMessage,
-  normalizeSecretDescription,
   useCopyHint,
 } from "./secret-detail-helpers"
-import { SecretInfo } from "./secret-info"
+import { SecretInfo, SecretInfoLoadError } from "./secret-info"
 import { SecretVersions, listPreviousVersions } from "./secret-version-table"
-
-const MANAGED_PANEL_ID = "llm-key-management-panel"
-const CHECK_PANEL_ID = "llm-key-check-panel"
 
 interface LlmSecretDetailsProps {
   projectId: string
@@ -84,7 +79,6 @@ export function LlmSecretDetails({
 
   const setModels = useSetSecretModels(projectId, secret.public_id)
   const rotateKey = useUpdateSecretValue(projectId)
-  const updateMetadata = useUpdateSecretMetadata(projectId, secret.public_id)
   const revealKey = useRevealSecretValue(projectId, secret.public_id)
   const deleteKey = useDeleteSecret(projectId, secret.public_id)
 
@@ -97,14 +91,13 @@ export function LlmSecretDetails({
   const [isCheckOpen, setIsCheckOpen] = useState(false)
   const [draftModelIds, setDraftModelIds] = useState<Set<string> | null>(null)
   const [selectedTestModelId, setSelectedTestModelId] = useState<string | null>(null)
-  const [testPrompt, setTestPrompt] = useState(() => t("models.dialog.testDefaultPrompt"))
-  const [description, setDescription] = useState(() =>
-    normalizeSecretDescription(secret.description),
-  )
-  const [descriptionFocused, setDescriptionFocused] = useState(false)
+  const [testPrompt, setTestPrompt] = useState("")
 
   const maskedKey = formatKeyDigestPreview(getCurrentLlmKeyDigest(secretQuery.data ?? secret))
   const currentVersionNo = secretQuery.data?.current_version_no ?? secret.current_version_no
+  const apiKeyLabel = currentVersionNo
+    ? `${t("models.dialog.apiKey")} v${currentVersionNo}`
+    : t("models.dialog.apiKey")
   const baseUrl = gateway.data?.base_url
 
   const boundModels = useMemo(() => modelsQuery.data?.models ?? [], [modelsQuery.data])
@@ -129,9 +122,6 @@ export function LlmSecretDetails({
   }, [selectedModelIds, savedModelIds])
 
   const versions = listPreviousVersions(secretQuery.data ?? secret)
-  const versionsErrorMessage = secretQuery.isError
-    ? getErrorMessage(secretQuery.error, t("secrets.versionsError"))
-    : null
   const testableModels = boundModels.filter((model) => Boolean(model.slug))
   const activeTestModel =
     testableModels.find((model) => model.id === selectedTestModelId) ?? testableModels[0]
@@ -153,7 +143,6 @@ export function LlmSecretDetails({
     clearPlaintext()
     setDraftModelIds(null)
     setSelectedTestModelId(null)
-    setTestPrompt(t("models.dialog.testDefaultPrompt"))
   }, [secret.public_id, clearPlaintext, t])
 
   // A rotation issues a new plaintext, so anything revealed for the old one is
@@ -161,10 +150,6 @@ export function LlmSecretDetails({
   useEffect(() => {
     clearPlaintext()
   }, [currentVersionNo, clearPlaintext])
-
-  useEffect(() => {
-    setDescription(normalizeSecretDescription(secretQuery.data?.description))
-  }, [secretQuery.data?.description])
 
   useEffect(() => {
     return () => {
@@ -243,19 +228,6 @@ export function LlmSecretDetails({
     }
   }
 
-  const savedDescription = normalizeSecretDescription(secretQuery.data?.description)
-  const descriptionChanged = description !== savedDescription
-
-  async function saveDescription() {
-    if (!descriptionChanged || updateMetadata.isPending) return
-    try {
-      await updateMetadata.mutateAsync({ description })
-      showSuccess(t("models.keys.descriptionSaved"))
-    } catch (error) {
-      showError(getErrorMessage(error, t("models.keys.descriptionError")))
-    }
-  }
-
   async function handleDelete() {
     if (deleteKey.isPending) return
     const confirmed = await confirm({
@@ -292,14 +264,14 @@ export function LlmSecretDetails({
         <Card className="overflow-hidden">
           <CardContent className="grid grid-cols-1 gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-0">
             <div className="flex min-w-0 flex-col gap-1.5 lg:pr-6">
-              <p className="text-sm font-medium text-foreground">{t("models.dialog.apiKey")}</p>
+              <p className="text-sm font-medium text-foreground">{apiKeyLabel}</p>
               <div className="relative">
                 <div className="flex min-w-0 items-center gap-2">
                   <input
                     type="text"
                     readOnly
                     value={displayedKey}
-                    aria-label={t("models.dialog.apiKey")}
+                    aria-label={apiKeyLabel}
                     autoComplete="off"
                     spellCheck={false}
                     className="h-9 min-w-0 flex-1 cursor-text rounded-md border-0 bg-secondary px-2.5 font-mono text-xs font-semibold text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -326,7 +298,7 @@ export function LlmSecretDetails({
                     title={t(isKeyVisible ? "common.actions.hide" : "common.actions.show")}
                     aria-label={t(isKeyVisible ? "common.actions.hide" : "common.actions.show")}
                   >
-                    {isKeyVisible ? <Eye className="h-4 w-4" aria-hidden /> : <EyeOff className="h-4 w-4" aria-hidden />}
+                    {isKeyVisible ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
                   </Button>
                   <Button
                     type="button"
@@ -346,77 +318,66 @@ export function LlmSecretDetails({
 
             <div className="flex min-w-0 flex-col gap-1.5 lg:pl-6">
               <p className="text-sm font-medium text-foreground">{t("models.dialog.baseUrl")}</p>
-              <div className="flex min-w-0 items-center gap-2">
-                <div className="min-w-0 flex-1">
-                  {baseUrl ? (
-                    <div className="relative">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <input
-                          type="text"
-                          readOnly
-                          value={baseUrl}
-                          aria-label={t("models.dialog.baseUrl")}
-                          autoComplete="off"
-                          spellCheck={false}
-                          className="h-9 min-w-0 flex-1 cursor-text rounded-md border-0 bg-secondary px-2.5 font-mono text-xs text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          className="shrink-0"
-                          onClick={() => void copyUrl(baseUrl)}
-                          title={t("models.dialog.copyUrl")}
-                          aria-label={t("models.dialog.copyUrl")}
-                        >
-                          <Copy className="h-4 w-4" aria-hidden />
-                        </Button>
-                      </div>
-                      <FloatingHint message={copyUrlMessage} placement="bottom" align="end" />
-                    </div>
-                  ) : gateway.isPending ? (
-                    <p role="status" className="flex h-9 items-center text-sm text-muted-foreground">
-                      {t("common.loading")}
-                    </p>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-2" role="alert">
-                      <p className="text-sm text-destructive">{t("models.dialog.gatewayUnavailable")}</p>
-                      <Button type="button" variant="outline" size="sm" onClick={() => void gateway.refetch()}>
-                        {t("models.retry")}
-                      </Button>
-                    </div>
-                  )}
+              {baseUrl ? (
+                <div className="relative">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={baseUrl}
+                      aria-label={t("models.dialog.baseUrl")}
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="h-9 min-w-0 flex-1 cursor-text rounded-md border-0 bg-secondary px-2.5 font-mono text-xs text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="shrink-0"
+                      onClick={() => void copyUrl(baseUrl)}
+                      title={t("models.dialog.copyUrl")}
+                      aria-label={t("models.dialog.copyUrl")}
+                    >
+                      <Copy className="h-4 w-4" aria-hidden />
+                    </Button>
+                  </div>
+                  <FloatingHint message={copyUrlMessage} placement="bottom" align="end" />
                 </div>
-                <div
-                  tabIndex={0}
-                  aria-expanded={isCheckOpen}
-                  aria-controls={CHECK_PANEL_ID}
-                  aria-label={t("models.keys.check")}
-                  onClick={() => setIsCheckOpen((current) => !current)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault()
-                      setIsCheckOpen((current) => !current)
-                    }
-                  }}
-                  className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-input px-2.5 text-sm outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  <span>{t("models.keys.check")}</span>
-                  <ChevronDown
-                    className={cn(
-                      "size-4 text-muted-foreground transition-transform",
-                      isCheckOpen && "rotate-180",
-                    )}
-                    aria-hidden
-                  />
+              ) : gateway.isPending ? (
+                <p role="status" className="flex h-9 items-center text-sm text-muted-foreground">
+                  {t("common.loading")}
+                </p>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2" role="alert">
+                  <p className="text-sm text-destructive">{t("models.dialog.gatewayUnavailable")}</p>
+                  <Button type="button" variant="outline" size="sm" onClick={() => void gateway.refetch()}>
+                    {t("models.retry")}
+                  </Button>
                 </div>
-              </div>
+              )}
               <p className="text-xs text-muted-foreground">{t("models.keys.gatewayHint")}</p>
             </div>
           </CardContent>
-          {isCheckOpen ? (
-            <div id={CHECK_PANEL_ID} className="border-t border-border px-4 py-4 sm:px-6">
-              <div className="grid gap-8 md:grid-cols-2">
+          <details
+            onToggle={(event) => {
+              const isOpen = event.currentTarget.open
+              if (isOpen && !isCheckOpen) setTestPrompt(pickLlmTestPrompt(t))
+              setIsCheckOpen(isOpen)
+            }}
+          >
+            <summary className="flex w-full cursor-pointer list-none items-center justify-between gap-4 border-t border-border px-4 py-4 text-left text-sm font-semibold text-foreground outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:px-6 [&::-webkit-details-marker]:hidden">
+              {t("models.keys.check")}
+              <ChevronDown
+                className={cn(
+                  "size-4 shrink-0 text-muted-foreground motion-safe:transition-transform",
+                  isCheckOpen && "rotate-180",
+                )}
+                aria-hidden
+              />
+            </summary>
+            {isCheckOpen && (
+              <div className="grid gap-8 border-t border-border px-4 py-4 sm:px-6 md:grid-cols-2">
                 <div className="h-full min-h-0 min-w-0">
                   {activeTestModel ? (
                     <LlmKeyTestPanel
@@ -428,6 +389,7 @@ export function LlmSecretDetails({
                       prompt={testPrompt}
                       onPromptChange={setTestPrompt}
                       resolveApiKey={resolveApiKey}
+                      showHeader={false}
                     />
                   ) : (
                     <div className="rounded-lg border border-dashed border-border p-3.5">
@@ -436,111 +398,87 @@ export function LlmSecretDetails({
                     </div>
                   )}
                 </div>
-                <LlmKeyQuickstart
-                  baseUrl={baseUrl}
-                  pending={gateway.isPending}
-                  failed={gateway.isError}
-                  onRetry={() => void gateway.refetch()}
-                  modelSlug={activeTestModel?.slug}
-                  prompt={testPrompt}
-                  resolveApiKey={resolveApiKey}
-                />
+                <div className="hidden md:contents">
+                  <LlmKeyQuickstart
+                    baseUrl={baseUrl}
+                    pending={gateway.isPending}
+                    failed={gateway.isError}
+                    onRetry={() => void gateway.refetch()}
+                    modelSlug={activeTestModel?.slug}
+                    prompt={testPrompt}
+                    resolveApiKey={resolveApiKey}
+                  />
+                </div>
               </div>
-            </div>
-          ) : null}
+            )}
+          </details>
         </Card>
       </SlideIn>
 
       <SlideIn>
         <Card className="overflow-hidden">
-          <div
-            tabIndex={0}
-            aria-expanded={isManagementOpen}
-            aria-controls={MANAGED_PANEL_ID}
-            aria-label={t("models.keys.manageTitle")}
-            onClick={() => setIsManagementOpen((current) => !current)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault()
-                setIsManagementOpen((current) => !current)
-              }
-            }}
-            className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 px-4 py-4 outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-ring sm:px-6"
-          >
-            <KeyRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <div className="flex min-w-0 flex-1 items-center">
-              <p className="min-w-0 text-sm font-semibold text-foreground">
+          <details onToggle={(event) => setIsManagementOpen(event.currentTarget.open)}>
+            <summary className="grid w-full cursor-pointer list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-4 text-left outline-none hover:bg-muted/40 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,auto)_auto] sm:px-6 [&::-webkit-details-marker]:hidden">
+              <KeyRound className="size-4 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 text-sm font-semibold text-foreground">
                 {t("models.keys.manageTitle")}
-              </p>
-              {currentVersionNo ? (
-                <Badge variant="active" className="ml-4 align-text-bottom">
-                  {t("secrets.currentVersion")}: {currentVersionNo}
-                </Badge>
-              ) : null}
-            </div>
-            <p className="min-w-0 text-xs text-muted-foreground">
-              {versions.length > 0
-                ? t("models.keys.manageSummaryVersions", { count: versions.length })
-                : t("models.keys.manageSummary")}
-            </p>
-            <ChevronDown
-              className={cn(
-                "size-4 shrink-0 text-muted-foreground transition-transform",
-                isManagementOpen && "rotate-180",
-              )}
-              aria-hidden
-            />
-          </div>
-
-          {isManagementOpen ? (
-            <div id={MANAGED_PANEL_ID} className="border-t border-border">
-              <SecretInfo
-                secret={secretQuery.data ?? secret}
-                description={description}
-                onDescriptionChange={setDescription}
-                descriptionFocused={descriptionFocused}
-                onDescriptionFocusedChange={setDescriptionFocused}
-                descriptionChanged={descriptionChanged}
-                savePending={updateMetadata.isPending}
-                onSave={() => void saveDescription()}
-                refreshPending={secretQuery.isFetching}
-                onRefresh={() => {
-                  void secretQuery.refetch().then((result) => {
-                    if (result.error) {
-                      showError(getErrorMessage(result.error, t("secrets.refreshError")))
-                    }
-                  })
-                }}
+              </span>
+              <span className="col-start-2 row-start-2 text-xs text-muted-foreground sm:col-start-3 sm:row-start-1 sm:text-right">
+                {versions.length > 0
+                  ? t("models.keys.manageSummaryVersions", { count: versions.length })
+                  : t("models.keys.manageSummary")}
+              </span>
+              <ChevronDown
+                className={cn(
+                  "col-start-3 row-start-1 size-4 text-muted-foreground motion-safe:transition-transform sm:col-start-4",
+                  isManagementOpen && "rotate-180",
+                )}
+                aria-hidden
               />
+            </summary>
 
-              {versionsErrorMessage || versions.length > 0 ? (
+            <div className="border-t border-border">
+              <SecretInfo projectId={projectId} secret={secretQuery.data ?? secret} layout="generic" autoGrowOnMobile />
+
+              {secretQuery.isError && (
+                <div className="border-t border-border">
+                  <SecretInfoLoadError
+                    retryPending={secretQuery.isFetching}
+                    onRetry={() => void secretQuery.refetch()}
+                  />
+                </div>
+              )}
+
+              {isManagementOpen && versions.length > 0 && (
                 <div className="border-t border-border">
                   <SecretVersions
                     projectId={projectId}
                     secretId={secret.public_id}
                     secretName={secret.name}
                     versions={versions}
-                    errorMessage={versionsErrorMessage}
+                    layout="generic"
+                    showDisableAction={false}
                   />
                 </div>
-              ) : null}
+              )}
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-4 sm:px-6">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground">{t("projects.settings.dangerTitle")}</p>
-                  <p className="text-xs text-muted-foreground">{t("secrets.dangerDescription")}</p>
+              <CardHeader className="items-start border-t border-border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                <div className="space-y-2">
+                  <CardTitle className="text-xl">{t("projects.settings.dangerTitle")}</CardTitle>
+                  <CardDescription>{t("secrets.dangerDescription")}</CardDescription>
                 </div>
                 <Button
                   type="button"
+                  className="shrink-0 max-sm:w-full max-sm:min-h-11 max-sm:border-destructive"
                   variant="delete"
                   disabled={deleteKey.isPending}
                   onClick={() => void handleDelete()}
                 >
                   {deleteKey.isPending ? t("common.deleting") : t("secrets.deleteButton")}
                 </Button>
-              </div>
+              </CardHeader>
             </div>
-          ) : null}
+          </details>
         </Card>
       </SlideIn>
 

@@ -30,7 +30,7 @@ export function useCopyHint() {
   useEffect(() => clear, [clear])
 
   const copy = useCallback(
-    async (text: string | undefined) => {
+    async (text: string | undefined, successMessage = t("common.messages.copied")) => {
       if (!text) return
       const show = (next: string, durationMs: number) => {
         if (timeoutRef.current != null) window.clearTimeout(timeoutRef.current)
@@ -42,7 +42,7 @@ export function useCopyHint() {
       }
       try {
         await navigator.clipboard.writeText(text)
-        show(t("common.messages.copied"), 2000)
+        show(successMessage, 2000)
       } catch {
         show(t("common.messages.copyFailed"), 3000)
       }

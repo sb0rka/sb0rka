@@ -1,101 +1,189 @@
-import { Pencil, RefreshCw } from "lucide-react"
+import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Button, Textarea, cn } from "@sb0rka/ui"
+import { Button, Textarea, cn, useToast } from "@sb0rka/ui"
 import { formatDateTime } from "@/lib/format-date"
 import type { SecretResponse } from "../api"
-
-interface SecretInfoProps {
-  secret: SecretResponse | undefined
-  description: string
-  onDescriptionChange: (value: string) => void
-  descriptionFocused: boolean
-  onDescriptionFocusedChange: (focused: boolean) => void
-  descriptionChanged: boolean
-  savePending: boolean
-  onSave: () => void
-  refreshPending: boolean
-  onRefresh: () => void
-}
+import { useUpdateSecretMetadata } from "../hooks"
+import { getErrorMessage, normalizeSecretDescription } from "./secret-detail-helpers"
 
 export function SecretInfo({
+  projectId,
   secret,
-  description,
-  onDescriptionChange,
-  descriptionFocused,
-  onDescriptionFocusedChange,
-  descriptionChanged,
-  savePending,
-  onSave,
-  refreshPending,
-  onRefresh,
-}: SecretInfoProps) {
+  layout = "compact",
+  autoGrowOnMobile = false,
+}: {
+  projectId: string
+  secret: SecretResponse
+  layout?: "compact" | "generic"
+  autoGrowOnMobile?: boolean
+}) {
   const { t } = useTranslation()
-  const creatorId = secret?.created_by_subject_id
-  const creatorKind = secret?.created_by_subject_kind
-  const creatorTitle = creatorId ? `${creatorKind ? `${creatorKind} ` : ""}${creatorId}` : "—"
-  const creatorLabel = creatorId ? `${creatorKind ? `${creatorKind} ` : ""}${creatorId.slice(0, 12)}...` : "—"
+  const { showSuccess, showError } = useToast()
+  const updateMetadata = useUpdateSecretMetadata(projectId, secret.public_id)
+  const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null)
+  const descriptionLabelId = useId()
+  const savedDescription = normalizeSecretDescription(secret.description)
+  const description = descriptionDraft ?? savedDescription
+  const isGeneric = layout === "generic"
+  const creator = [secret.created_by_subject_kind, secret.created_by_subject_id]
+    .filter(Boolean)
+    .join(" ")
+
+  async function saveDescription() {
+    if (descriptionDraft === null || updateMetadata.isPending) {
+      return
+    }
+    if (descriptionDraft === savedDescription) {
+      setDescriptionDraft(null)
+      return
+    }
+
+    try {
+      await updateMetadata.mutateAsync({ description: descriptionDraft })
+      setDescriptionDraft(null)
+      showSuccess(t("secrets.updateDescriptionSuccess"))
+    } catch (error) {
+      showError(getErrorMessage(error, t("secrets.updateDescriptionError")))
+    }
+  }
+
+  const creatorField = <InfoField label={t("secrets.createdBy")} value={creator || "—"} truncate />
+  const dates = [
+    {
+      label: t("common.labels.createdAt"),
+      value: formatDateTime(secret.created_at),
+      genericClassName: "sm:col-start-1",
+    },
+    {
+      label: t("common.labels.updatedAt"),
+      value: formatDateTime(secret.updated_at),
+      compactClassName: "xl:col-start-3 xl:row-start-2",
+    },
+    {
+      label: t("secrets.scheduledDestroyAt"),
+      value: secret.scheduled_destroy_at
+        ? formatDateTime(secret.scheduled_destroy_at)
+        : t("secrets.destroyNotScheduled"),
+      compactClassName: "xl:col-start-2 xl:row-start-2",
+    },
+  ]
 
   return (
-    <div className="grid grid-cols-1 items-stretch gap-4 px-4 py-4 md:grid-cols-2 sm:gap-x-6 sm:p-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,0.6fr)_minmax(0,0.9fr)_minmax(0,0.8fr)] lg:gap-x-6">
-      <div className="col-start-1 row-start-1 row-span-2 flex h-full min-h-0 min-w-0 flex-col gap-1.5">
-        <p className="text-sm font-medium text-foreground">{t("secrets.secretDescription")}</p>
+    <div className={cn(
+      "grid px-4 py-4 sm:p-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
+      isGeneric && "max-w-6xl gap-4 lg:gap-6",
+    )}>
+      <div className={cn(
+        "min-w-0",
+        isGeneric ? "max-w-md lg:flex lg:flex-col" : "lg:pr-6",
+        autoGrowOnMobile && "max-md:grid max-md:grid-cols-[minmax(0,1fr)]",
+      )}>
+        <label htmlFor={descriptionLabelId} className="block text-sm font-medium text-foreground">
+          {t("secrets.secretDescription")}
+        </label>
         <Textarea
-          rows={1}
+          id={descriptionLabelId}
+          rows={isGeneric ? 1 : 3}
+          placeholder={t("secrets.addDescription")}
           value={description}
-          onChange={(event) => onDescriptionChange(event.target.value)}
-          onFocus={() => onDescriptionFocusedChange(true)}
-          onBlur={() => onDescriptionFocusedChange(false)}
-          placeholder={descriptionFocused ? undefined : t("common.notAvailable")}
-          title={description.trim() || undefined}
-          aria-label={t("secrets.secretDescription")}
-          className="min-h-0 flex-1 resize-none overflow-y-auto whitespace-pre-wrap break-words px-3 py-2 text-sm leading-5 text-muted-foreground md:text-sm [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+          readOnly={updateMetadata.isPending}
+          aria-busy={updateMetadata.isPending}
+          onChange={(event) => setDescriptionDraft(event.target.value)}
+          onBlur={() => void saveDescription()}
+          className={cn(
+            "mt-2 resize-y",
+            isGeneric && "min-h-0 py-2.5 lg:grow",
+            autoGrowOnMobile && "max-md:col-start-1 max-md:row-start-2 max-md:resize-none max-md:self-stretch",
+          )}
         />
+        {/* The hidden copy sizes the shared grid row and counts trailing blank lines. */}
+        {autoGrowOnMobile ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none invisible col-start-1 row-start-2 mt-2 whitespace-pre-wrap break-words border border-transparent px-3 py-2.5 text-base md:hidden"
+          >
+            {description}{" "}
+          </div>
+        ) : null}
       </div>
-      <InfoField label={t("secrets.payloadKind")} value={secret?.payload_kind || "—"} />
-      <InfoField label={t("secrets.createdBy")} value={creatorLabel} title={creatorTitle} />
-      <InfoField label={t("common.labels.createdAt")} value={formatDateTime(secret?.created_at)} />
-      <div className="flex min-w-0 items-center gap-2 self-end">
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="shrink-0"
-          disabled={!descriptionChanged || savePending}
-          onClick={onSave}
-          title={t("secrets.updateDescription")}
-          aria-label={t("secrets.updateDescription")}
-        >
-          <Pencil className="h-4 w-4" />
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="shrink-0"
-          disabled={refreshPending}
-          onClick={onRefresh}
-          title={t("secrets.refresh")}
-          aria-label={t("secrets.refresh")}
-        >
-          <RefreshCw className={cn("h-4 w-4", refreshPending && "animate-spin")} aria-hidden />
-        </Button>
+
+      <div className="min-w-0">
+        <dl className={cn(
+          "grid grid-cols-2 content-start gap-4",
+          isGeneric
+            ? "sm:grid-cols-3"
+            : "mt-4 border-t border-border pt-4 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.2fr)]",
+        )}>
+          {isGeneric && creatorField}
+          <InfoField label={t("secrets.payloadKind")} value={secret.payload_kind || "—"} />
+          {!isGeneric && creatorField}
+          {dates.map(({ label, value, genericClassName, compactClassName }) => (
+            <InfoField
+              key={label}
+              label={label}
+              value={value}
+              className={isGeneric ? cn("hidden sm:block", genericClassName) : compactClassName}
+            />
+          ))}
+        </dl>
+
+        {isGeneric && (
+          <table className="mt-3 w-full text-sm sm:hidden">
+            <tbody className="divide-y divide-border">
+              {dates.map(({ label, value }) => (
+                <tr key={label}>
+                  <th scope="row" className="py-2 pr-3 text-left align-top font-medium text-foreground">
+                    {label}
+                  </th>
+                  <td className="py-2 text-right align-top tabular-nums text-muted-foreground">{value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
-      <InfoField
-        label={t("secrets.scheduledDestroyAt")}
-        value={formatDateTime(secret?.scheduled_destroy_at)}
-      />
-      <InfoField label={t("common.labels.updatedAt")} value={formatDateTime(secret?.updated_at)} />
     </div>
   )
 }
 
-function InfoField({ label, value, title }: { label: string; value: string; title?: string }) {
+function InfoField({
+  label,
+  value,
+  className,
+  truncate,
+}: {
+  label: string
+  value: string
+  className?: string
+  truncate?: boolean
+}) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <p className="truncate text-sm font-medium text-foreground">{label}</p>
-      <p className="truncate text-sm leading-5 text-muted-foreground" title={title ?? value}>
+    <div className={cn("min-w-0 space-y-1.5", className)}>
+      <dt className="text-sm font-medium text-foreground">{label}</dt>
+      <dd
+        className={cn("text-sm leading-5 text-muted-foreground", truncate && "truncate")}
+        title={truncate ? value : undefined}
+      >
         {value}
-      </p>
+      </dd>
+    </div>
+  )
+}
+
+export function SecretInfoLoadError({
+  retryPending,
+  onRetry,
+}: {
+  retryPending: boolean
+  onRetry: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 sm:px-6">
+      <p role="alert" className="text-sm text-destructive">{t("secrets.detailsLoadError")}</p>
+      <Button type="button" variant="outline" size="sm" disabled={retryPending} onClick={onRetry}>
+        {retryPending ? t("common.loading") : t("secrets.retry")}
+      </Button>
     </div>
   )
 }

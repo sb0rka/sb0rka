@@ -153,10 +153,12 @@ export function DatasheetDetails({
   model,
   detailsId,
   hasLeadingColumn = true,
+  flush = false,
 }: {
   model: LLMModel
   detailsId?: string
   hasLeadingColumn?: boolean
+  flush?: boolean
 }) {
   const { t } = useTranslation()
   const context = model.specifications?.limit?.context
@@ -166,7 +168,8 @@ export function DatasheetDetails({
     <div
       id={detailsId}
       className={cn(
-        "relative grid grid-cols-1 gap-x-8 gap-y-4 border-t border-border/50 bg-muted/25 px-4 py-4 before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-foreground/25 md:grid-cols-3 md:pr-[calc(2.5rem+1rem)]",
+        "relative grid grid-cols-1 gap-x-8 gap-y-4 border-t border-border/50 bg-muted/25 py-4 before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-foreground/25 md:grid-cols-3 md:pr-[calc(2.5rem+1rem)]",
+        flush ? "px-0" : "px-4",
         hasLeadingColumn ? "md:pl-[calc(2.5rem+1rem)]" : "md:pl-4",
       )}
     >

@@ -258,7 +258,7 @@ function useMobileNavItems(): MobileNavItem[] {
       isActive: activeTab === "models",
     },
     {
-      labelKey: "tabs.databases",
+      labelKey: "tabs.databasesShort",
       icon: Database,
       href: `/projects/${projectId}?tab=databases`,
       isActive: databasesEnabled && isDatabasesActive,
@@ -290,7 +290,10 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
 
   return (
     <>
-      <header className="fixed inset-x-0 top-0 z-40 border-b border-border bg-[var(--mobile-chrome-bg)] px-4 pt-[max(env(safe-area-inset-top),0.75rem)]">
+      <header
+        data-toast-anchor
+        className="fixed inset-x-0 top-0 z-40 border-b border-border bg-[var(--mobile-chrome-bg)] px-4 pt-[max(env(safe-area-inset-top),0.75rem)]"
+      >
         <div className="flex h-12 items-center justify-between gap-3">
           {title ? (
             <div className="flex min-w-0 flex-1 items-center gap-2">

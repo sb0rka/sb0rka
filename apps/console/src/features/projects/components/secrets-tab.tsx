@@ -152,7 +152,7 @@ export function SecretsTab({
       className={cn(
         "flex flex-col gap-6 data-[state=inactive]:hidden",
         isListView &&
-          "h-[calc(100dvh-11rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] min-h-0 overflow-hidden md:h-[calc(100dvh-7.25rem)]",
+          "h-[calc(100dvh-14.25rem-env(safe-area-inset-top,0px)-max(env(safe-area-inset-bottom),0.75rem))] min-h-0 overflow-hidden md:h-[calc(100dvh-7.25rem)]",
       )}
     >
       <PageStagger
@@ -162,13 +162,13 @@ export function SecretsTab({
         )}
       >
         {openedSecret ? null : (
-          <SlideIn className="shrink-0 flex flex-col gap-1">
+          <SlideIn className="shrink-0 flex flex-col gap-1 max-md:sr-only">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-2xl font-semibold tracking-tight">{t("secrets.title")}</h2>
               <Button
                 type="button"
                 size="icon"
-                className="size-9 shrink-0 rounded-xl md:h-9 md:w-auto md:rounded-md md:px-4"
+                className="size-9 shrink-0 rounded-xl max-md:hidden md:h-9 md:w-auto md:rounded-md md:px-4"
                 onClick={() => setIsCreateDialogOpen(true)}
                 aria-label={t("secrets.create")}
               >
@@ -176,7 +176,7 @@ export function SecretsTab({
                 <span className="hidden md:inline">{t("secrets.create")}</span>
               </Button>
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground max-md:hidden">
               {t("secrets.description")}
             </p>
           </SlideIn>
@@ -187,7 +187,7 @@ export function SecretsTab({
             className={cn(
               openedSecret
                 ? "overflow-visible border-0 shadow-none"
-                : "flex h-0 min-h-0 flex-1 flex-col overflow-hidden",
+                : "flex h-0 min-h-0 flex-1 flex-col overflow-hidden max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none",
             )}
           >
             <CardContent className={cn("p-0", isListView && "flex h-0 min-h-0 flex-1 flex-col")}>
@@ -215,6 +215,27 @@ export function SecretsTab({
           </Card>
         </SlideIn>
       </PageStagger>
+
+      {isListView ? (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[calc(max(env(safe-area-inset-bottom),0.75rem)+9.375rem)] md:hidden">
+          <div
+            aria-hidden
+            className="absolute inset-0"
+            style={{
+              backgroundImage:
+                "linear-gradient(to top, var(--background) 0, var(--background) calc(100% - 2rem), transparent 100%)",
+            }}
+          />
+          <Button
+            type="button"
+            className="pointer-events-auto absolute inset-x-3 bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+4.375rem)] h-12 rounded-xl px-3"
+            onClick={() => setIsCreateDialogOpen(true)}
+          >
+            <Plus className="mr-2 size-4 shrink-0" aria-hidden />
+            {t("secrets.create")}
+          </Button>
+        </div>
+      ) : null}
 
       <Dialog open={isCreateDialogOpen} onOpenChange={handleCreateDialogOpenChange}>
         <DialogContent>

@@ -36,6 +36,7 @@ import {
   mergeCatalogModels,
   sameModelIds,
 } from "../llm-keys-utils"
+import { pickLlmTestPrompt } from "../llm-test-prompts"
 import { LlmKeyQuickstart } from "./llm-key-usage"
 import { LlmKeyTestPanel } from "./llm-key-test-panel"
 import { ModelsTable } from "./models-table"
@@ -131,7 +132,7 @@ export function LlmKeyDetails({
   const cachedSecretRef = useRef<string | null>(null)
   const [draftModelIds, setDraftModelIds] = useState<Set<string> | null>(null)
   const [selectedTestModelId, setSelectedTestModelId] = useState<string | null>(null)
-  const [testPrompt, setTestPrompt] = useState(() => t("models.dialog.testDefaultPrompt"))
+  const [testPrompt, setTestPrompt] = useState(() => pickLlmTestPrompt(t))
 
   const secret = secretQuery.data
   const isKey = secret ? isLlmKeySecret(secret) : false
@@ -153,7 +154,6 @@ export function LlmKeyDetails({
     cachedSecretRef.current = null
     setDraftModelIds(null)
     setSelectedTestModelId(null)
-    setTestPrompt(t("models.dialog.testDefaultPrompt"))
     return () => {
       cachedSecretRef.current = null
     }
