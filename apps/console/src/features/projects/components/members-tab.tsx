@@ -11,15 +11,15 @@ import { isOrganizationProject } from "../project-ownership"
 import { AddProjectMemberDialog } from "./add-project-member-dialog"
 import { ProjectAccessTable } from "./project-access-table"
 
-export function MembersTab({ project }: { project: ProjectResponse }) {
+export function MembersTab({ project, isMobile }: { project: ProjectResponse; isMobile: boolean }) {
   return (
     <TabsContent value="members" className="data-[state=inactive]:hidden">
-      <ProjectMembers project={project} />
+      <ProjectMembers project={project} isMobile={isMobile} />
     </TabsContent>
   )
 }
 
-function ProjectMembers({ project }: { project: ProjectResponse }) {
+function ProjectMembers({ project, isMobile }: { project: ProjectResponse; isMobile: boolean }) {
   const { t } = useTranslation()
   const { user } = useAuth()
   const [adding, setAdding] = useState(false)
@@ -65,6 +65,7 @@ function ProjectMembers({ project }: { project: ProjectResponse }) {
         userId={user?.id}
         memberFilter={memberFilter}
         onMemberFilterChange={setMemberFilter}
+        actionsAboveFilters={isMobile && canAdd}
         toolbarActions={
           <>
             {organization.isError && (
@@ -77,7 +78,7 @@ function ProjectMembers({ project }: { project: ProjectResponse }) {
             )}
             {canAdd && (
               <Button className="ml-auto" disabled={!organization.isSuccess || busy} onClick={() => setAdding(true)}>
-                {t("projects.members.add")}
+                {t("organizations.projectAccess.grantShort")}
               </Button>
             )}
           </>

@@ -80,6 +80,7 @@ interface ProjectAccessTableProps {
   selectedProjectId?: string
   projectFilter?: ReactNode
   projectFilterId?: string
+  actionsAboveFilters?: boolean
   toolbarActions?: ReactNode
 }
 
@@ -94,6 +95,7 @@ export function ProjectAccessTable({
   selectedProjectId,
   projectFilter,
   projectFilterId,
+  actionsAboveFilters = false,
   toolbarActions,
 }: ProjectAccessTableProps) {
   const { t, i18n } = useTranslation()
@@ -174,10 +176,11 @@ export function ProjectAccessTable({
             "max-[360px]:[&>div>button]:px-1.5 max-[360px]:[&>div>button]:text-xs",
           ],
         )}>
+          {actionsAboveFilters && toolbarActions}
           {projectFilter && (
             <div className={cn("min-w-0", isList ? "w-full" : "w-60")}>{projectFilter}</div>
           )}
-          <div className={cn("min-w-0", isList ? "w-full" : "w-60")}>
+          <div className={cn("min-w-0", isList || actionsAboveFilters ? "w-full" : "w-60")}>
             <OptionMenu
               id={memberFilterId}
               label={t("organizations.access.filterByMember")}
@@ -187,7 +190,7 @@ export function ProjectAccessTable({
               onChange={onMemberFilterChange}
             />
           </div>
-          {toolbarActions}
+          {!actionsAboveFilters && toolbarActions}
         </div>
       )}
       headings={
