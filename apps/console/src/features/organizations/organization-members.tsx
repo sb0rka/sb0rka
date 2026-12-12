@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from "react"
-import { KeyRound, LogOut, Pencil, UserRoundMinus, type LucideIcon } from "lucide-react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
+import { Ellipsis } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import {
   Badge,
   Button,
+  Card,
+  CardContent,
   cn,
   Dialog,
   DialogContent,
@@ -12,10 +14,18 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   Label,
+  ScrollArea,
+  ScrollBar,
   useToast,
 } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
+import { SlideIn } from "@/components/motion/page-entrance"
 import { useProjectRosters, useProjects } from "@/features/projects/hooks"
 import { formatDateTime } from "@/lib/format-date"
 import {
@@ -38,11 +48,14 @@ import {
 } from "./hooks"
 import { focusMemberFilterAfterRemoval, memberActionFocusTarget } from "./member-action-focus"
 import { MobileMemberRow } from "./mobile-member-row"
-import { OrganizationTable } from "./organization-table"
 import { projectsAvailableToGrant, projectsWithAssignableRoles } from "./project-access-eligibility"
 import { organizationsRoute } from "./routes"
-import { useMemberTableLayout } from "./use-member-table-layout"
 import { isOrganizationUnavailable, useOrganizationWrite } from "./use-organization-write"
+
+const MEMBERS_TABLE_GRID_CLASS =
+  "grid w-full grid-cols-[minmax(0,40%)_minmax(0,18%)_minmax(0,18%)_minmax(0,24%)] items-stretch"
+const MEMBERS_TABLE_GRID_WITH_ACTIONS_CLASS =
+  "grid w-full grid-cols-[minmax(0,38%)_minmax(0,18%)_minmax(0,16%)_minmax(0,22%)_minmax(3rem,6%)] items-stretch"
 
 const memberName = (member: OrganizationMember) =>
   member.username || member.email || member.user_id
@@ -67,11 +80,11 @@ function canChangeRole(
 
 export function OrganizationMembers({ id, userId }: { id: string; userId: string }) {
   const { t } = useTranslation()
-  const { containerRef, tier, isList, showMetadataColumns, showActionLabels, spacious } = useMemberTableLayout("members")
-  const metaText = spacious ? "text-sm" : "text-xs"
   const navigate = useNavigate()
   const confirm = useConfirmDialog()
   const { showSuccess } = useToast()
+  const headerRef = useRef<HTMLDivElement>(null)
+  const viewportRef = useRef<HTMLDivElement>(null)
   const membersQuery = useOrganizationMembers(id)
   const changeRole = useChangeOrganizationRole(id)
   const removeMember = useRemoveOrganizationMember(id)
@@ -86,6 +99,19 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
   const projects = projectList.data?.projects.filter((project) => project.owner_subject_id === id) ?? []
   const rosters = useProjectRosters(projects.map((project) => project.public_id))
 
+  const memberCount = membersQuery.data?.members.length ?? 0
+  useEffect(() => {
+    const viewport = viewportRef.current
+    const header = headerRef.current
+    if (!viewport || !header) return
+    const sync = () => {
+      header.style.transform = `translateX(-${viewport.scrollLeft}px)`
+    }
+    sync()
+    viewport.addEventListener("scroll", sync, { passive: true })
+    return () => viewport.removeEventListener("scroll", sync)
+  }, [memberCount, roleFilter])
+
   if (membersQuery.isPending) return <OrganizationStatus loading />
   if (membersQuery.isError) {
     return (
@@ -99,6 +125,12 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
   const members = membersQuery.data.members
   const actorRole = members.find((member) => member.user_id === userId)?.role
   const ownerCount = members.filter((member) => member.role === "owner").length
+  const roleCounts: Record<"" | OrganizationRole, number> = {
+    "": members.length,
+    owner: ownerCount,
+    admin: members.filter((member) => member.role === "admin").length,
+    member: members.filter((member) => member.role === "member").length,
+  }
   const visibleMembers = roleFilter
     ? members.filter((member) => member.role === roleFilter)
     : members
@@ -122,9 +154,13 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
     removable: canRemove(member),
     grantable: projectsAvailableToGrant(manageableProjects, member.user_id, userId).length > 0,
   }))
-  const hasActions = rows.some(({ removable, grantable }) => removable || grantable)
+  const hasActions = rows.some(({ editable, removable, grantable }) => editable || removable || grantable)
+  const gridClass = hasActions ? MEMBERS_TABLE_GRID_WITH_ACTIONS_CLASS : MEMBERS_TABLE_GRID_CLASS
+  const emptyMessage = visibleMembers.length === 0
+    ? t(members.length ? "organizations.noResults" : "organizations.members.empty")
+    : undefined
 
-  async function remove(member: OrganizationMember, trigger: HTMLButtonElement, mobile = false) {
+  async function remove(member: OrganizationMember, trigger: HTMLButtonElement) {
     const isSelf = member.user_id === userId
     const focusTarget = () => memberActionFocusTarget(trigger, roleFilterId)
     const confirmed = await confirm({
@@ -138,16 +174,16 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
       ),
       confirmText: t(isSelf
         ? "organizations.members.leave"
-        : mobile ? "organizations.members.removeFromOrganization" : "organizations.members.remove"),
+        : "organizations.members.removeFromOrganization"),
       confirmVariant: "destructive",
-      returnFocusTo: mobile ? focusTarget : trigger,
+      returnFocusTo: focusTarget,
     })
     if (!confirmed) return
     const result = await run(() => removeMember.mutateAsync(member.user_id))
     if (!result.ok) return
     showSuccess(t(isSelf ? "organizations.members.left" : "organizations.members.removed"))
     if (isSelf) navigate(organizationsRoute, { replace: true })
-    else if (mobile) focusMemberFilterAfterRemoval(trigger, roleFilterId)
+    else focusMemberFilterAfterRemoval(trigger, roleFilterId)
   }
 
   async function saveRole(member: OrganizationMember, role: AssignableOrganizationRole) {
@@ -158,208 +194,223 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
     showSuccess(t("organizations.members.roleChanged"))
   }
 
+  function memberActions(
+    member: OrganizationMember,
+    editable: boolean,
+    grantable: boolean,
+    removable: boolean,
+  ): MemberMenuAction[] {
+    const isSelf = member.user_id === userId
+    return [
+      ...(editable ? [{
+        label: t("organizations.members.changeRole"),
+        disabled: isWriting,
+        select: (trigger: HTMLButtonElement) => setRowDialog({ kind: "edit", userId: member.user_id, trigger }),
+      }] : []),
+      ...(grantable ? [{
+        label: t("organizations.projectAccess.grant"),
+        disabled: isWriting,
+        select: (trigger: HTMLButtonElement) => setRowDialog({ kind: "grant", userId: member.user_id, trigger }),
+      }] : []),
+      ...(removable ? [{
+        label: t(isSelf ? "organizations.members.leave" : "organizations.members.removeFromOrganization"),
+        disabled: isWriting,
+        destructive: true,
+        select: (trigger: HTMLButtonElement) => void remove(member, trigger),
+      }] : []),
+    ]
+  }
+
   return (
     <>
-      <OrganizationTable
-        label={t("organizations.tabs.members")}
-        grouped
-        containerRef={containerRef}
-        layoutTier={tier}
-        spacious={spacious}
-        mobileList={isList ? (
-          <ul aria-label={t("organizations.tabs.members")} className="divide-y divide-border border-t border-border">
-            {rows.map(({ member, editable, removable, grantable }) => {
-              const name = memberName(member)
-              const isSelf = member.user_id === userId
-              return (
-                <MobileMemberRow
-                  key={member.user_id}
-                  name={name}
-                  email={member.email}
-                  selfLabel={isSelf ? t("organizations.access.you") : undefined}
-                  role={<Badge className="shrink-0 whitespace-nowrap">{t("organizations.roles." + member.role)}</Badge>}
-                  actionLabel={t("organizations.members.actionsFor", { name })}
-                  actions={[
-                    {
-                      label: t("organizations.members.details"),
-                      select: (trigger) => setRowDialog({ kind: "details", userId: member.user_id, trigger }),
-                    },
-                    ...(editable ? [{
-                      label: t("organizations.members.changeRole"),
-                      disabled: isWriting,
-                      select: (trigger: HTMLButtonElement) => setRowDialog({ kind: "edit", userId: member.user_id, trigger }),
-                    }] : []),
-                    ...(grantable ? [{
-                      label: t("organizations.projectAccess.grant"),
-                      disabled: isWriting,
-                      select: (trigger: HTMLButtonElement) => setRowDialog({ kind: "grant", userId: member.user_id, trigger }),
-                    }] : []),
-                    ...(removable ? [{
-                      label: t(isSelf ? "organizations.members.leave" : "organizations.members.removeFromOrganization"),
-                      disabled: isWriting,
-                      destructive: true,
-                      select: (trigger: HTMLButtonElement) => void remove(member, trigger, true),
-                    }] : []),
-                  ]}
-                />
-              )
-            })}
-          </ul>
-        ) : undefined}
-        filter={
-          <div className="flex flex-wrap items-center gap-3">
-            <div className={cn("min-w-0", isList ? "w-full" : "w-60")}>
-              <OptionMenu
-                id={roleFilterId}
-                label={t("organizations.members.role")}
-                value={roleFilter}
-                onChange={setRoleFilter}
-                options={[
-                  { value: "", label: t("organizations.members.allRoles") },
-                  ...organizationRoles.map((role) => ({
-                    value: role,
-                    label: t("organizations.roles." + role),
-                  })),
-                ]}
-              />
-            </div>
-            {projectAccessError && (
-              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
-                {t("organizations.projectAccess.loadError")}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={(projectList.isError && projectList.isFetching) || failedRosters.some((roster) => roster.isFetching)}
-                  onClick={retryProjectAccess}
-                >
-                  {t("organizations.retry")}
-                </Button>
-              </div>
-            )}
-          </div>
-        }
-        headings={
-          <>
-            <th scope="col">{t("organizations.members.account")}</th>
-            <th scope="col" className={showMetadataColumns ? "w-[1%] whitespace-nowrap" : "w-40"}>
-              {t("organizations.members.role")}
-            </th>
-            {showMetadataColumns && (
-              <th scope="col" className={cn("w-[1%] whitespace-nowrap", metaText)}>
-                {t("organizations.members.type")}
-              </th>
-            )}
-            {showMetadataColumns && (
-              <th scope="col" className={cn("w-[1%] whitespace-nowrap", metaText)}>
-                {t("organizations.members.joined")}
-              </th>
-            )}
-            {hasActions && (
-              <th scope="col" className={showActionLabels ? "w-[1%] whitespace-nowrap" : "w-28"}>
-                <span className="sr-only">{t("organizations.members.actions")}</span>
-              </th>
-            )}
-          </>
-        }
-        emptyMessage={
-          visibleMembers.length === 0
-            ? t(members.length ? "organizations.noResults" : "organizations.members.empty")
-            : undefined
-        }
-      >
-        <tbody>
-          {!isList && rows.map(({ member, editable, removable, grantable }) => {
-            const name = memberName(member)
-            const email = member.email
-            const isSelf = member.user_id === userId
-            const kind = member.username
-              ? t("organizations.members.types.user")
-              : t("common.notAvailable")
-            const role = t("organizations.roles." + member.role)
-            const joined = formatDateTime(member.created_at)
-            const removeLabel = t(isSelf ? "organizations.members.leave" : "organizations.members.remove")
-            return (
-              <tr key={member.user_id}>
-                <td className={cn(!showMetadataColumns && "overflow-hidden")}>
-                  <div className={cn("flex flex-wrap items-center gap-1.5", showMetadataColumns && "max-w-xs")}>
-                    <span
-                      className={name === email ? "min-w-0 truncate" : "min-w-0 [overflow-wrap:anywhere]"}
-                      title={name === email ? email : undefined}
+      <SlideIn className="flex h-0 min-h-0 w-full flex-1 flex-col">
+        <Card className="flex h-0 min-h-0 w-full flex-1 flex-col overflow-hidden max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none">
+          <CardContent className="flex h-0 min-h-0 w-full flex-1 flex-col p-0">
+            <div className="flex shrink-0 flex-col gap-2 pb-3 md:p-6 md:pb-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="hidden md:contents">
+                  <MemberRoleFilter
+                    value={roleFilter}
+                    counts={roleCounts}
+                    onChange={setRoleFilter}
+                  />
+                </div>
+                <div className="w-full min-w-0 md:hidden">
+                  <OptionMenu
+                    id={roleFilterId}
+                    label={t("organizations.members.role")}
+                    value={roleFilter}
+                    onChange={setRoleFilter}
+                    options={[
+                      { value: "", label: t("organizations.members.allRoles") },
+                      ...organizationRoles.map((role) => ({
+                        value: role,
+                        label: t("organizations.roles." + role),
+                      })),
+                    ]}
+                  />
+                </div>
+                {projectAccessError && (
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
+                    {t("organizations.projectAccess.loadError")}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={(projectList.isError && projectList.isFetching) || failedRosters.some((roster) => roster.isFetching)}
+                      onClick={retryProjectAccess}
                     >
-                      {name}
-                    </span>
-                    {isSelf && (
-                      <span className="text-xs text-muted-foreground">{t("organizations.access.you")}</span>
-                    )}
+                      {t("organizations.retry")}
+                    </Button>
                   </div>
-                  {email && email !== name && (
-                    <p className={cn("truncate text-xs text-muted-foreground", showMetadataColumns && "max-w-xs")} title={email}>{email}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex h-0 min-h-0 w-full flex-1 flex-col overflow-hidden md:px-6 md:pb-6">
+              <div className="flex h-0 min-h-0 w-full flex-1 flex-col overflow-hidden md:hidden">
+                <ScrollArea className="h-0 min-h-0 w-full flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]>div]:w-full">
+                  {emptyMessage ? (
+                    <p className="py-8 text-sm text-muted-foreground">{emptyMessage}</p>
+                  ) : (
+                    <ul aria-label={t("organizations.tabs.members")} className="w-full divide-y divide-border border-t border-border">
+                      {rows.map(({ member, editable, removable, grantable }) => {
+                        const name = memberName(member)
+                        const isSelf = member.user_id === userId
+                        return (
+                          <MobileMemberRow
+                            key={member.user_id}
+                            name={name}
+                            email={member.email}
+                            selfLabel={isSelf ? t("organizations.access.you") : undefined}
+                            role={<Badge className="shrink-0 whitespace-nowrap">{t("organizations.roles." + member.role)}</Badge>}
+                            actionLabel={t("organizations.members.actionsFor", { name })}
+                            actions={[
+                              {
+                                label: t("organizations.members.details"),
+                                select: (trigger) => setRowDialog({ kind: "details", userId: member.user_id, trigger }),
+                              },
+                              ...memberActions(member, editable, grantable, removable),
+                            ]}
+                          />
+                        )
+                      })}
+                    </ul>
                   )}
-                  {!showMetadataColumns && (
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                      {kind}
-                      <span aria-hidden> · </span>
-                      <time dateTime={member.created_at} className="tabular-nums">{joined}</time>
-                    </p>
-                  )}
-                </td>
-                <td className={cn(showMetadataColumns && "whitespace-nowrap")}>
-                  <div className="flex w-max max-w-full items-center gap-x-1">
-                    <Badge className="shrink-0 whitespace-nowrap">
-                      {role}
-                    </Badge>
-                    {editable && (
-                      <MemberRowAction
-                        icon={Pencil}
-                        label={t("organizations.members.changeRole")}
-                        accessibleLabel={t("organizations.members.changeRoleTitle", { name })}
-                        disabled={isWriting}
-                        showLabel={showActionLabels}
-                        onClick={(trigger) => setRowDialog({ kind: "edit", userId: member.user_id, trigger })}
-                      />
+                </ScrollArea>
+              </div>
+
+              <div className="hidden h-0 min-h-0 flex-1 flex-col md:flex" role="table" aria-label={t("organizations.tabs.members")}>
+                <div className="shrink-0 overflow-hidden" role="rowgroup">
+                  <div
+                    ref={headerRef}
+                    role="row"
+                    className={cn(
+                      gridClass,
+                      "w-full min-w-[720px] border-b border-border bg-card text-sm font-medium text-muted-foreground",
                     )}
-                  </div>
-                </td>
-                {showMetadataColumns && (
-                  <td className={cn("whitespace-nowrap text-muted-foreground", metaText)}>{kind}</td>
-                )}
-                {showMetadataColumns && (
-                  <td className={cn("whitespace-nowrap tabular-nums text-muted-foreground", metaText)}>
-                    <time dateTime={member.created_at}>{joined}</time>
-                  </td>
-                )}
-                {hasActions && (
-                  <td>
-                    <div className="flex items-center justify-end gap-1">
-                      {grantable && (
-                        <MemberRowAction
-                          icon={KeyRound}
-                          label={t("organizations.projectAccess.grantShort")}
-                          accessibleLabel={t("organizations.projectAccess.grantFor", { name })}
-                          disabled={isWriting}
-                          showLabel={showActionLabels}
-                          onClick={(trigger) => setRowDialog({ kind: "grant", userId: member.user_id, trigger })}
-                        />
-                      )}
-                      {removable && (
-                        <MemberRowAction
-                          icon={isSelf ? LogOut : UserRoundMinus}
-                          label={removeLabel}
-                          accessibleLabel={isSelf ? removeLabel : t("organizations.members.removeFor", { name })}
-                          disabled={isWriting}
-                          showLabel={showActionLabels}
-                          destructive
-                          onClick={(trigger) => void remove(member, trigger)}
-                        />
-                      )}
+                  >
+                    <div role="columnheader" className="flex h-12 min-w-0 items-center px-4 text-left">
+                      <span className="truncate">{t("organizations.members.account")}</span>
                     </div>
-                  </td>
-                )}
-              </tr>
-            )
-          })}
-        </tbody>
-      </OrganizationTable>
+                    <div role="columnheader" className="flex h-12 min-w-0 items-center justify-center px-4 text-center">
+                      <span className="truncate">{t("organizations.members.role")}</span>
+                    </div>
+                    <div role="columnheader" className="flex h-12 min-w-0 items-center justify-center px-4 text-center">
+                      <span className="truncate">{t("organizations.members.type")}</span>
+                    </div>
+                    <div role="columnheader" className="flex h-12 min-w-0 items-center justify-center px-4 text-center">
+                      <span className="truncate">{t("organizations.members.joined")}</span>
+                    </div>
+                    {hasActions && (
+                      <div role="columnheader" className="flex h-12 min-w-0 items-center justify-end px-4">
+                        <span className="sr-only">{t("organizations.members.actions")}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <ScrollArea
+                  type="always"
+                  viewportRef={viewportRef}
+                  className="h-0 min-h-0 flex-1"
+                >
+                  <div className="w-full min-w-[720px]" role="rowgroup">
+                    {emptyMessage ? (
+                      <div className="px-4 py-8 text-sm text-muted-foreground">{emptyMessage}</div>
+                    ) : (
+                      rows.map(({ member, editable, removable, grantable }, index) => {
+                        const name = memberName(member)
+                        const email = member.email
+                        const isSelf = member.user_id === userId
+                        const kind = member.username
+                          ? t("organizations.members.types.user")
+                          : t("common.notAvailable")
+                        const role = t("organizations.roles." + member.role)
+                        const joined = formatDateTime(member.created_at)
+                        const actions = memberActions(member, editable, grantable, removable)
+                        const isLastRow = index === rows.length - 1
+                        return (
+                          <div
+                            key={member.user_id}
+                            role="row"
+                            className={cn(
+                              gridClass,
+                              !isLastRow && "border-b border-border",
+                              "transition-colors hover:bg-muted/50",
+                            )}
+                          >
+                            <div role="cell" className="flex min-h-14 min-w-0 flex-col justify-center px-4 py-3">
+                              <div className="flex min-w-0 items-baseline gap-1.5">
+                                <span
+                                  className="min-w-0 truncate text-sm font-medium text-foreground"
+                                  title={name}
+                                >
+                                  {name}
+                                </span>
+                                {isSelf && (
+                                  <span className="shrink-0 text-xs text-muted-foreground">
+                                    {t("organizations.access.you")}
+                                  </span>
+                                )}
+                              </div>
+                              {email && email !== name && (
+                                <p className="truncate text-xs text-muted-foreground" title={email}>
+                                  {email}
+                                </p>
+                              )}
+                            </div>
+                            <div role="cell" className="flex min-h-14 min-w-0 items-center justify-center overflow-hidden px-4 py-4">
+                              <Badge className="shrink-0 whitespace-nowrap">
+                                {role}
+                              </Badge>
+                            </div>
+                            <div role="cell" className="flex min-h-14 min-w-0 items-center justify-center overflow-hidden px-4 py-4 text-center text-sm text-foreground">
+                              <span className="truncate">{kind}</span>
+                            </div>
+                            <div role="cell" className="flex min-h-14 min-w-0 items-center justify-center overflow-hidden px-4 py-4 text-center text-sm tabular-nums text-foreground">
+                              <time dateTime={member.created_at} className="truncate">{joined}</time>
+                            </div>
+                            {hasActions && (
+                              <div role="cell" className="flex min-h-14 min-w-0 items-center justify-end px-4 py-4">
+                                {actions.length > 0 && (
+                                  <MemberRowActionMenu
+                                    label={t("organizations.members.actionsFor", { name })}
+                                    actions={actions}
+                                  />
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })
+                    )}
+                  </div>
+                  <ScrollBar orientation="horizontal" />
+                </ScrollArea>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </SlideIn>
       {rowDialog?.kind === "details" && dialogMember && (
         <MemberDetailsDialog
           member={dialogMember}
@@ -390,6 +441,55 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
       )}
       {verificationDialog}
     </>
+  )
+}
+
+function MemberRoleFilter({
+  value,
+  counts,
+  onChange,
+}: {
+  value: string
+  counts: Record<"" | OrganizationRole, number>
+  onChange: (value: string) => void
+}) {
+  const { t } = useTranslation()
+  const options: { value: "" | OrganizationRole; label: string }[] = [
+    { value: "", label: t("organizations.members.allRoles") },
+    ...organizationRoles.map((role) => ({
+      value: role,
+      label: t("organizations.roles." + role),
+    })),
+  ]
+
+  return (
+    <div role="radiogroup" aria-label={t("organizations.members.role")} className="flex flex-wrap gap-2">
+      {options.map((option) => {
+        const pressed = value === option.value
+        return (
+          <div
+            key={option.value || "all"}
+            role="radio"
+            tabIndex={0}
+            aria-checked={pressed}
+            onClick={() => onChange(option.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault()
+                onChange(option.value)
+              }
+            }}
+            className={cn(
+              "inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
+              pressed && "border-foreground/15 bg-secondary text-foreground",
+            )}
+          >
+            {option.label}
+            <span className="tabular-nums text-muted-foreground">{counts[option.value]}</span>
+          </div>
+        )
+      })}
+    </div>
   )
 }
 
@@ -433,39 +533,76 @@ function MemberDetailsDialog({
   )
 }
 
-function MemberRowAction({
-  icon: Icon,
-  label,
-  accessibleLabel,
-  disabled,
-  destructive,
-  showLabel,
-  onClick,
-}: {
-  icon: LucideIcon
+interface MemberMenuAction {
   label: string
-  accessibleLabel: string
-  disabled: boolean
+  disabled?: boolean
   destructive?: boolean
-  showLabel: boolean
-  onClick: (trigger: HTMLButtonElement) => void
+  select: (trigger: HTMLButtonElement) => void
+}
+
+function MemberRowActionMenu({
+  label,
+  actions,
+}: {
+  label: string
+  actions: MemberMenuAction[]
 }) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const selection = useRef<MemberMenuAction | null>(null)
+  const regularActions = actions.filter((action) => !action.destructive)
+  const destructiveActions = actions.filter((action) => action.destructive)
+
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      className={cn(
-        showLabel ? "h-8 w-auto shrink-0 whitespace-nowrap px-2" : "size-9 shrink-0 p-0",
-        destructive && "text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive",
-      )}
-      aria-label={accessibleLabel}
-      title={showLabel ? undefined : label}
-      disabled={disabled}
-      onClick={(event) => onClick(event.currentTarget)}
-    >
-      {showLabel ? label : <Icon className="size-4" aria-hidden />}
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          ref={trigger}
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-8 text-muted-foreground hover:text-foreground active:!transform-none"
+          aria-label={label}
+          disabled={actions.every((action) => action.disabled)}
+        >
+          <Ellipsis className="size-4" aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="!animate-none [&_[role]:active]:!transform-none"
+        onCloseAutoFocus={(event) => {
+          const action = selection.current
+          selection.current = null
+          if (!action || !trigger.current) return
+          // Hand focus to the dialog after the menu releases it.
+          event.preventDefault()
+          action.select(trigger.current)
+        }}
+      >
+        {regularActions.map((action) => (
+          <DropdownMenuItem
+            key={action.label}
+            disabled={action.disabled}
+            onSelect={() => { selection.current = action }}
+          >
+            {action.label}
+          </DropdownMenuItem>
+        ))}
+        {regularActions.length > 0 && destructiveActions.length > 0 && (
+          <DropdownMenuSeparator style={{ backgroundColor: "var(--border)" }} />
+        )}
+        {destructiveActions.map((action) => (
+          <DropdownMenuItem
+            key={action.label}
+            className="text-destructive focus:text-destructive"
+            disabled={action.disabled}
+            onSelect={() => { selection.current = action }}
+          >
+            {action.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

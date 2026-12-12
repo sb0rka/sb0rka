@@ -70,11 +70,6 @@ export function OrganizationTable({
           <Viewport className={cn(
             "min-h-0",
             grouped ? "flex-auto overflow-auto" : "flex-1",
-            layoutTier == null ? "md:mx-6"
-              : layoutTier === "compact" ? "mx-2"
-              : layoutTier === "list" ? ""
-              : spacious ? "mx-6"
-              : "mx-4",
           )}>
             <div className="min-w-0">
               {mobileList ?? (
@@ -89,10 +84,27 @@ export function OrganizationTable({
                     layoutTier === "compact" && (fitColumns ? "table-auto" : "table-fixed"),
                     (layoutTier === "columns" || layoutTier === "full") && "text-sm [&_time]:whitespace-nowrap",
                     (layoutTier === "columns" || layoutTier === "full") && (fixedLayout && !fitColumns ? "table-fixed" : "table-auto"),
-                    layoutTier == null && "[&>tbody>tr>*]:px-4 [&>tbody>tr>*]:py-3 md:[&>tbody>tr>*]:min-h-14 md:[&>tbody>tr>*]:py-4",
-                    layoutTier === "compact" && "[&>tbody>tr>*]:px-2.5 [&>tbody>tr>*]:py-3",
-                    layoutTier != null && layoutTier !== "compact" && !spacious && "[&>tbody>tr>*]:min-h-14 [&>tbody>tr>*]:px-3 [&>tbody>tr>*]:py-4",
-                    layoutTier != null && layoutTier !== "compact" && spacious && "[&>tbody>tr>*]:min-h-14 [&>tbody>tr>*]:px-4 [&>tbody>tr>*]:py-4",
+                    layoutTier == null && [
+                      "[&>tbody>tr>*]:px-4 [&>tbody>tr>*]:py-3 md:[&>tbody>tr>*]:min-h-14 md:[&>tbody>tr>*]:py-4",
+                      "[&>tbody>tr>*:first-child]:pl-4 md:[&>tbody>tr>*:first-child]:pl-6",
+                      "[&>tbody>tr>*:last-child]:pr-4 md:[&>tbody>tr>*:last-child]:pr-6",
+                    ],
+                    layoutTier === "compact" && [
+                      "[&>tbody>tr>*]:px-2.5 [&>tbody>tr>*]:py-3",
+                      "[&>tbody>tr>*:first-child]:pl-4 [&>tbody>tr>*:last-child]:pr-4",
+                      "[&>tbody:has(th[rowspan])>tr+tr>td:first-child]:pl-2.5",
+                    ],
+                    layoutTier != null && layoutTier !== "compact" && !spacious && [
+                      "[&>tbody>tr>*]:min-h-14 [&>tbody>tr>*]:px-3 [&>tbody>tr>*]:py-4",
+                      "[&>tbody>tr>*:first-child]:pl-4 [&>tbody>tr>*:last-child]:pr-4",
+                      "[&>tbody:has(th[rowspan])>tr+tr>td:first-child]:pl-3",
+                    ],
+                    layoutTier != null && layoutTier !== "compact" && spacious && [
+                      "[&>tbody>tr>*]:min-h-14 [&>tbody>tr>*]:px-4 [&>tbody>tr>*]:py-4",
+                      "[&>tbody>tr>*:first-child]:pl-6 [&>tbody>tr>*:last-child]:pr-6",
+                      "[&>tbody:has(th[rowspan])>tr+tr>td:first-child]:pl-4",
+                    ],
+                    "[&>tbody>tr>td]:transition-colors [&>tbody>tr:hover>td]:bg-muted/30",
                     grouped && [
                       "[&>tbody>tr+tr>td]:border-t [&>tbody>tr+tr>td]:border-[color:color-mix(in_srgb,var(--border)_55%,var(--card))]",
                       "[&>tbody+tbody>tr:first-child>*]:border-t [&>tbody+tbody>tr:first-child>*]:border-border",
@@ -100,11 +112,24 @@ export function OrganizationTable({
                   )}
                 >
                   <thead className={cn(
-                    "sticky top-0 z-10 bg-card text-muted-foreground [&_th]:border-b [&_th]:border-border [&_th]:font-medium",
-                    layoutTier == null && "[&_th]:h-10 [&_th]:px-4 md:[&_th]:h-12",
-                    layoutTier === "compact" && "[&_th]:h-10 [&_th]:px-2.5",
-                    layoutTier != null && layoutTier !== "compact" && !spacious && "[&_th]:min-h-12 [&_th]:px-3",
-                    layoutTier != null && layoutTier !== "compact" && spacious && "[&_th]:min-h-12 [&_th]:px-4",
+                    "sticky top-0 z-10 bg-card text-xs text-muted-foreground [&_th]:border-b [&_th]:border-border [&_th]:font-medium",
+                    layoutTier == null && [
+                      "[&_th]:px-4 [&_th]:py-3 md:[&_th]:py-3.5",
+                      "[&_th:first-child]:pl-4 md:[&_th:first-child]:pl-6",
+                      "[&_th:last-child]:pr-4 md:[&_th:last-child]:pr-6",
+                    ],
+                    layoutTier === "compact" && [
+                      "[&_th]:px-2.5 [&_th]:py-2.5",
+                      "[&_th:first-child]:pl-4 [&_th:last-child]:pr-4",
+                    ],
+                    layoutTier != null && layoutTier !== "compact" && !spacious && [
+                      "[&_th]:px-3 [&_th]:py-3",
+                      "[&_th:first-child]:pl-4 [&_th:last-child]:pr-4",
+                    ],
+                    layoutTier != null && layoutTier !== "compact" && spacious && [
+                      "[&_th]:px-4 [&_th]:py-3",
+                      "[&_th:first-child]:pl-6 [&_th:last-child]:pr-6",
+                    ],
                   )}>
                     <tr>{headings}</tr>
                   </thead>
@@ -116,7 +141,14 @@ export function OrganizationTable({
                 </table>
               )}
               {emptyMessage && (
-                <p className={cn("py-8 text-sm text-muted-foreground", !flush && "px-4")}>
+                <p className={cn(
+                  "py-8 text-sm text-muted-foreground",
+                  !flush && (
+                    layoutTier == null ? "px-4 md:px-6"
+                      : spacious ? "px-6"
+                      : "px-4"
+                  ),
+                )}>
                   {emptyMessage}
                 </p>
               )}

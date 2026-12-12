@@ -30,14 +30,14 @@ interface HeaderProps {
 }
 
 function accountInitial(email: string | undefined, username: string | undefined): string {
-  const fromEmail = email?.trim()
-  if (fromEmail) {
-    const first = fromEmail[0]
-    return first ? first.toUpperCase() : "?"
-  }
   const fromUser = username?.trim()
   if (fromUser) {
     const first = fromUser[0]
+    return first ? first.toUpperCase() : "?"
+  }
+  const fromEmail = email?.trim()
+  if (fromEmail) {
+    const first = fromEmail[0]
     return first ? first.toUpperCase() : "?"
   }
   return "?"

@@ -207,12 +207,12 @@ export function ProjectAccessTable({
             {t("projects.members.role")}
           </th>
           {showMetadataColumns && (
-            <th scope="col" className={cn("tabular-nums", metaText, widths.date)}>
+            <th scope="col" className={cn("tabular-nums", widths.date)}>
               {t("projects.members.addedAt")}
             </th>
           )}
           {showMetadataColumns && (
-            <th scope="col" className={cn("tabular-nums", metaText, widths.date)}>
+            <th scope="col" className={cn("tabular-nums", widths.date)}>
               {t("common.labels.updatedAt")}
             </th>
           )}
