@@ -256,7 +256,7 @@ export function ProjectDetailPage() {
           isCreateSecretPending={createSecret.isPending}
           onCreateSecret={handleCreateSecret}
         />
-        <MembersTab key={id} project={project} isMobile={!isMdUp} />
+        <MembersTab key={id} project={project} />
         <SettingsTab
           projectId={id}
           projectName={project.name}

@@ -76,11 +76,10 @@ function OrganizationDetail({ id, userId }: { id: string; userId: string }) {
     <PageStagger
       className={cn(
         "flex min-h-0 flex-col gap-6",
-        tab === "members" && "mx-auto w-full min-w-0 max-w-[1280px] flex-none",
-        tab === "access" && "w-full min-w-0 max-w-6xl flex-1",
+        (tab === "members" || tab === "access") && "mx-auto w-full min-w-0 max-w-[1280px] flex-none",
         tab === "invitations" && "flex-1",
         tab === "settings" && "flex-1",
-        (tab === "access" || tab === "invitations") &&
+        tab === "invitations" &&
           "h-[calc(100dvh-11rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] md:h-[calc(100dvh-7.25rem)] md:flex-none",
       )}
     >

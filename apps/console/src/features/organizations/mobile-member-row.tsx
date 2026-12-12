@@ -7,13 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-
-interface MemberAction {
-  label: string
-  disabled?: boolean
-  destructive?: boolean
-  select: (trigger: HTMLButtonElement) => void
-}
+import type { MemberMenuAction } from "./member-row-action-menu"
 
 export function MobileMemberRow({
   name,
@@ -28,10 +22,10 @@ export function MobileMemberRow({
   selfLabel?: string
   role: ReactNode
   actionLabel: string
-  actions: MemberAction[]
+  actions: MemberMenuAction[]
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
-  const selection = useRef<MemberAction | null>(null)
+  const selection = useRef<MemberMenuAction | null>(null)
 
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto_2.75rem] items-center gap-x-2 py-2">

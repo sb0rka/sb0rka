@@ -58,8 +58,8 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
           onChange={setProjectFilter}
         />
       }
-      toolbarActions={organization.isError && (
-        <div className="col-span-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
+      toolbarStatus={organization.isError && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
           {t("projects.members.organizationLoadError")}
           <Button size="sm" variant="outline" disabled={organization.isFetching} onClick={() => void organization.refetch()}>
             {t("organizations.retry")}
@@ -70,14 +70,20 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
   )
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6">
-      <SlideIn className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+    <div className="flex w-full min-w-0 flex-col gap-6">
+      <SlideIn className="flex w-full shrink-0 items-center justify-between gap-3">
         <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight">
           {t("organizations.access.heading")}
         </h1>
         {recipients.length > 0 && (
-          <Button ref={grantButton} onClick={() => setGrantOpen(true)}>
-            {t("organizations.projectAccess.grant")}
+          <Button
+            ref={grantButton}
+            className="shrink-0"
+            aria-label={t("organizations.projectAccess.grant")}
+            onClick={() => setGrantOpen(true)}
+          >
+            <span className="sm:hidden">{t("organizations.projectAccess.grantShort")}</span>
+            <span className="hidden sm:inline">{t("organizations.projectAccess.grant")}</span>
           </Button>
         )}
       </SlideIn>

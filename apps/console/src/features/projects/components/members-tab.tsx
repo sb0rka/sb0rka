@@ -11,15 +11,15 @@ import { isOrganizationProject } from "../project-ownership"
 import { AddProjectMemberDialog } from "./add-project-member-dialog"
 import { ProjectAccessTable } from "./project-access-table"
 
-export function MembersTab({ project, isMobile }: { project: ProjectResponse; isMobile: boolean }) {
+export function MembersTab({ project }: { project: ProjectResponse }) {
   return (
-    <TabsContent value="members" className="data-[state=inactive]:hidden">
-      <ProjectMembers project={project} isMobile={isMobile} />
+    <TabsContent value="members" className="mx-auto w-full min-w-0 max-w-[1280px] data-[state=inactive]:hidden">
+      <ProjectMembers project={project} />
     </TabsContent>
   )
 }
 
-function ProjectMembers({ project, isMobile }: { project: ProjectResponse; isMobile: boolean }) {
+function ProjectMembers({ project }: { project: ProjectResponse }) {
   const { t } = useTranslation()
   const { user } = useAuth()
   const [adding, setAdding] = useState(false)
@@ -65,24 +65,19 @@ function ProjectMembers({ project, isMobile }: { project: ProjectResponse; isMob
         userId={user?.id}
         memberFilter={memberFilter}
         onMemberFilterChange={setMemberFilter}
-        actionsAboveFilters={isMobile && canAdd}
-        toolbarActions={
-          <>
-            {organization.isError && (
-              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
-                {t("projects.members.organizationLoadError")}
-                <Button size="sm" variant="outline" disabled={organization.isFetching} onClick={() => void organization.refetch()}>
-                  {t("organizations.retry")}
-                </Button>
-              </div>
-            )}
-            {canAdd && (
-              <Button className="ml-auto" disabled={!organization.isSuccess || busy} onClick={() => setAdding(true)}>
-                {t("organizations.projectAccess.grantShort")}
-              </Button>
-            )}
-          </>
-        }
+        primaryAction={canAdd && (
+          <Button disabled={!organization.isSuccess || busy} onClick={() => setAdding(true)}>
+            {t("organizations.projectAccess.grantShort")}
+          </Button>
+        )}
+        toolbarStatus={organization.isError && (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
+            {t("projects.members.organizationLoadError")}
+            <Button size="sm" variant="outline" disabled={organization.isFetching} onClick={() => void organization.refetch()}>
+              {t("organizations.retry")}
+            </Button>
+          </div>
+        )}
       />
       {adding && (
         <AddProjectMemberDialog
