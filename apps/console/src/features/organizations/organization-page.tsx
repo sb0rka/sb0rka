@@ -75,15 +75,20 @@ function OrganizationDetail({ id, userId }: { id: string; userId: string }) {
   return (
     <PageStagger
       className={cn(
-        "flex min-h-0 flex-1 flex-col gap-6",
-        tab === "members" && "w-full min-w-0",
-        tab === "access" && "w-full min-w-0 max-w-6xl",
-        tab !== "settings" &&
+        "flex min-h-0 flex-col gap-6",
+        tab === "members" && "w-full min-w-0 max-w-[1400px] flex-none",
+        tab === "access" && "w-full min-w-0 max-w-6xl flex-1",
+        tab === "invitations" && "flex-1",
+        tab === "settings" && "flex-1",
+        (tab === "access" || tab === "invitations") &&
           "h-[calc(100dvh-11rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] md:h-[calc(100dvh-7.25rem)] md:flex-none",
       )}
     >
       {tab !== "access" && (
-        <SlideIn className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <SlideIn className={cn(
+          "flex shrink-0 items-center justify-between gap-3",
+          tab === "members" ? "w-full flex-nowrap" : "flex-wrap",
+        )}>
           <h1 className="text-2xl font-semibold tracking-tight">
             {tab === "settings"
               ? t("organizations.settings.heading")
@@ -91,6 +96,7 @@ function OrganizationDetail({ id, userId }: { id: string; userId: string }) {
           </h1>
           {canManage && (tab === "members" || tab === "invitations") && (
             <Button
+              className="shrink-0"
               aria-label={t("organizations.members.invite")}
               onClick={() => setInviteOpen(true)}
             >

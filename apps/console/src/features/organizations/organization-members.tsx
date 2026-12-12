@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent } from "react"
 import { Ellipsis } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { useTranslation } from "react-i18next"
@@ -20,8 +20,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Label,
-  ScrollArea,
-  ScrollBar,
   useToast,
 } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
@@ -52,10 +50,19 @@ import { projectsAvailableToGrant, projectsWithAssignableRoles } from "./project
 import { organizationsRoute } from "./routes"
 import { isOrganizationUnavailable, useOrganizationWrite } from "./use-organization-write"
 
-const MEMBERS_TABLE_GRID_CLASS =
-  "grid w-full grid-cols-[minmax(0,40%)_minmax(0,18%)_minmax(0,18%)_minmax(0,24%)] items-stretch"
-const MEMBERS_TABLE_GRID_WITH_ACTIONS_CLASS =
-  "grid w-full grid-cols-[minmax(0,38%)_minmax(0,18%)_minmax(0,16%)_minmax(0,22%)_minmax(3rem,6%)] items-stretch"
+// User reserved at 240px (grows with 1fr). <1200: Role/Type(/Date) hug content. ≥1200: other data cols share. "…" fixed.
+const MEMBERS_TABLE_GRID_CLASS = cn(
+  "grid w-full min-w-0 items-stretch",
+  "grid-cols-[minmax(240px,1fr)_max-content_max-content]",
+  "min-[900px]:grid-cols-[minmax(240px,1fr)_max-content_max-content_max-content]",
+  "min-[1200px]:grid-cols-[minmax(240px,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]",
+)
+const MEMBERS_TABLE_GRID_WITH_ACTIONS_CLASS = cn(
+  "grid w-full min-w-0 items-stretch",
+  "grid-cols-[minmax(240px,1fr)_max-content_max-content_2.75rem]",
+  "min-[900px]:grid-cols-[minmax(240px,1fr)_max-content_max-content_max-content_2.75rem]",
+  "min-[1200px]:grid-cols-[minmax(240px,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.75rem]",
+)
 
 const memberName = (member: OrganizationMember) =>
   member.username || member.email || member.user_id
@@ -83,8 +90,6 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
   const navigate = useNavigate()
   const confirm = useConfirmDialog()
   const { showSuccess } = useToast()
-  const headerRef = useRef<HTMLDivElement>(null)
-  const viewportRef = useRef<HTMLDivElement>(null)
   const membersQuery = useOrganizationMembers(id)
   const changeRole = useChangeOrganizationRole(id)
   const removeMember = useRemoveOrganizationMember(id)
@@ -98,19 +103,6 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
   const projectList = useProjects()
   const projects = projectList.data?.projects.filter((project) => project.owner_subject_id === id) ?? []
   const rosters = useProjectRosters(projects.map((project) => project.public_id))
-
-  const memberCount = membersQuery.data?.members.length ?? 0
-  useEffect(() => {
-    const viewport = viewportRef.current
-    const header = headerRef.current
-    if (!viewport || !header) return
-    const sync = () => {
-      header.style.transform = `translateX(-${viewport.scrollLeft}px)`
-    }
-    sync()
-    viewport.addEventListener("scroll", sync, { passive: true })
-    return () => viewport.removeEventListener("scroll", sync)
-  }, [memberCount, roleFilter])
 
   if (membersQuery.isPending) return <OrganizationStatus loading />
   if (membersQuery.isError) {
@@ -223,10 +215,10 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
 
   return (
     <>
-      <SlideIn className="flex h-0 min-h-0 w-full flex-1 flex-col">
-        <Card className="flex h-0 min-h-0 w-full flex-1 flex-col overflow-hidden max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none">
-          <CardContent className="flex h-0 min-h-0 w-full flex-1 flex-col p-0">
-            <div className="flex shrink-0 flex-col gap-2 pb-3 md:p-6 md:pb-4">
+      <SlideIn className="w-full min-w-0">
+        <Card className="w-full min-w-0 overflow-hidden max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none">
+          <CardContent className="flex w-full min-w-0 flex-col p-0">
+            <div className="flex shrink-0 flex-col gap-2 pb-3 md:px-4 md:pb-3 md:pt-4">
               <div className="flex flex-wrap items-center gap-3">
                 <div className="hidden md:contents">
                   <MemberRoleFilter
@@ -266,146 +258,173 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
               </div>
             </div>
 
-            <div className="flex h-0 min-h-0 w-full flex-1 flex-col overflow-hidden md:px-6 md:pb-6">
-              <div className="flex h-0 min-h-0 w-full flex-1 flex-col overflow-hidden md:hidden">
-                <ScrollArea className="h-0 min-h-0 w-full flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]>div]:w-full">
-                  {emptyMessage ? (
-                    <p className="py-8 text-sm text-muted-foreground">{emptyMessage}</p>
-                  ) : (
-                    <ul aria-label={t("organizations.tabs.members")} className="w-full divide-y divide-border border-t border-border">
-                      {rows.map(({ member, editable, removable, grantable }) => {
-                        const name = memberName(member)
-                        const isSelf = member.user_id === userId
-                        return (
-                          <MobileMemberRow
-                            key={member.user_id}
-                            name={name}
-                            email={member.email}
-                            selfLabel={isSelf ? t("organizations.access.you") : undefined}
-                            role={<Badge className="shrink-0 whitespace-nowrap">{t("organizations.roles." + member.role)}</Badge>}
-                            actionLabel={t("organizations.members.actionsFor", { name })}
-                            actions={[
-                              {
-                                label: t("organizations.members.details"),
-                                select: (trigger) => setRowDialog({ kind: "details", userId: member.user_id, trigger }),
-                              },
-                              ...memberActions(member, editable, grantable, removable),
-                            ]}
-                          />
-                        )
-                      })}
-                    </ul>
-                  )}
-                </ScrollArea>
+            <div className="w-full min-w-0 md:px-4 md:pb-4">
+              <div className="w-full min-w-0 md:hidden">
+                {emptyMessage ? (
+                  <p className="py-8 text-sm text-muted-foreground">{emptyMessage}</p>
+                ) : (
+                  <ul aria-label={t("organizations.tabs.members")} className="w-full divide-y divide-border border-t border-border">
+                    {rows.map(({ member, editable, removable, grantable }) => {
+                      const name = memberName(member)
+                      const isSelf = member.user_id === userId
+                      return (
+                        <MobileMemberRow
+                          key={member.user_id}
+                          name={name}
+                          email={member.email}
+                          selfLabel={isSelf ? t("organizations.access.you") : undefined}
+                          role={<Badge className="shrink-0 whitespace-nowrap">{t("organizations.roles." + member.role)}</Badge>}
+                          actionLabel={t("organizations.members.actionsFor", { name })}
+                          actions={[
+                            {
+                              label: t("organizations.members.details"),
+                              select: (trigger) => setRowDialog({ kind: "details", userId: member.user_id, trigger }),
+                            },
+                            ...memberActions(member, editable, grantable, removable),
+                          ]}
+                        />
+                      )
+                    })}
+                  </ul>
+                )}
               </div>
 
-              <div className="hidden h-0 min-h-0 flex-1 flex-col md:flex" role="table" aria-label={t("organizations.tabs.members")}>
-                <div className="shrink-0 overflow-hidden" role="rowgroup">
-                  <div
-                    ref={headerRef}
-                    role="row"
-                    className={cn(
-                      gridClass,
-                      "w-full min-w-[720px] border-b border-border bg-card text-sm font-medium text-muted-foreground",
-                    )}
-                  >
-                    <div role="columnheader" className="flex h-12 min-w-0 items-center px-4 text-left">
-                      <span className="truncate">{t("organizations.members.account")}</span>
-                    </div>
-                    <div role="columnheader" className="flex h-12 min-w-0 items-center justify-center px-4 text-center">
-                      <span className="truncate">{t("organizations.members.role")}</span>
-                    </div>
-                    <div role="columnheader" className="flex h-12 min-w-0 items-center justify-center px-4 text-center">
-                      <span className="truncate">{t("organizations.members.type")}</span>
-                    </div>
-                    <div role="columnheader" className="flex h-12 min-w-0 items-center justify-center px-4 text-center">
-                      <span className="truncate">{t("organizations.members.joined")}</span>
-                    </div>
-                    {hasActions && (
-                      <div role="columnheader" className="flex h-12 min-w-0 items-center justify-end px-4">
-                        <span className="sr-only">{t("organizations.members.actions")}</span>
+              <div
+                className="hidden min-w-0 md:block"
+                role="table"
+                aria-label={t("organizations.tabs.members")}
+              >
+                {emptyMessage ? (
+                  <p className="px-3 py-8 text-sm text-muted-foreground">{emptyMessage}</p>
+                ) : (
+                  <div className={gridClass} role="rowgroup">
+                    <div role="row" className="contents">
+                      <div
+                        role="columnheader"
+                        className="flex h-10 items-center border-b border-border bg-card px-3 text-left text-sm font-medium text-muted-foreground"
+                      >
+                        {t("organizations.members.account")}
                       </div>
-                    )}
-                  </div>
-                </div>
-                <ScrollArea
-                  type="always"
-                  viewportRef={viewportRef}
-                  className="h-0 min-h-0 flex-1"
-                >
-                  <div className="w-full min-w-[720px]" role="rowgroup">
-                    {emptyMessage ? (
-                      <div className="px-4 py-8 text-sm text-muted-foreground">{emptyMessage}</div>
-                    ) : (
-                      rows.map(({ member, editable, removable, grantable }, index) => {
-                        const name = memberName(member)
-                        const email = member.email
-                        const isSelf = member.user_id === userId
-                        const kind = member.username
-                          ? t("organizations.members.types.user")
-                          : t("common.notAvailable")
-                        const role = t("organizations.roles." + member.role)
-                        const joined = formatDateTime(member.created_at)
-                        const actions = memberActions(member, editable, grantable, removable)
-                        const isLastRow = index === rows.length - 1
-                        return (
+                      <div
+                        role="columnheader"
+                        className="flex h-10 items-center border-b border-border bg-card px-3 text-left text-sm font-medium text-muted-foreground"
+                      >
+                        {t("organizations.members.role")}
+                      </div>
+                      <div
+                        role="columnheader"
+                        className="flex h-10 items-center whitespace-nowrap border-b border-border bg-card px-3 text-left text-sm font-medium text-muted-foreground"
+                      >
+                        {t("organizations.members.type")}
+                      </div>
+                      <div
+                        role="columnheader"
+                        className="hidden h-10 items-center whitespace-nowrap border-b border-border bg-card px-3 text-left text-sm font-medium text-muted-foreground min-[900px]:flex"
+                      >
+                        {t("organizations.members.joined")}
+                      </div>
+                      {hasActions && (
+                        <div
+                          role="columnheader"
+                          className="flex h-10 items-center justify-end border-b border-border bg-card px-3"
+                        >
+                          <span className="sr-only">{t("organizations.members.actions")}</span>
+                        </div>
+                      )}
+                    </div>
+                    {rows.map(({ member, editable, removable, grantable }, index) => {
+                      const name = memberName(member)
+                      const email = member.email
+                      const isSelf = member.user_id === userId
+                      const kind = member.username
+                        ? t("organizations.members.types.user")
+                        : t("common.notAvailable")
+                      const role = t("organizations.roles." + member.role)
+                      const joined = formatDateTime(member.created_at)
+                      const actions = memberActions(member, editable, grantable, removable)
+                      const isLastRow = index === rows.length - 1
+                      const cellBorder = !isLastRow && "border-b border-border"
+                      return (
+                        <div key={member.user_id} role="row" className="group contents">
                           <div
-                            key={member.user_id}
-                            role="row"
+                            role="cell"
                             className={cn(
-                              gridClass,
-                              !isLastRow && "border-b border-border",
-                              "transition-colors hover:bg-muted/50",
+                              "flex min-w-0 flex-col justify-center px-3 py-2 group-hover:bg-muted/50",
+                              cellBorder,
                             )}
                           >
-                            <div role="cell" className="flex min-h-14 min-w-0 flex-col justify-center px-4 py-3">
-                              <div className="flex min-w-0 items-baseline gap-1.5">
-                                <span
-                                  className="min-w-0 truncate text-sm font-medium text-foreground"
-                                  title={name}
-                                >
-                                  {name}
+                            <div className="flex min-w-0 items-baseline gap-1.5">
+                              <span
+                                className="min-w-0 truncate text-sm font-medium text-foreground"
+                                title={name}
+                              >
+                                {name}
+                              </span>
+                              {isSelf && (
+                                <span className="shrink-0 text-xs text-muted-foreground">
+                                  {t("organizations.access.you")}
                                 </span>
-                                {isSelf && (
-                                  <span className="shrink-0 text-xs text-muted-foreground">
-                                    {t("organizations.access.you")}
-                                  </span>
-                                )}
-                              </div>
-                              {email && email !== name && (
-                                <p className="truncate text-xs text-muted-foreground" title={email}>
-                                  {email}
-                                </p>
                               )}
                             </div>
-                            <div role="cell" className="flex min-h-14 min-w-0 items-center justify-center overflow-hidden px-4 py-4">
-                              <Badge className="shrink-0 whitespace-nowrap">
-                                {role}
-                              </Badge>
-                            </div>
-                            <div role="cell" className="flex min-h-14 min-w-0 items-center justify-center overflow-hidden px-4 py-4 text-center text-sm text-foreground">
-                              <span className="truncate">{kind}</span>
-                            </div>
-                            <div role="cell" className="flex min-h-14 min-w-0 items-center justify-center overflow-hidden px-4 py-4 text-center text-sm tabular-nums text-foreground">
-                              <time dateTime={member.created_at} className="truncate">{joined}</time>
-                            </div>
-                            {hasActions && (
-                              <div role="cell" className="flex min-h-14 min-w-0 items-center justify-end px-4 py-4">
-                                {actions.length > 0 && (
-                                  <MemberRowActionMenu
-                                    label={t("organizations.members.actionsFor", { name })}
-                                    actions={actions}
-                                  />
-                                )}
-                              </div>
+                            {email && email !== name && (
+                              <p
+                                className="truncate text-xs text-muted-foreground"
+                                title={email}
+                              >
+                                {email}
+                              </p>
                             )}
                           </div>
-                        )
-                      })
-                    )}
+                          <div
+                            role="cell"
+                            className={cn(
+                              "flex min-w-0 items-center overflow-hidden px-3 py-2 group-hover:bg-muted/50",
+                              cellBorder,
+                            )}
+                          >
+                            <Badge className="max-w-full truncate">{role}</Badge>
+                          </div>
+                          <div
+                            role="cell"
+                            className={cn(
+                              "flex min-w-0 items-center overflow-hidden px-3 py-2 text-sm text-foreground group-hover:bg-muted/50",
+                              cellBorder,
+                            )}
+                          >
+                            <span className="truncate">{kind}</span>
+                          </div>
+                          <div
+                            role="cell"
+                            className={cn(
+                              "hidden min-w-0 items-center overflow-hidden px-3 py-2 text-sm tabular-nums text-foreground group-hover:bg-muted/50 min-[900px]:flex",
+                              cellBorder,
+                            )}
+                          >
+                            <time dateTime={member.created_at} className="truncate" title={joined}>
+                              {joined}
+                            </time>
+                          </div>
+                          {hasActions && (
+                            <div
+                              role="cell"
+                              className={cn(
+                                "flex items-center justify-end px-1 py-2 group-hover:bg-muted/50",
+                                cellBorder,
+                              )}
+                            >
+                              {actions.length > 0 && (
+                                <MemberRowActionMenu
+                                  label={t("organizations.members.actionsFor", { name })}
+                                  actions={actions}
+                                />
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
                   </div>
-                  <ScrollBar orientation="horizontal" />
-                </ScrollArea>
+                )}
               </div>
             </div>
           </CardContent>
