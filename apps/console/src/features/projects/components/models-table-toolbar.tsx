@@ -9,6 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   Input,
+  SearchField,
 } from "@sb0rka/ui"
 import {
   MODEL_CAPABILITIES,
@@ -33,6 +34,7 @@ export function ModelsTableToolbar({
   selectedCount,
   labels,
   searchable,
+  pageSearch = false,
   query,
   onQueryChange,
   scopeFilter,
@@ -52,6 +54,7 @@ export function ModelsTableToolbar({
   selectedCount: number
   labels: Record<ModelCapability, string>
   searchable: boolean
+  pageSearch?: boolean
   query: string
   onQueryChange: (value: string) => void
   scopeFilter: boolean
@@ -170,6 +173,7 @@ export function ModelsTableToolbar({
       "flex shrink-0 flex-col gap-3 md:p-6 md:pb-4",
       flush ? "px-0 pb-3 pt-0" : "px-4 py-3",
     )}>
+      {pageSearch ? <SearchField variant="inline" className="md:hidden" /> : null}
       {searchable ? (
         <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-x-3 md:gap-y-2">
           <div className="relative w-full md:max-w-96">

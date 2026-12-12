@@ -13,7 +13,7 @@ import { useDatabase, useProject, useSecrets } from "@/features/projects/hooks"
 import { parseSecretFilter, secretsListHref } from "@/features/projects/secret-filters"
 import { projectTabIcon, resolveProjectTab, type ProjectTab } from "@/features/projects/project-tabs"
 import { databasesEnabled } from "@/features/system/info"
-import { ScrollArea } from "@sb0rka/ui"
+import { ScrollArea, SearchProvider } from "@sb0rka/ui"
 
 const DATA_EXPLORER_NARROW_MAX_WIDTH = 1439
 
@@ -188,7 +188,8 @@ function AppLayoutContent() {
     isDataExplorerNarrowViewport
 
   return (
-    <div className="flex min-h-dvh w-full md:h-screen">
+    <SearchProvider>
+      <div className="flex min-h-dvh w-full md:h-screen">
       {!isProjectOpen && !organization && (
         <div className="hidden h-full md:block">
           <Sidebar
@@ -231,6 +232,7 @@ function AppLayoutContent() {
           </ScrollArea>
         </main>
       </div>
-    </div>
+      </div>
+    </SearchProvider>
   )
 }

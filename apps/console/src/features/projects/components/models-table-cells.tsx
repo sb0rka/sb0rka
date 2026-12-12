@@ -7,6 +7,8 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  highlightSearchMatch,
+  useSearchQuery,
   useToast,
 } from "@sb0rka/ui"
 import type { LLMModel } from "../api"
@@ -203,18 +205,20 @@ function CopySlugButton({ slug }: { slug: string }) {
 }
 
 export function ModelIdentity({ model, name }: { model: LLMModel; name: string }) {
+  const query = useSearchQuery()
+  const highlightedName = highlightSearchMatch(name, query)
   const showSlug = Boolean(model.slug) && name !== model.slug
   if (!showSlug) {
     return (
       <div className="flex min-w-0 items-center gap-1">
-        <p className="truncate font-mono text-sm font-medium leading-snug text-foreground">{name}</p>
+        <p className="truncate font-mono text-sm font-medium leading-snug text-foreground">{highlightedName}</p>
         {model.slug ? <CopySlugButton slug={model.slug} /> : null}
       </div>
     )
   }
   return (
     <div className="min-w-0">
-      <p className="truncate text-sm font-medium leading-snug text-foreground">{name}</p>
+      <p className="truncate text-sm font-medium leading-snug text-foreground">{highlightedName}</p>
       <div className="mt-0.5 flex min-w-0 items-center gap-1">
         <code className="truncate font-mono text-xs leading-tight text-muted-foreground">
           {model.slug}

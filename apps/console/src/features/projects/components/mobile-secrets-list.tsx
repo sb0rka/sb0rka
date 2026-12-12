@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 import { ChevronRight } from "lucide-react"
+import { highlightSearchMatch } from "@sb0rka/ui"
 import { formatDateOnly } from "@/lib/format-date"
 import type { SecretRow } from "./project-detail-tab-types"
 
@@ -8,36 +9,6 @@ interface MobileSecretsListProps {
   emptyMessage: string
   searchQuery?: string
   onRowClick: (row: SecretRow) => void
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-}
-
-function renderHighlightedText(value: string, query: string): React.ReactNode {
-  const normalizedQuery = query.trim()
-  if (!normalizedQuery) return value
-
-  const regex = new RegExp(`(${escapeRegExp(normalizedQuery)})`, "gi")
-  const parts = value.split(regex)
-
-  return parts.map((part, index) => {
-    if (!part) return null
-    const isMatch = part.toLowerCase() === normalizedQuery.toLowerCase()
-
-    return (
-      <span
-        key={`${part}-${index}`}
-        className={
-          isMatch
-            ? "font-semibold text-[#2b9a66] underline decoration-[#2b9a66]/60"
-            : ""
-        }
-      >
-        {part}
-      </span>
-    )
-  })
 }
 
 export function MobileSecretsList({
@@ -63,7 +34,7 @@ export function MobileSecretsList({
           >
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
-                {renderHighlightedText(row.name, searchQuery)}
+                {highlightSearchMatch(row.name, searchQuery)}
               </span>
               <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
                 <span>{t("secrets.version")} {row.currentVersionNo || "—"}</span>
