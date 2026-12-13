@@ -106,6 +106,10 @@ const resources = {
           filterByProject: "Фильтр по проекту",
           filterByMember: "Фильтр по участнику",
           allMembers: "Все участники",
+          sort: "Сортировка",
+          resetSort: "Восстановить исходный порядок",
+          sortWithinProjects: "Участники сортируются внутри каждого проекта.",
+          sortDirection: { ascending: "по возрастанию", descending: "по убыванию" },
           empty: "В этой организации нет доступных вам проектов",
         },
         projectAccess: {
@@ -1253,6 +1257,10 @@ const resources = {
           filterByProject: "Filter by project",
           filterByMember: "Filter by member",
           allMembers: "All members",
+          sort: "Sort",
+          resetSort: "Restore default order",
+          sortWithinProjects: "Members are sorted within each project.",
+          sortDirection: { ascending: "ascending", descending: "descending" },
           empty: "You have no accessible projects in this organization",
         },
         projectAccess: {

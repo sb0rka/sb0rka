@@ -1,6 +1,6 @@
 import { assignableProjectRoles, type AssignableProjectRole, type ProjectMember } from "./api"
 
-const projectRoleRank = { agent: 0, viewer: 1, editor: 2, admin: 3, owner: 4 } as const
+export const projectRoleRank = { agent: 0, viewer: 1, editor: 2, admin: 3, owner: 4 } as const
 
 export interface ProjectMemberPermissions {
   editRoles: AssignableProjectRole[]

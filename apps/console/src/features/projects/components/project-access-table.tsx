@@ -20,8 +20,15 @@ import { MobileMemberRow } from "@/features/organizations/mobile-member-row"
 import { formatDateTime } from "@/lib/format-date"
 import type { ProjectMember, ProjectResponse } from "../api"
 import type { useProjectMembers } from "../hooks"
-import { projectMemberPermissions, type ProjectMemberPermissions } from "../project-member-roles"
+import { projectMemberPermissions, projectRoleRank, type ProjectMemberPermissions } from "../project-member-roles"
 import { useProjectMemberActions } from "../use-project-member-actions"
+import {
+  AccessSortHeader,
+  AccessSortMenu,
+  type AccessSortColumn,
+  type MemberSortColumn,
+  type SortDirection,
+} from "./project-access-sort-controls"
 import { ProjectRoleBadge } from "./project-role-badge"
 
 interface ProjectAccessRoster {
@@ -32,6 +39,8 @@ interface ProjectAccessRoster {
 interface ProjectAccessRow {
   member: ProjectMember
   permissions: ProjectMemberPermissions
+  name: string
+  email?: string
 }
 
 type MemberIdentities = ReadonlyMap<string, { username?: string; email?: string }>
@@ -78,6 +87,42 @@ const projectMembersGridColumns = cn(
 )
 const rowGroupClass = "col-span-full grid grid-cols-subgrid"
 
+interface MemberSort {
+  column: MemberSortColumn
+  direction: SortDirection
+}
+
+function toggleSortDirection(direction: SortDirection): SortDirection {
+  return direction === "ascending" ? "descending" : "ascending"
+}
+
+function compareAccessDates(left: string, right: string, order: number) {
+  const leftTime = Date.parse(left)
+  const rightTime = Date.parse(right)
+  if (Number.isNaN(leftTime)) return Number.isNaN(rightTime) ? 0 : 1
+  if (Number.isNaN(rightTime)) return -1
+  return (leftTime - rightTime) * order
+}
+
+function compareMemberRows(
+  left: ProjectAccessRow,
+  right: ProjectAccessRow,
+  sort: MemberSort,
+  compareNames: Intl.Collator["compare"],
+) {
+  const order = sort.direction === "ascending" ? 1 : -1
+  switch (sort.column) {
+    case "member":
+      return compareNames(left.name, right.name) * order
+    case "role":
+      return (projectRoleRank[left.member.role] - projectRoleRank[right.member.role]) * order
+    case "added":
+      return compareAccessDates(left.member.created_at, right.member.created_at, order)
+    case "updated":
+      return compareAccessDates(left.member.updated_at, right.member.updated_at, order)
+  }
+}
+
 export function ProjectAccessTable({
   label,
   rosters,
@@ -92,13 +137,50 @@ export function ProjectAccessTable({
   primaryAction,
   toolbarStatus,
 }: ProjectAccessTableProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const [projectSort, setProjectSort] = useState<SortDirection>()
+  const [memberSort, setMemberSort] = useState<MemberSort>()
   const desktop = useSyncExternalStore(
     subscribeToDesktopWidth,
     () => window.matchMedia(desktopQuery).matches,
     () => false,
   )
   const memberFilterId = useId()
+  const memberSortDescriptionId = useId()
+  const sortDescriptionId = showProjects ? memberSortDescriptionId : undefined
+  const sortColumns: { column: AccessSortColumn; label: string }[] = [
+    { column: "member", label: t("projects.members.account") },
+    { column: "role", label: t("projects.members.role") },
+    { column: "added", label: t("projects.members.addedAt") },
+    { column: "updated", label: t("common.labels.updatedAt") },
+  ]
+  if (showProjects) sortColumns.unshift({ column: "project", label: t("projects.fallbackProject") })
+  const sortItems = sortColumns.map((item) => ({
+    ...item,
+    direction: item.column === "project"
+      ? projectSort
+      : memberSort?.column === item.column ? memberSort.direction : undefined,
+  }))
+  const primarySortColumn = showProjects && projectSort ? "project" : memberSort?.column
+
+  function handleSort(column: AccessSortColumn) {
+    if (column === "project") {
+      setProjectSort((current) => current ? toggleSortDirection(current) : "ascending")
+    } else {
+      setMemberSort((current) => ({
+        column,
+        direction: current?.column === column
+          ? toggleSortDirection(current.direction)
+          : column === "member" ? "ascending" : "descending",
+      }))
+    }
+  }
+
+  function resetSort() {
+    setProjectSort(undefined)
+    setMemberSort(undefined)
+  }
+
   const memberIds = new Set(
     rosters.flatMap(({ roster }) => roster.isSuccess ? roster.data.members.map((member) => member.subject_id) : []),
   )
@@ -110,6 +192,7 @@ export function ProjectAccessTable({
       : identity?.username || identity?.email || value
     return { value, label }
   }).sort((left, right) => left.label.localeCompare(right.label))
+  const { compare: compareNames } = new Intl.Collator(i18n.resolvedLanguage, { numeric: true, sensitivity: "base" })
   const displayedRosters = rosters
     .filter(({ project }) => !selectedProjectId || project.public_id === selectedProjectId)
     .map(({ project, roster }) => {
@@ -117,10 +200,23 @@ export function ProjectAccessTable({
       const getPermissions = projectMemberPermissions(members, userId)
       const rows = members
         .filter((member) => !memberFilter || member.subject_id === memberFilter)
-        .map((member) => ({ member, permissions: getPermissions(member) }))
+        .map((member) => {
+          const identity = identities.get(member.subject_id)
+          return {
+            member,
+            permissions: getPermissions(member),
+            name: identity?.username || identity?.email || member.subject_id,
+            email: identity?.email,
+          }
+        })
+      if (memberSort) rows.sort((left, right) => compareMemberRows(left, right, memberSort, compareNames))
       return { project, roster, rows }
     })
     .filter(({ roster, rows }) => !memberFilter || !roster.isSuccess || rows.length > 0)
+  if (showProjects && projectSort) {
+    const order = projectSort === "ascending" ? 1 : -1
+    displayedRosters.sort((left, right) => compareNames(left.project.name, right.project.name) * order)
+  }
 
   const hasActions = displayedRosters.some(({ rows }) =>
     rows.some(({ permissions }) => permissions.canRevoke || permissions.editRoles.length > 0),
@@ -150,6 +246,15 @@ export function ProjectAccessTable({
                     />
                   </div>
                 </div>
+                {sortDescriptionId && (
+                  <span id={sortDescriptionId} className="sr-only">{t("organizations.access.sortWithinProjects")}</span>
+                )}
+                <AccessSortMenu
+                  columns={sortItems}
+                  descriptionId={sortDescriptionId}
+                  onSort={handleSort}
+                  onReset={resetSort}
+                />
                 {primaryAction && <div className="order-first self-end md:order-none md:ml-auto md:self-auto">{primaryAction}</div>}
               </div>
               {toolbarStatus}
@@ -172,11 +277,16 @@ export function ProjectAccessTable({
                 {desktop && (
                   <div role="rowgroup" className={rowGroupClass}>
                     <div role="row" className="contents">
-                      {showProjects && <div role="columnheader" className={headerClass}>{t("projects.fallbackProject")}</div>}
-                      <div role="columnheader" className={headerClass}>{t("projects.members.account")}</div>
-                      <div role="columnheader" className={headerClass}>{t("projects.members.role")}</div>
-                      <div role="columnheader" data-added-column className={cn(headerClass, "hidden")}>{t("projects.members.addedAt")}</div>
-                      <div role="columnheader" data-updated-column className={cn(headerClass, "hidden")}>{t("common.labels.updatedAt")}</div>
+                      {sortItems.map((item) => (
+                        <AccessSortHeader
+                          key={item.column}
+                          item={item}
+                          primary={item.column === primarySortColumn}
+                          descriptionId={item.column === "project" ? undefined : sortDescriptionId}
+                          className={headerClass}
+                          onSort={handleSort}
+                        />
+                      ))}
                       {hasActions && (
                         <div role="columnheader" className={headerClass}>
                           <span className="sr-only">{t("organizations.members.actions")}</span>
@@ -192,7 +302,6 @@ export function ProjectAccessTable({
                     roster={roster}
                     rows={rows}
                     userId={userId}
-                    identities={identities}
                     showProject={showProjects}
                     desktop={desktop}
                     hasActions={hasActions}
@@ -215,7 +324,6 @@ function ProjectAccessRows({
   roster,
   rows,
   userId,
-  identities,
   showProject,
   desktop,
   hasActions,
@@ -225,7 +333,6 @@ function ProjectAccessRows({
 }: ProjectAccessRoster & {
   rows: ProjectAccessRow[]
   userId: string | undefined
-  identities: MemberIdentities
   showProject: boolean
   desktop: boolean
   hasActions: boolean
@@ -262,11 +369,8 @@ function ProjectAccessRows({
     t("projects.members.empty")
   )
   const removeLabel = t(showProject ? "projects.members.removeFromProject" : "projects.members.revoke")
-  const displayRows = rows.map(({ member, permissions }) => {
+  const displayRows = rows.map(({ member, permissions, name, email }) => {
     const subjectId = member.subject_id
-    const identity = identities.get(subjectId)
-    const email = identity?.email
-    const name = identity?.username || email || subjectId
     const actions: MemberMenuAction[] = []
     if (permissions.editRoles.length > 0) {
       actions.push({
