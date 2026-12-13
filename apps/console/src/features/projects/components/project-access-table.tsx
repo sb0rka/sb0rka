@@ -571,7 +571,7 @@ function ProjectMemberDetails({
           </div>
           <div>
             <dt>{t("projects.members.role")}</dt>
-            <dd><ProjectRoleBadge role={member.role} /></dd>
+            <dd>{t(`projects.members.roles.${member.role}`)}</dd>
           </div>
           <div>
             <dt>{t("projects.members.addedAt")}</dt>
@@ -582,7 +582,7 @@ function ProjectMemberDetails({
             <dd><AccessDate value={member.updated_at} /></dd>
           </div>
         </dl>
-        <DialogFooter>
+        <DialogFooter className="justify-end pt-6">
           <Button type="button" variant="outline" onClick={close}>{t("common.a11y.close")}</Button>
         </DialogFooter>
       </DialogContent>

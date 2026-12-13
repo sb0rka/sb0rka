@@ -539,7 +539,7 @@ function MemberDetailsDialog({
             <dd><time dateTime={member.created_at} className="tabular-nums">{formatDateTime(member.created_at)}</time></dd>
           </div>
         </dl>
-        <DialogFooter>
+        <DialogFooter className="justify-end pt-6">
           <Button type="button" variant="outline" onClick={close}>{t("common.a11y.close")}</Button>
         </DialogFooter>
       </DialogContent>
