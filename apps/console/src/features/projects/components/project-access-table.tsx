@@ -233,28 +233,32 @@ export function ProjectAccessTable({
           {rosters.length > 0 && (
             <div className="flex shrink-0 flex-col gap-2 pb-3 md:px-4 md:pt-4">
               <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-3">
-                <div className={cn("min-w-0 md:contents", projectFilter && "grid grid-cols-2 gap-2 max-md:[&_button]:gap-1 max-md:[&_button]:px-2 max-md:[&_button>svg]:shrink-0")}>
-                  {projectFilter && <div className="min-w-0 md:w-60">{projectFilter}</div>}
-                  <div className="min-w-0 md:w-60">
-                    <OptionMenu
-                      id={memberFilterId}
-                      label={t("organizations.access.filterByMember")}
-                      value={memberFilter}
-                      options={[{ value: "", label: t("organizations.access.allMembers") }, ...memberOptions]}
-                      disabled={memberOptions.length === 0}
-                      onChange={onMemberFilterChange}
-                    />
+                <div className="flex min-w-0 items-center gap-2 md:contents">
+                  <div className={cn("min-w-0 flex-1 md:contents", projectFilter && "grid grid-cols-2 gap-2 max-md:[&_button]:gap-1 max-md:[&_button]:px-2 max-md:[&_button>svg]:shrink-0")}>
+                    {projectFilter && <div className="min-w-0 md:w-60">{projectFilter}</div>}
+                    <div className="min-w-0 md:w-60">
+                      <OptionMenu
+                        id={memberFilterId}
+                        label={t("organizations.access.filterByMember")}
+                        value={memberFilter}
+                        options={[{ value: "", label: t("organizations.access.allMembers") }, ...memberOptions]}
+                        disabled={memberOptions.length === 0}
+                        onChange={onMemberFilterChange}
+                      />
+                    </div>
                   </div>
+                  {!desktop && (
+                    <AccessSortMenu
+                      columns={sortItems}
+                      descriptionId={sortDescriptionId}
+                      onSort={handleSort}
+                      onReset={resetSort}
+                    />
+                  )}
                 </div>
                 {sortDescriptionId && (
                   <span id={sortDescriptionId} className="sr-only">{t("organizations.access.sortWithinProjects")}</span>
                 )}
-                <AccessSortMenu
-                  columns={sortItems}
-                  descriptionId={sortDescriptionId}
-                  onSort={handleSort}
-                  onReset={resetSort}
-                />
                 {primaryAction && <div className="order-first self-end md:order-none md:ml-auto md:self-auto">{primaryAction}</div>}
               </div>
               {toolbarStatus}

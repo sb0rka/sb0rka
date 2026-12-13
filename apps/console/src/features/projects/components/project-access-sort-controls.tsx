@@ -79,12 +79,18 @@ export function AccessSortMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="outline" className="gap-2 self-start font-normal" aria-describedby={descriptionId}>
-          <ArrowUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          {t("organizations.access.sort")}
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="shrink-0 text-muted-foreground hover:text-foreground"
+          aria-label={t("organizations.access.sort")}
+          aria-describedby={descriptionId}
+        >
+          <ArrowUpDown className="size-4" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      <DropdownMenuContent align="end">
         {columns.map(({ column, label, direction }) => (
           <DropdownMenuItem key={column} className="justify-between gap-3" onSelect={() => onSort(column)}>
             <span>{label}</span>
