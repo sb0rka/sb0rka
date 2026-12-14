@@ -60,7 +60,6 @@ export function ModelsTable({
   flush = false,
 }: ModelsTableProps) {
   const { t, i18n } = useTranslation()
-  const pageQuery = useSearchQuery()
   useSearchRegistration(
     pageSearch
       ? {
@@ -74,7 +73,6 @@ export function ModelsTable({
   const [capabilities, setCapabilities] = useState<ModelCapability[]>([])
   const [sort, setSort] = useState<ModelSort>({ column: "name", direction: "asc" })
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set())
-  const [query, setQuery] = useState("")
   const [scope, setScope] = useState<ModelsTableScope>(scopeFilter ? "selected" : "all")
   const currentScope = scopeFilter ? scope : "all"
   const currency = modelCurrency(i18n.language)
@@ -85,6 +83,7 @@ export function ModelsTable({
       return currentScope === "selected" ? allowed : !allowed
     })
   }, [allowedIds, currentScope, models])
+  const query = useSearchQuery()
   const named = useSearchByName(scoped, (model) => modelDisplayName(model))
   const searched = useMemo(
     () => (pageSearch ? named : searchable ? filterModelsByQuery(scoped, query, i18n.language) : scoped),
@@ -136,7 +135,7 @@ export function ModelsTable({
   // Views without those controls keep the original replace-all semantics.
   function selectAll() {
     if (!selection) return
-    const narrowed = (pageSearch && pageQuery.trim().length > 0) || (!pageSearch && searchable) || scopeFilter
+    const narrowed = (pageSearch && query.trim().length > 0) || (!pageSearch && searchable) || scopeFilter
     const next = new Set(narrowed ? selection.selectedIds : [])
     for (const model of narrowed ? sorted : models) next.add(model.id)
     selection.onChange(next)
@@ -189,8 +188,6 @@ export function ModelsTable({
           labels={labels}
           searchable={searchable}
           pageSearch={pageSearch}
-          query={query}
-          onQueryChange={setQuery}
           scopeFilter={scopeFilter}
           scope={currentScope}
           onScopeChange={setScope}

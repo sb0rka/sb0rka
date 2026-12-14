@@ -506,7 +506,7 @@ export function LlmSecretDetails({
               <ModelsTable
                 models={editorModels}
                 filterable
-                searchable
+                pageSearch
                 scopeFilter
                 allowedIds={savedModelIdSet}
                 layout="auto"
