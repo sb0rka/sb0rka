@@ -56,7 +56,6 @@ interface ProjectAccessTableProps {
   selectedProjectId?: string
   projectFilter?: ReactNode
   projectFilterId?: string
-  primaryAction?: ReactNode
   toolbarStatus?: ReactNode
 }
 
@@ -134,7 +133,6 @@ export function ProjectAccessTable({
   selectedProjectId,
   projectFilter,
   projectFilterId,
-  primaryAction,
   toolbarStatus,
 }: ProjectAccessTableProps) {
   const { t, i18n } = useTranslation()
@@ -259,7 +257,6 @@ export function ProjectAccessTable({
                 {sortDescriptionId && (
                   <span id={sortDescriptionId} className="sr-only">{t("organizations.access.sortWithinProjects")}</span>
                 )}
-                {primaryAction && <div className="order-first self-end md:order-none md:ml-auto md:self-auto">{primaryAction}</div>}
               </div>
               {toolbarStatus}
             </div>

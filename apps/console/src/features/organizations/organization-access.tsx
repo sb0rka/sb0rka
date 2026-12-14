@@ -1,9 +1,10 @@
-import { useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@sb0rka/ui"
 import { SlideIn } from "@/components/motion/page-entrance"
 import { ProjectAccessTable } from "@/features/projects/components/project-access-table"
 import { useProjectRosters, useProjects } from "@/features/projects/hooks"
+import { projectRolesActorCanAssign } from "@/features/projects/project-member-roles"
 import { OptionMenu, OrganizationLoadError, OrganizationStatus } from "./components"
 import { GrantProjectAccessDialog } from "./grant-project-access-dialog"
 import { useOrganizationMembers } from "./hooks"
@@ -16,6 +17,7 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
   const [projectFilter, setProjectFilter] = useState("")
   const [memberFilter, setMemberFilter] = useState("")
   const [grantOpen, setGrantOpen] = useState(false)
+  const grantDescriptionId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const grantButton = useRef<HTMLButtonElement>(null)
   const projectList = useProjects()
@@ -24,12 +26,22 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
   const rosters = useProjectRosters(projects.map((project) => project.public_id))
 
   const manageableProjects = projectsWithAssignableRoles(projects, rosters, userId)
+  // Keep the action visible if a roster refresh fails after confirming permission.
+  const canGrantAccess = rosters.some(({ data }) => {
+    const actorRole = data?.members.find((member) => member.subject_id === userId)?.role
+    return projectRolesActorCanAssign(actorRole).length > 0
+  })
   const recipients = projectList.isSuccess && organization.isSuccess
     ? organization.data.members.flatMap((member) => {
         const available = projectsAvailableToGrant(manageableProjects, member.user_id, userId)
         return available.length > 0 ? [{ member, projects: available }] : []
       })
     : []
+  const grantDisabled = recipients.length === 0
+  const showGrantDescription = grantDisabled
+    && projectList.isSuccess
+    && organization.isSuccess
+    && rosters.every((roster) => roster.isSuccess)
 
   const identities = new Map(
     organization.data?.members.map((member) => [member.user_id, member]),
@@ -71,20 +83,29 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-6">
-      <SlideIn className="flex w-full shrink-0 items-center justify-between gap-3">
-        <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight">
+      <SlideIn className="flex w-full min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-2xl font-semibold tracking-tight lg:flex-auto">
           {t("organizations.access.heading")}
         </h1>
-        {recipients.length > 0 && (
-          <Button
-            ref={grantButton}
-            className="shrink-0"
-            aria-label={t("organizations.projectAccess.grant")}
-            onClick={() => setGrantOpen(true)}
-          >
-            <span className="sm:hidden">{t("organizations.projectAccess.grantShort")}</span>
-            <span className="hidden sm:inline">{t("organizations.projectAccess.grant")}</span>
-          </Button>
+        {canGrantAccess && (
+          <div className="contents lg:ml-auto lg:flex lg:max-w-full lg:items-center lg:gap-3">
+            <Button
+              ref={grantButton}
+              type="button"
+              className="shrink-0 lg:order-last"
+              variant={grantDisabled ? "outline" : "default"}
+              disabled={grantDisabled}
+              aria-describedby={showGrantDescription ? grantDescriptionId : undefined}
+              onClick={() => setGrantOpen(true)}
+            >
+              {t("organizations.projectAccess.grantShort")}
+            </Button>
+            {showGrantDescription && (
+              <p id={grantDescriptionId} className="w-full text-balance text-right text-sm text-muted-foreground lg:w-auto">
+                {t("organizations.projectAccess.allMembersHaveAccessToManagedProjects")}
+              </p>
+            )}
+          </div>
         )}
       </SlideIn>
       {projectList.isPending ? (
@@ -100,7 +121,8 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
           close={() => setGrantOpen(false)}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            const focusTarget = grantButton.current ?? heading.current
+            const button = grantButton.current
+            const focusTarget = button && !button.disabled ? button : heading.current
             focusTarget?.focus()
           }}
         />
