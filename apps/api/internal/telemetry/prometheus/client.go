@@ -1,4 +1,4 @@
-package telemetry
+package prometheus
 
 import (
 	"context"
@@ -98,7 +98,7 @@ func (c *httpPrometheusClient) QueryRange(ctx context.Context, query string, rng
 		}
 		return nil, fmt.Errorf("%w: %v", ErrUpstream, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	rawBody, err := io.ReadAll(resp.Body)
 	if err != nil {

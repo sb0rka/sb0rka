@@ -7,6 +7,7 @@ import (
 	"github.com/sb0rka/sb0rka/apps/api/pkg/quota"
 	"github.com/sb0rka/sb0rka/apps/api/pkg/route"
 	"github.com/sb0rka/sb0rka/apps/api/pkg/secret"
+	"github.com/sb0rka/sb0rka/apps/api/pkg/telemetry"
 	"github.com/sb0rka/sb0rka/packages/contract"
 )
 
@@ -39,6 +40,12 @@ type Options struct {
 	// secret values and their transactional provisioning together.
 	SecretRepositoryFactory secret.RepositoryFactory
 	SecretHookFactory       secret.HookFactory
+
+	// TelemetryRepositoryFactory and TelemetryHookFactory register project
+	// reports together. Nil, or an incomplete pair, leaves telemetry.Noop()
+	// active (only the built-in resource metrics are available).
+	TelemetryRepositoryFactory telemetry.RepositoryFactory
+	TelemetryHookFactory       telemetry.HookFactory
 
 	// RouteFactories register routes implemented outside this module.
 	// Each factory receives the pool and callbacks for platform permissions.
