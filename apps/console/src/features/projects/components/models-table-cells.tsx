@@ -221,7 +221,7 @@ export function ModelIdentity({ model, name }: { model: LLMModel; name: string }
       <p className="truncate text-sm font-medium leading-snug text-foreground">{highlightedName}</p>
       <div className="mt-0.5 flex min-w-0 items-center gap-1">
         <code className="truncate font-mono text-xs leading-tight text-muted-foreground">
-          {model.slug}
+          {highlightSearchMatch(model.slug, query)}
         </code>
         <CopySlugButton slug={model.slug} />
       </div>
