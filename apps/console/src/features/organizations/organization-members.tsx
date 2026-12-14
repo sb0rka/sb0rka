@@ -12,6 +12,10 @@ import {
   DialogTitle,
   DropdownMenuItem,
   Label,
+  highlightSearchMatch,
+  useSearchByName,
+  useSearchQuery,
+  useSearchRegistration,
   useToast,
 } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
@@ -61,6 +65,21 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
   const { run, isWriting, verificationDialog } = useOrganizationWrite()
   const [roleFilter, setRoleFilter] = useState("")
   const [editingUserId, setEditingUserId] = useState<string | null>(null)
+  const search = useSearchQuery()
+  useSearchRegistration({
+    placeholder: t("organizations.members.searchPlaceholder"),
+    label: t("organizations.members.searchPlaceholder"),
+    clearLabel: t("common.a11y.clearSearch"),
+  })
+
+  const members: OrganizationMember[] = membersQuery.data?.members ?? []
+  const filteredMembers = roleFilter
+    ? members.filter((member) => member.role === roleFilter)
+    : members
+  const visibleMembers = useSearchByName(filteredMembers, (member) => [
+    member.username,
+    member.email,
+  ])
 
   if (membersQuery.isPending) return <OrganizationStatus loading />
   if (membersQuery.isError) {
@@ -72,12 +91,8 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
     )
   }
 
-  const members = membersQuery.data.members
   const actorRole = members.find((member) => member.user_id === userId)?.role
   const ownerCount = members.filter((member) => member.role === "owner").length
-  const visibleMembers = roleFilter
-    ? members.filter((member) => member.role === roleFilter)
-    : members
   function canRemove(member: OrganizationMember) {
     if (member.role === "owner") return actorRole === "owner" && ownerCount > 1
     return actorRole === "owner" || actorRole === "admin"
@@ -169,14 +184,16 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
             <tr key={member.user_id}>
               <td>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="min-w-0 break-all font-medium">{name}</span>
+                  <span className="min-w-0 break-all font-medium">
+                    {highlightSearchMatch(name, search)}
+                  </span>
                   {isSelf && (
                     <Badge variant="inactive">{t("organizations.members.you")}</Badge>
                   )}
                 </div>
                 {member.email && member.email !== name && (
                   <p className="break-all text-xs text-muted-foreground">
-                    {member.email}
+                    {highlightSearchMatch(member.email, search)}
                   </p>
                 )}
                 <p className="text-muted-foreground md:hidden">
