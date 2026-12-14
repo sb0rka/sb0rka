@@ -235,10 +235,10 @@ export function SecretDetailsTable({
   useSearchRegistration({
     placeholder: t("secrets.searchPlaceholder"),
     label: t("secrets.searchPlaceholder"),
-    clearLabel: t("secrets.clearSearch"),
+    clearLabel: t("common.a11y.clearSearch"),
   })
   const search = useSearchQuery()
-  const filteredRows = useSearchByName(rows, (row) => row.name)
+  const filteredRows = useSearchByName(rows, (row) => [row.name])
 
   const sortedRows = useMemo(() => {
     const nextRows = [...filteredRows]

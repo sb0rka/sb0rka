@@ -134,6 +134,7 @@ const resources = {
           revokeTitle: "Отозвать приглашение для {{name}}?",
           revokeDescription: "Пользователь больше не сможет принять это приглашение.",
           revoked: "Приглашение отозвано",
+          searchPlaceholder: "Поиск по имени или email",
         },
         settings: {
           heading: "Настройки организации",
@@ -222,6 +223,7 @@ const resources = {
         a11y: {
           close: "Закрыть",
           dismissToast: "Закрыть уведомление",
+          clearSearch: "Очистить поиск",
         },
       },
       language: {
@@ -654,7 +656,6 @@ const resources = {
         clearSelectionShort: "Снять",
         searchPlaceholder: "Поиск по названию или slug",
         searchByName: "Поиск…",
-        clearSearch: "Очистить поиск",
         scopeLabel: "Какие модели показать",
         scope: {
           all: "Все",
@@ -859,7 +860,6 @@ const resources = {
         dangerDescription: "Безвозвратно удалить секрет",
         searchPlaceholder: "Поиск...",
         emptyFiltered: "Нет секретов по этому фильтру",
-        clearSearch: "Очистить поиск",
         sortLabel: "Сортировка: {{column}}, {{direction}}",
         sortDirection: { asc: "по возрастанию", desc: "по убыванию" },
         filterLoadError: "Не удалось загрузить типы секретов",
@@ -1237,6 +1237,7 @@ const resources = {
           revokeTitle: "Revoke the invitation for {{name}}?",
           revokeDescription: "The user will no longer be able to accept this invitation.",
           revoked: "Invitation revoked",
+          searchPlaceholder: "Search invitations by name or email",
         },
         settings: {
           heading: "Organization settings",
@@ -1324,6 +1325,7 @@ const resources = {
         a11y: {
           close: "Close",
           dismissToast: "Dismiss notification",
+          clearSearch: "Clear search",
         },
       },
       language: {
@@ -1752,7 +1754,6 @@ const resources = {
         clearSelectionShort: "Clear",
         searchPlaceholder: "Search by name or slug",
         searchByName: "Search…",
-        clearSearch: "Clear search",
         scopeLabel: "Which models to show",
         scope: {
           all: "All",
@@ -1955,7 +1956,6 @@ const resources = {
         dangerDescription: "Permanently delete the secret",
         searchPlaceholder: "Search...",
         emptyFiltered: "No secrets match this filter",
-        clearSearch: "Clear search",
         sortLabel: "Sort by {{column}}, {{direction}}",
         sortDirection: { asc: "ascending", desc: "descending" },
         filterLoadError: "Could not load secret types",

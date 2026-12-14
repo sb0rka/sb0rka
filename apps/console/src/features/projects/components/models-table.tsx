@@ -65,7 +65,7 @@ export function ModelsTable({
       ? {
           placeholder: t("models.searchByName"),
           label: t("models.searchByName"),
-          clearLabel: t("models.clearSearch"),
+          clearLabel: t("common.a11y.clearSearch"),
         }
       : null,
   )
@@ -84,7 +84,7 @@ export function ModelsTable({
     })
   }, [allowedIds, currentScope, models])
   const query = useSearchQuery()
-  const named = useSearchByName(scoped, (model) => modelDisplayName(model))
+  const named = useSearchByName(scoped, (model) => [modelDisplayName(model)])
   const searched = useMemo(
     () => (pageSearch ? named : searchable ? filterModelsByQuery(scoped, query, i18n.language) : scoped),
     [pageSearch, named, searchable, scoped, query, i18n.language],
