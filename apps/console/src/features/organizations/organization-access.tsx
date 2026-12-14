@@ -11,6 +11,10 @@ import {
   DialogTitle,
   DropdownMenuItem,
   Label,
+  highlightSearchMatch,
+  useSearchByName,
+  useSearchQuery,
+  useSearchRegistration,
   useToast,
 } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
@@ -71,6 +75,17 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
   const [editingId, setEditingId] = useState<string | null>(null)
   const projectList = useProjects()
   const organizationMembers = useOrganizationMembers(id)
+  const search = useSearchQuery()
+  useSearchRegistration({
+    placeholder: t("organizations.addToProject.searchPlaceholder"),
+    label: t("organizations.addToProject.searchPlaceholder"),
+    clearLabel: t("common.a11y.clearSearch"),
+  })
+  const allMembers: OrganizationMember[] = organizationMembers.data?.members ?? []
+  const matchedMembers = useSearchByName(allMembers, (member) => [
+    member.username,
+    member.email,
+  ])
   const projects = projectList.data?.projects.filter((project) => project.owner_subject_id === id) ?? []
   const selected = projects.find((project) => project.public_id === selectedId) ?? projects[0]
   const projectMembers = useProjectMembers(selected?.public_id ?? "")
@@ -90,22 +105,24 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
   if (projectList.isPending || organizationMembers.isPending) return <OrganizationStatus loading />
   if (!selected) return <OrganizationStatus>{t("organizations.addToProject.empty")}</OrganizationStatus>
 
-  const memberships = new Map(
-    projectMembers.data?.members.map((member) => [member.subject_id, member]),
+  const memberships = new Map<string, ProjectMember>(
+    projectMembers.data?.members.map(
+      (member): [string, ProjectMember] => [member.subject_id, member],
+    ),
   )
   const ownerCount = [...memberships.values()].filter((member) => member.role === "owner").length
   const actorRole = memberships.get(userId)?.role
   const canAdd = projectMembers.isSuccess && (actorRole === "owner" || actorRole === "admin")
-  const members = [...organizationMembers.data.members].sort((left, right) => {
+  const members = [...matchedMembers].sort((left, right) => {
     const leftAdded = Date.parse(memberships.get(left.user_id)?.created_at ?? "") || 0
     const rightAdded = Date.parse(memberships.get(right.user_id)?.created_at ?? "") || 0
     return rightAdded - leftAdded
   })
   const addingMember =
     adding?.projectId === selected.public_id
-      ? members.find((member) => member.user_id === adding.userId)
+      ? allMembers.find((member) => member.user_id === adding.userId)
       : undefined
-  const editingMember = members.find((member) => member.user_id === editingId)
+  const editingMember = allMembers.find((member) => member.user_id === editingId)
   const editingMembership = editingMember ? memberships.get(editingMember.user_id) : undefined
 
   function memberActions(member: OrganizationMember, membership: ProjectMember | undefined) {
@@ -201,7 +218,11 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
         }
         emptyMessage={
           projectMembers.isSuccess && members.length === 0
-            ? t("organizations.members.empty")
+            ? t(
+                allMembers.length === 0
+                  ? "organizations.members.empty"
+                  : "organizations.noResults",
+              )
             : undefined
         }
       >
@@ -226,20 +247,24 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
               <tr key={member.user_id}>
                 <td>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="min-w-0 break-all font-medium">{name}</span>
+                    <span className="min-w-0 break-all font-medium">
+                      {highlightSearchMatch(name, search)}
+                    </span>
                     {isSelf && (
                       <Badge variant="inactive">{t("organizations.members.you")}</Badge>
                     )}
                     <span className="md:hidden">{statusBadge}</span>
                   </div>
                   {member.email && member.email !== name && (
-                    <p className="break-all text-xs text-muted-foreground">{member.email}</p>
+                    <p className="break-all text-xs text-muted-foreground">
+                      {highlightSearchMatch(member.email, search)}
+                    </p>
                   )}
-                  {membership && (
+                  {membership ? (
                     <p className="text-muted-foreground md:hidden">
                       {created} · {updated}
                     </p>
-                  )}
+                  ) : null}
                 </td>
                 <td className="hidden text-center md:table-cell">{statusBadge}</td>
                 <td className="hidden text-center md:table-cell">{created}</td>
