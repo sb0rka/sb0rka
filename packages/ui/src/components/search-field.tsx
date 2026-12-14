@@ -9,8 +9,9 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
-import { Search as SearchIcon, X } from "lucide-react"
+import { Search as SearchIcon } from "lucide-react"
 import { Button } from "./ui/button"
+import { CloseButton } from "./ui/close-button"
 import { Input } from "./ui/input"
 import { cn } from "../lib/utils"
 
@@ -166,22 +167,17 @@ function SearchFieldInline({
         aria-label={labels.label}
         autoComplete="off"
         spellCheck={false}
-        className={cn("h-9 w-full pl-9 pr-9 shadow-none", inputClassName)}
+        className={cn("h-9 w-full pl-9 pr-10 shadow-none", inputClassName)}
       />
       {query ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2 text-muted-foreground"
+        <CloseButton
+          className="absolute right-3 top-1/2 -translate-y-1/2 !transition-none active:!-translate-y-1/2"
           aria-label={labels.clearLabel}
           onClick={() => {
             setQuery("")
             inputRef.current?.focus()
           }}
-        >
-          <X className="size-4" aria-hidden />
-        </Button>
+        />
       ) : null}
     </div>
   )
@@ -236,23 +232,18 @@ function SearchFieldIcon({
         className={cn(
           "h-9 w-full pr-9 opacity-0 shadow-none transition-opacity duration-200 ease-linear focus-visible:border-ring focus-visible:ring-0",
           open && "opacity-100",
-          hasQuery && "pr-16",
+          hasQuery && "pr-[4.25rem]",
         )}
       />
       {open && hasQuery ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="absolute right-9 top-1/2 h-7 w-7 -translate-y-1/2 text-muted-foreground hover:bg-transparent"
+        <CloseButton
+          className="absolute right-10 top-1/2 -translate-y-1/2 !transition-none active:!-translate-y-1/2"
           aria-label={labels.clearLabel}
           onClick={() => {
             setQuery("")
             inputRef.current?.focus()
           }}
-        >
-          <X className="size-4" aria-hidden />
-        </Button>
+        />
       ) : null}
       <Button
         type="button"
