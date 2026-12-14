@@ -22,7 +22,16 @@ type Handler struct {
 }
 
 func NewHandler(deps runtime.Dependencies) *Handler {
-	return &Handler{deps: deps, reports: projectReports(deps.TelemetryHook)}
+	h := &Handler{deps: deps, reports: projectReports(deps.TelemetryHook)}
+	if h.reports == nil {
+		h.reports = map[string]telemetry.ProjectReport{}
+	}
+	h.reports["resources"] = telemetry.ProjectReport{
+		Name:    "resources",
+		MaxDays: 366,
+		Query:   h.resourceActivity,
+	}
+	return h
 }
 
 func parseSubjectID(r *http.Request) (uuid.UUID, bool) {

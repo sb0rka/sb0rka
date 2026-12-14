@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -8,7 +9,10 @@ import (
 	"time"
 
 	"github.com/sb0rka/sb0rka/apps/api/internal/authz"
+	"github.com/sb0rka/sb0rka/apps/api/internal/store/db"
+	"github.com/sb0rka/sb0rka/apps/api/pkg/route"
 	"github.com/sb0rka/sb0rka/apps/api/pkg/telemetry"
+	"github.com/sb0rka/sb0rka/packages/contract"
 	coretransport "github.com/sb0rka/sb0rka/packages/core/transport"
 )
 
@@ -77,6 +81,56 @@ func (h *Handler) GetProjectReport(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(out); err != nil {
 		h.deps.Log.ErrorContext(r.Context(), "write_project_report_failed", "report", report.Name, "error", err)
 	}
+}
+
+// resourceActivity godoc
+// @Summary Активность групп ресурсов по дням
+// @Description Число использований по группам за 1–366 календарных дней UTC включительно. Группа secret считает reveal секретов. Расширение может добавить свои группы. Дни без использований отсутствуют.
+// @Tags telemetry
+// @Produce json
+// @Param project_id path string true "Public ID проекта" minlength(10) maxlength(10)
+// @Param from query string true "Первый день UTC, YYYY-MM-DD" Format(date)
+// @Param to query string true "Последний день UTC, YYYY-MM-DD" Format(date)
+// @Success 200 {object} contract.ResourceActivityResponse
+// @Failure 400,401,403,404,500 {string} string
+// @Security BearerAuth
+// @Router /projects/{project_id}/telemetry/resources [get]
+func (h *Handler) resourceActivity(ctx context.Context, query telemetry.ProjectQuery) (any, error) {
+	if len(query.Filters) != 0 {
+		return nil, &route.StatusError{Status: http.StatusBadRequest, Message: "Unsupported resource activity filter"}
+	}
+	rows, err := h.deps.PlatformDatabase.CountSecretRevealsByDay(ctx, query.ProjectID, query.From, query.To)
+	if err != nil {
+		return nil, err
+	}
+	var extra []contract.ResourceActivityGroup
+	if h.deps.TelemetryHook != nil {
+		extra, err = h.deps.TelemetryHook.ResourceActivity(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+	}
+	groups := make([]contract.ResourceActivityGroup, 0, 1+len(extra))
+	groups = append(groups, contract.ResourceActivityGroup{
+		Kind: "secret",
+		Days: revealDays(rows),
+	})
+	return contract.ResourceActivityResponse{
+		From:   query.From.Format(time.DateOnly),
+		To:     query.To.Format(time.DateOnly),
+		Groups: append(groups, extra...),
+	}, nil
+}
+
+func revealDays(rows []db.UsageDay) []contract.ResourceActivityDay {
+	days := make([]contract.ResourceActivityDay, 0, len(rows))
+	for _, row := range rows {
+		days = append(days, contract.ResourceActivityDay{
+			Date:  row.Day.Format(time.DateOnly),
+			Count: row.Count,
+		})
+	}
+	return days
 }
 
 func parseProjectQuery(raw string, maxDays int) (telemetry.ProjectQuery, error) {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/sb0rka/sb0rka/packages/contract"
 )
 
 // ProjectQuery is scoped by project.read. From and To are inclusive UTC
@@ -28,6 +29,8 @@ type ProjectReport struct {
 
 type Hook interface {
 	ProjectReports() []ProjectReport
+	// ResourceActivity returns extension groups for the built-in resources report.
+	ResourceActivity(ctx context.Context, query ProjectQuery) ([]contract.ResourceActivityGroup, error)
 }
 
 // HookFactory builds a Hook from an opaque repository.
@@ -38,3 +41,7 @@ func Noop() Hook { return noop{} }
 type noop struct{}
 
 func (noop) ProjectReports() []ProjectReport { return nil }
+
+func (noop) ResourceActivity(context.Context, ProjectQuery) ([]contract.ResourceActivityGroup, error) {
+	return nil, nil
+}
