@@ -69,14 +69,19 @@ export function useSearchRegistration(labels: SearchLabels | null) {
   }, [enabled, register, placeholder, label, clearLabel])
 }
 
-export function useSearchByName<T>(items: readonly T[], name: (item: T) => string): T[] {
+export function useSearchByName<T>(
+  items: readonly T[],
+  fields: (item: T) => readonly (string | null | undefined)[],
+): T[] {
   const query = useSearchQuery()
-  const nameRef = useRef(name)
-  nameRef.current = name
+  const fieldsRef = useRef(fields)
+  fieldsRef.current = fields
   return useMemo(() => {
     const needle = query.trim().toLowerCase()
     if (!needle) return items as T[]
-    return items.filter((item) => nameRef.current(item).toLowerCase().includes(needle))
+    return items.filter((item) =>
+      fieldsRef.current(item).some((field) => field?.toLowerCase().includes(needle) ?? false),
+    )
   }, [items, query])
 }
 
