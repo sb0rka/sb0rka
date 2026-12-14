@@ -917,6 +917,10 @@ func (h *Handler) writeRevealedSecret(w http.ResponseWriter, r *http.Request, se
 		http.Error(w, "Failed to decrypt secret value", http.StatusInternalServerError)
 		return
 	}
+	if err := h.deps.PlatformDatabase.RecordSecretReveal(r.Context(), projectID, secretID); err != nil {
+		h.writeSecretStoreError(w, "record_secret_reveal_failed", projectID, secretID.String(), err)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")

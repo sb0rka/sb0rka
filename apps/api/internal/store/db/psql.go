@@ -1861,6 +1861,38 @@ func (p *PsqlDB) getSecretMaterialForReveal(ctx context.Context, projectID uuid.
 	return secret, version, material, nil
 }
 
+func (p *PsqlDB) RecordSecretReveal(ctx context.Context, projectID, secretID uuid.UUID) error {
+	const query = `
+		INSERT INTO resource_usage_records (project_id, resource_id, kind, started_at, finished_at)
+		VALUES ($1, $2, 'reveal', now(), now())
+	`
+	_, err := p.pool.Exec(ctx, query, projectID, secretID)
+	return err
+}
+
+func (p *PsqlDB) CountSecretRevealsByDay(ctx context.Context, projectID uuid.UUID, from, to time.Time) ([]UsageDay, error) {
+	const query = `
+		SELECT (started_at AT TIME ZONE 'UTC')::date AS day, count(*)::bigint
+		FROM resource_usage_records
+		WHERE project_id = $1 AND kind = 'reveal' AND started_at >= $2 AND started_at < $3
+		GROUP BY day
+		ORDER BY day
+	`
+	rows, err := p.pool.Query(ctx, query, projectID, from, to.AddDate(0, 0, 1))
+	if err != nil {
+		return nil, fmt.Errorf("count secret reveals: %w", err)
+	}
+	days, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (UsageDay, error) {
+		var day UsageDay
+		err := row.Scan(&day.Day, &day.Count)
+		return day, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read secret reveals: %w", err)
+	}
+	return days, nil
+}
+
 func (p *PsqlDB) GetActiveEncryptionKey(ctx context.Context, keyRef string) (model.EncryptionKey, error) {
 	const query = `
 		SELECT id, provider, purpose, key_ref, algorithm, status, created_at, updated_at, rotated_at
