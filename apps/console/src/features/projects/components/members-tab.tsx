@@ -5,8 +5,8 @@ import { SlideIn } from "@/components/motion/page-entrance"
 import { useAuth } from "@/features/auth/auth-provider"
 import { OrganizationStatus } from "@/features/organizations/components"
 import { useOrganizationMembers } from "@/features/organizations/hooks"
-import { ManageProjectAccessDialog } from "@/features/organizations/manage-project-access-dialog"
-import { canManageProjectAccess } from "@/features/organizations/project-access-eligibility"
+import { GrantProjectAccessDialog } from "@/features/organizations/grant-project-access-dialog"
+import { canGrantProjectAccess } from "@/features/organizations/project-access-eligibility"
 import type { ProjectResponse } from "../api"
 import { useProjectMembers } from "../hooks"
 import { isOrganizationProject } from "../project-ownership"
@@ -23,15 +23,15 @@ export function MembersTab({ project }: { project: ProjectResponse }) {
 function ProjectMembers({ project }: { project: ProjectResponse }) {
   const { t } = useTranslation()
   const { user } = useAuth()
-  const [manageOpen, setManageOpen] = useState(false)
+  const [grantOpen, setGrantOpen] = useState(false)
   const [memberFilter, setMemberFilter] = useState("")
   const heading = useRef<HTMLHeadingElement>(null)
-  const manageButton = useRef<HTMLButtonElement>(null)
+  const grantButton = useRef<HTMLButtonElement>(null)
   const projectId = project.public_id
   const organizationId = isOrganizationProject(project) ? project.owner_subject_id : ""
   const roster = useProjectMembers(projectId)
   const organization = useOrganizationMembers(organizationId)
-  const canManage = Boolean(organizationId) && canManageProjectAccess(roster, user?.id)
+  const canGrant = Boolean(organizationId) && canGrantProjectAccess(roster, user?.id)
   const rosters = [{ project, roster }]
   const organizationMembers = organization.isSuccess ? organization.data.members : []
   const identities = new Map<string, { username?: string; email?: string }>(
@@ -45,21 +45,21 @@ function ProjectMembers({ project }: { project: ProjectResponse }) {
         <h2 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-2xl font-semibold tracking-tight lg:flex-auto">
           {t("tabs.members")}
         </h2>
-        {canManage && (
+        {canGrant && (
           <Button
-            ref={manageButton}
+            ref={grantButton}
             type="button"
             className="shrink-0"
             disabled={organization.isPending}
-            onClick={() => setManageOpen(true)}
+            onClick={() => setGrantOpen(true)}
           >
-            {t("organizations.projectAccess.manage")}
+            {t("organizations.projectAccess.grant")}
           </Button>
         )}
       </SlideIn>
       {roster.isPending ? (
         <OrganizationStatus loading />
-      ) : roster.isError && !canManage ? (
+      ) : roster.isError && !canGrant ? (
         <OrganizationStatus error action={
           <Button variant="outline" disabled={roster.isFetching} onClick={() => void roster.refetch()}>
             {t("organizations.retry")}
@@ -85,15 +85,15 @@ function ProjectMembers({ project }: { project: ProjectResponse }) {
           )}
         />
       )}
-      {manageOpen && (
-        <ManageProjectAccessDialog
+      {grantOpen && (
+        <GrantProjectAccessDialog
           organization={organization}
           rosters={rosters}
           actorId={user?.id}
-          close={() => setManageOpen(false)}
+          close={() => setGrantOpen(false)}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            const button = manageButton.current
+            const button = grantButton.current
             const focusTarget = button && !button.disabled ? button : heading.current
             focusTarget?.focus()
           }}

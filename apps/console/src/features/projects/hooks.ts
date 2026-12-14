@@ -131,11 +131,10 @@ export function useProjectRosters(projectIds: string[]) {
 
 const projectMemberActionsKey = ["projects", "members"] as const
 
-interface SaveProjectAccess {
+interface GrantProjectAccess {
   projectId: string
   subjectId: string
-  role: AssignableProjectRole | null
-  adding: boolean
+  role: AssignableProjectRole
 }
 
 export function useProjectsWithPendingMemberChanges() {
@@ -144,7 +143,7 @@ export function useProjectsWithPendingMemberChanges() {
     select: ({ options, state }) => {
       // The access dialog chooses the project at submit time, unlike single-project actions.
       const projectId = options.mutationKey?.[2]
-      return typeof projectId === "string" ? projectId : (state.variables as SaveProjectAccess).projectId
+      return typeof projectId === "string" ? projectId : (state.variables as GrantProjectAccess).projectId
     },
   })
   return new Set(ids)
@@ -173,14 +172,12 @@ export function useRemoveProjectMember(projectId: string) {
   })
 }
 
-export function useSaveProjectAccess() {
+export function useGrantProjectAccess() {
   const client = useQueryClient()
   return useMutation({
     mutationKey: projectMemberActionsKey,
-    mutationFn: async ({ projectId, subjectId, role, adding }: SaveProjectAccess) => {
-      if (role === null) return removeProjectMember(projectId, subjectId)
-      return adding ? addProjectMember(projectId, subjectId, role) : updateProjectMemberRole(projectId, subjectId, role)
-    },
+    mutationFn: ({ projectId, subjectId, role }: GrantProjectAccess) =>
+      addProjectMember(projectId, subjectId, role),
     onSettled: (_data, _error, { projectId }) => client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
   })
 }
