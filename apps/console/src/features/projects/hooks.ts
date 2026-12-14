@@ -1,4 +1,4 @@
-import { useQuery, useIsMutating, useMutation, useQueryClient, useQueries, type UseQueryOptions } from "@tanstack/react-query"
+import { useQuery, useMutationState, useMutation, useQueryClient, useQueries, type UseQueryOptions } from "@tanstack/react-query"
 import { useEffect, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "@/features/auth/auth-provider"
@@ -129,14 +129,35 @@ export function useProjectRosters(projectIds: string[]) {
   return useQueries({ queries: projectIds.map(projectMembersOptions) })
 }
 
+const projectMemberActionsKey = ["projects", "members"] as const
+
+interface SaveProjectAccess {
+  projectId: string
+  subjectId: string
+  role: AssignableProjectRole | null
+  adding: boolean
+}
+
+export function useProjectsWithPendingMemberChanges() {
+  const ids = useMutationState({
+    filters: { mutationKey: projectMemberActionsKey, status: "pending" },
+    select: ({ options, state }) => {
+      // The access dialog chooses the project at submit time, unlike single-project actions.
+      const projectId = options.mutationKey?.[2]
+      return typeof projectId === "string" ? projectId : (state.variables as SaveProjectAccess).projectId
+    },
+  })
+  return new Set(ids)
+}
+
 export function useProjectMemberActionsPending(projectId: string) {
-  return useIsMutating({ mutationKey: projectMembersKey(projectId), exact: true }) > 0
+  return useProjectsWithPendingMemberChanges().has(projectId)
 }
 
 export function useUpdateProjectMemberRole(projectId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationKey: projectMembersKey(projectId),
+    mutationKey: [...projectMemberActionsKey, projectId],
     mutationFn: ({ subjectId, role }: { subjectId: string; role: AssignableProjectRole }) =>
       updateProjectMemberRole(projectId, subjectId, role),
     onSettled: () => client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
@@ -146,19 +167,21 @@ export function useUpdateProjectMemberRole(projectId: string) {
 export function useRemoveProjectMember(projectId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationKey: projectMembersKey(projectId),
+    mutationKey: [...projectMemberActionsKey, projectId],
     mutationFn: (subjectId: string) => removeProjectMember(projectId, subjectId),
     onSettled: () => client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
   })
 }
 
-export function useAddProjectMember(projectId: string) {
+export function useSaveProjectAccess() {
   const client = useQueryClient()
   return useMutation({
-    mutationKey: projectMembersKey(projectId),
-    mutationFn: ({ subjectId, role }: { subjectId: string; role: AssignableProjectRole }) =>
-      addProjectMember(projectId, subjectId, role),
-    onSettled: () => client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
+    mutationKey: projectMemberActionsKey,
+    mutationFn: async ({ projectId, subjectId, role, adding }: SaveProjectAccess) => {
+      if (role === null) return removeProjectMember(projectId, subjectId)
+      return adding ? addProjectMember(projectId, subjectId, role) : updateProjectMemberRole(projectId, subjectId, role)
+    },
+    onSettled: (_data, _error, { projectId }) => client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
   })
 }
 

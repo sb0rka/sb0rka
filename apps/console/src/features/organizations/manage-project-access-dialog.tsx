@@ -10,12 +10,14 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
+  useToast,
 } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
 import type { OrganizationMember } from "./api"
 import type { useOrganizationMembers } from "./hooks"
 import type { ProjectAccessRoster } from "./project-access-eligibility"
-import { ProjectAccessManagerRow, type ProjectAccessEdit } from "./project-access-manager-row"
+import { ProjectAccessManagerRow } from "./project-access-manager-row"
+import { useProjectAccessEdits } from "./use-project-access-edits"
 
 interface ManageProjectAccessDialogProps {
   organization: ReturnType<typeof useOrganizationMembers>
@@ -44,11 +46,13 @@ export function ManageProjectAccessDialog({
 }: ManageProjectAccessDialogProps) {
   const { t, i18n } = useTranslation()
   const confirm = useConfirmDialog()
+  const { showError } = useToast()
   const reduceMotion = useReducedMotion()
   const searchId = useId()
   const scroll = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
+  const saveButton = useRef<HTMLButtonElement>(null)
   const memberScroll = useRef(0)
   const actionLock = useRef(false)
   const members = (organization.data?.members ?? []).filter(({ user_id }) => user_id !== actorId)
@@ -58,14 +62,10 @@ export function ManageProjectAccessDialog({
     return members.find(({ user_id }) => user_id === initialMemberId)?.user_id ?? onlyMemberId ?? ""
   })
   const [search, setSearch] = useState("")
-  const [draft, setDraft] = useState<ProjectAccessEdit | null>(null)
-  const [editFooter, setEditFooter] = useState<HTMLDivElement | null>(null)
   const [busy, setBusy] = useState(false)
   const member = members.find(({ user_id }) => user_id === memberId)
   const manageView = Boolean(member) || Boolean(memberLocked)
   const canGoBack = manageView && !memberLocked && members.length > 1
-  const edit = member && draft?.memberId === member.user_id
-    && rosters.some(({ project }) => project.public_id === draft.projectId) ? draft : null
   const { compare } = new Intl.Collator(i18n.resolvedLanguage, { numeric: true, sensitivity: "base" })
   const term = search.trim().toLocaleLowerCase(i18n.resolvedLanguage)
   const matches = members
@@ -77,7 +77,17 @@ export function ManageProjectAccessDialog({
     Number(right.project.public_id === preferredProjectId) - Number(left.project.public_id === preferredProjectId)
       || compare(left.project.name, right.project.name),
   )
+  const { rows, edits, canSave, saving, save, clear } = useProjectAccessEdits(projects, memberId, actorId)
+  const hasEdits = edits.length > 0
+  const grantOnly = edits.length === 1 && edits[0].edit.originalRole === null
   const memberListReady = !manageView && organization.isSuccess && members.length > 0
+  const readyToSave = useRef<typeof edits>([])
+
+  // Rosters may refresh while the confirmation dialog is open.
+  useLayoutEffect(() => {
+    readyToSave.current = member && organization.isSuccess && canSave ? edits : []
+    return () => { readyToSave.current = [] }
+  }, [member, organization.isSuccess, canSave, edits])
 
   useLayoutEffect(() => {
     if (organization.isSuccess && onlyMemberId && !memberId && !memberLocked) setMemberId(onlyMemberId)
@@ -101,9 +111,50 @@ export function ManageProjectAccessDialog({
     }
   }
 
+  function focusProject(projectId?: string) {
+    const target = projectId && scroll.current?.querySelector<HTMLElement>(`[data-project-id="${CSS.escape(projectId)}"]`)
+    if (target) target.focus()
+    else heading.current?.focus()
+  }
+
+  async function saveChanges() {
+    if (!member || !canSave) return
+    const revocations = edits.filter(({ edit }) => edit.role === null)
+    if (revocations.length) {
+      const mixed = revocations.length !== edits.length
+      const confirmed = await confirm({
+        title: t("projects.members.revokeTitle", { name: memberName(member) }),
+        description: t("organizations.projectAccess.revokeDescription", { count: revocations.length }),
+        infoNode: (
+          <div className="min-w-0 space-y-3 px-6 pb-6 text-sm">
+            <ul tabIndex={0} className="max-h-[35dvh] space-y-1 overflow-y-auto [overflow-wrap:anywhere]">
+              {revocations.map(({ project }) => (
+                <li key={project.public_id} className="font-medium">{project.name}</li>
+              ))}
+            </ul>
+            {mixed && <p className="text-muted-foreground">{t("organizations.projectAccess.saveOtherChanges")}</p>}
+          </div>
+        ),
+        confirmText: mixed ? t("organizations.projectAccess.saveAll") : t("projects.members.revoke"),
+        confirmVariant: "destructive",
+        returnFocusTo: () => saveButton.current && !saveButton.current.disabled
+          ? saveButton.current : heading.current ?? undefined,
+      })
+      if (!confirmed) return
+      const latest = readyToSave.current
+      if (latest.length !== edits.length || edits.some(({ project, edit }, index) =>
+        latest[index].edit !== edit || latest[index].project.name !== project.name
+      )) {
+        showError(t("organizations.projectAccess.accessChanged"))
+        return
+      }
+    }
+    focusProject(await save())
+  }
+
   function leaveView(next: () => void) {
     if (actionLock.current) return
-    if (!edit) {
+    if (!hasEdits) {
       next()
       return
     }
@@ -115,7 +166,7 @@ export function ManageProjectAccessDialog({
         returnFocusTo: () => searchInput.current ?? heading.current ?? undefined,
       })
       if (discard) {
-        setDraft(null)
+        clear()
         next()
       }
     })
@@ -133,13 +184,13 @@ export function ManageProjectAccessDialog({
         }}
         onCloseAutoFocus={onCloseAutoFocus}
       >
-        <DialogHeader className="flex-row items-center gap-2 pb-4 pr-12">
+        <DialogHeader className="flex-row items-start gap-2 pb-5 pr-12">
           {canGoBack && (
             <Button
               type="button"
               size="icon"
               variant="ghost"
-              className="-ml-2 size-8 shrink-0"
+              className="-ml-2 -mt-0.5 size-8 shrink-0"
               aria-label={t("organizations.projectAccess.backToMembers")}
               disabled={busy}
               onClick={() => leaveView(() => setMemberId(""))}
@@ -147,11 +198,21 @@ export function ManageProjectAccessDialog({
               <ArrowLeft className="size-4" aria-hidden />
             </Button>
           )}
-          <DialogTitle ref={heading} tabIndex={-1} className="text-xl">
-            {t("organizations.projectAccess.manageTitle")}
-          </DialogTitle>
+          <div className="min-w-0">
+            <DialogTitle ref={heading} tabIndex={-1} className="text-xl outline-none">
+              {t("organizations.projectAccess.manageTitle")}
+            </DialogTitle>
+            {member && organization.isSuccess && (
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm [overflow-wrap:anywhere]">
+                <span className="font-medium">{memberName(member)}</span>
+                {member.email && member.email !== memberName(member) && (
+                  <span className="text-muted-foreground">{member.email}</span>
+                )}
+              </div>
+            )}
+          </div>
         </DialogHeader>
-        <div ref={scroll} className="min-h-0 overflow-y-auto overflow-x-hidden px-6 pb-4">
+        <div ref={scroll} className="min-h-0 overflow-y-auto overflow-x-hidden px-6 pb-2">
           <motion.div
             key={manageView ? "projects" : "members"}
             initial={reduceMotion ? false : { x: manageView ? 12 : -12 }}
@@ -170,45 +231,33 @@ export function ManageProjectAccessDialog({
               <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
             ) : manageView ? (
               member ? (
-                <>
-                  <div className="mb-5 text-sm [overflow-wrap:anywhere]">
-                    <p className="font-semibold">{memberName(member)}</p>
-                    {member.email && member.email !== memberName(member) && (
-                      <p className="text-muted-foreground">{member.email}</p>
-                    )}
+                projects.length > 0 ? (
+                  <div className="grid grid-cols-1 gap-x-4 min-[500px]:grid-cols-[minmax(0,1fr)_minmax(11.5rem,max-content)]">
+                    <div
+                      aria-hidden
+                      className="col-span-full hidden grid-cols-subgrid pb-2 text-xs font-medium text-muted-foreground min-[500px]:grid"
+                    >
+                      <span>{t("organizations.projectAccess.project")}</span>
+                      <span>{t("organizations.projectAccess.access")}</span>
+                    </div>
+                    <ul
+                      aria-label={t("organizations.projectAccess.projects")}
+                      className="col-span-full -mx-2 grid grid-cols-subgrid divide-y divide-muted border-t border-muted"
+                    >
+                      {rows.map((row) => (
+                        <ProjectAccessManagerRow
+                          key={`${member.user_id}:${row.project.public_id}`}
+                          row={row}
+                          memberName={memberName(member)}
+                          saving={saving}
+                          dialogBusy={busy}
+                        />
+                      ))}
+                    </ul>
                   </div>
-                  {projects.length > 0 ? (
-                    <>
-                      <div
-                        aria-hidden
-                        className="hidden grid-cols-[minmax(0,1fr)_11.5rem] gap-4 pb-2 text-xs font-medium text-muted-foreground min-[440px]:grid"
-                      >
-                        <span>{t("organizations.projectAccess.project")}</span>
-                        <span>{t("organizations.projectAccess.access")}</span>
-                      </div>
-                      <ul aria-label={t("organizations.projectAccess.projects")} className="divide-y divide-border border-t border-border">
-                        {projects.map(({ project, roster }) => (
-                          <ProjectAccessManagerRow
-                            key={`${member.user_id}:${project.public_id}`}
-                            project={project}
-                            roster={roster}
-                            actorId={actorId}
-                            memberId={member.user_id}
-                            memberName={memberName(member)}
-                            edit={edit?.projectId === project.public_id ? edit : null}
-                            editFooter={editFooter}
-                            editingAnother={Boolean(edit && edit.projectId !== project.public_id)}
-                            setEdit={setDraft}
-                            dialogBusy={busy}
-                            runAction={runAction}
-                          />
-                        ))}
-                      </ul>
-                    </>
-                  ) : (
-                    <p role="status" className="text-sm text-muted-foreground">{t("projects.noProjects")}</p>
-                  )}
-                </>
+                ) : (
+                  <p role="status" className="text-sm text-muted-foreground">{t("projects.noProjects")}</p>
+                )
               ) : (
                 <p role="status" className="text-sm text-muted-foreground">{t("projects.members.unavailable")}</p>
               )
@@ -238,7 +287,7 @@ export function ManageProjectAccessDialog({
                           className="flex w-full items-center justify-between gap-3 rounded-sm px-2 py-2.5 text-left text-sm hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                           onClick={() => {
                             memberScroll.current = scroll.current?.scrollTop ?? 0
-                            setDraft(null)
+                            clear()
                             setMemberId(candidate.user_id)
                           }}
                         >
@@ -260,9 +309,36 @@ export function ManageProjectAccessDialog({
             )}
           </motion.div>
         </div>
-        <DialogFooter className="justify-end border-t border-border py-3">
-          <div ref={setEditFooter} className="min-w-0 flex-1 empty:hidden" />
-          {(!edit || !organization.isSuccess) && (
+        <DialogFooter className="justify-end border-t border-border py-3 max-[374px]:px-4">
+          {hasEdits && member && organization.isSuccess ? (
+            <form
+              className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void runAction(saveChanges)
+              }}
+            >
+              <span role="status" className="flex-auto text-sm text-muted-foreground max-[440px]:text-xs">
+                {t("organizations.projectAccess.changes", { count: edits.length })}
+              </span>
+              <div className="flex flex-wrap justify-end gap-2 [&>button]:px-3 max-[440px]:[&>button]:px-2 max-[440px]:[&>button]:text-xs">
+                <Button type="button" variant="outline" disabled={busy} onClick={() => {
+                  clear()
+                  focusProject(edits[0].project.public_id)
+                }}>
+                  {t("organizations.projectAccess.discard")}
+                </Button>
+                <Button ref={saveButton} type="submit" disabled={busy || !canSave} aria-busy={saving}>
+                  {saving ? t("common.saving") : grantOnly ? t("organizations.projectAccess.grantShort") : (
+                    <>
+                      <span className="hidden min-[580px]:inline">{t("common.actions.saveChanges")}</span>
+                      <span className="min-[580px]:hidden">{t("organizations.projectAccess.saveShort")}</span>
+                    </>
+                  )}
+                </Button>
+              </div>
+            </form>
+          ) : (
             <Button type="button" variant="outline" disabled={busy} onClick={() => leaveView(close)}>
               {t(manageView ? "common.a11y.close" : "common.actions.cancel")}
             </Button>

@@ -1,169 +1,106 @@
-import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react"
-import { createPortal } from "react-dom"
-import { ArrowRight } from "lucide-react"
+import { useId, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { Button, useToast } from "@sb0rka/ui"
-import { useConfirmDialog } from "@/components/confirm-dialog-provider"
-import type { AssignableProjectRole, ProjectMember } from "@/features/projects/api"
-import {
-  useAddProjectMember,
-  useProjectMemberActionsPending,
-  useRemoveProjectMember,
-  useUpdateProjectMemberRole,
-} from "@/features/projects/hooks"
-import { addProjectMemberErrorKey, projectMemberErrorKey } from "@/features/projects/project-member-error"
-import { projectMemberPermissions, projectRolesActorCanAssign } from "@/features/projects/project-member-roles"
-import { OptionMenu } from "./components"
-import type { ProjectAccessRoster } from "./project-access-eligibility"
+import { Button } from "@sb0rka/ui"
+import type { AssignableProjectRole } from "@/features/projects/api"
+import { OptionMenu, type MenuOption } from "./components"
+import type { ProjectAccessRow } from "./use-project-access-edits"
 
-export interface ProjectAccessEdit {
-  projectId: string
-  memberId: string
-  originalRole: ProjectMember["role"] | null
-  role: AssignableProjectRole
-}
+type AccessChoice = AssignableProjectRole | "revoke" | ""
 
-interface ProjectAccessManagerRowProps extends ProjectAccessRoster {
-  actorId?: string
-  memberId: string
+interface ProjectAccessManagerRowProps {
+  row: ProjectAccessRow
   memberName: string
-  edit: ProjectAccessEdit | null
-  editFooter: HTMLDivElement | null
-  editingAnother: boolean
-  setEdit: (edit: ProjectAccessEdit | null) => void
   dialogBusy: boolean
-  runAction: (action: () => Promise<void>) => Promise<void>
+  saving: boolean
 }
 
 export function ProjectAccessManagerRow({
-  project,
-  roster,
-  actorId,
-  memberId,
+  row,
   memberName,
-  edit,
-  editFooter,
-  editingAnother,
-  setEdit,
   dialogBusy,
-  runAction,
+  saving,
 }: ProjectAccessManagerRowProps) {
   const { t } = useTranslation()
-  const confirm = useConfirmDialog()
-  const { showSuccess } = useToast()
-  const projectId = project.public_id
-  const add = useAddProjectMember(projectId)
-  const update = useUpdateProjectMemberRole(projectId)
-  const remove = useRemoveProjectMember(projectId)
-  const pending = useProjectMemberActionsPending(projectId)
-  const [errorMessage, setErrorMessage] = useState("")
+  const { project, roster, currentRole, roles, canRevoke, disabled, edit, chooseRole, undo } = row
   const rowHeading = useRef<HTMLHeadingElement>(null)
   const roleId = useId()
-  const members = roster.isSuccess ? roster.data.members : []
-  const membership = members.find(({ subject_id }) => subject_id === memberId)
-  const currentRole = membership?.role ?? null
-  const permissions = membership ? projectMemberPermissions(members, actorId)(membership) : undefined
-  const actorRole = members.find(({ subject_id }) => subject_id === actorId)?.role
-  const roles = membership ? permissions?.editRoles ?? [] : projectRolesActorCanAssign(actorRole)
-  const canRevoke = Boolean(permissions?.canRevoke)
-  const disabled = pending || dialogBusy || roster.isFetching
-  const actionsDisabled = disabled || editingAnother
-  const stale = Boolean(edit && (!roster.isSuccess || edit.originalRole !== currentRole || !roles.includes(edit.role)))
-  const roleLabel = t("organizations.projectAccess.projectRole", { project: project.name })
-  const adding = edit?.originalRole === null
-  const revocableRole = useRef<ProjectMember["role"] | null>(null)
-
-  useLayoutEffect(() => {
-    revocableRole.current = canRevoke && !pending && !roster.isFetching ? currentRole : null
-    return () => { revocableRole.current = null }
-  }, [canRevoke, currentRole, pending, roster.isFetching])
-
-  function chooseRole(role: AssignableProjectRole) {
-    if (actionsDisabled || stale || !roles.includes(role)) return
-    setErrorMessage("")
-    setEdit(role === currentRole ? null : { projectId, memberId, originalRole: currentRole, role })
+  const actionsDisabled = disabled || dialogBusy
+  const stale = row.stale && !saving
+  const revoking = edit?.role === null
+  const noAccess = t("organizations.projectAccess.noAccess")
+  const currentAccess = currentRole ? t(`projects.members.roles.${currentRole}`) : noAccess
+  const from = edit?.originalRole ? t(`projects.members.roles.${edit.originalRole}`) : noAccess
+  const options: MenuOption<AccessChoice>[] = [...roles].reverse().map((role) => ({
+    value: role, label: t(`projects.members.roles.${role}`),
+  }))
+  // Restoring a protected role or no access only discards the draft.
+  if (edit && !roles.some((role) => role === edit.originalRole)) {
+    options.push({ value: "", label: from })
   }
-
-  function finishEdit() {
-    setEdit(null)
-    rowHeading.current?.focus()
-  }
-
-  function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!edit || stale || disabled) return
-    setErrorMessage("")
-    void runAction(async () => {
-      try {
-        if (adding) {
-          await add.mutateAsync({ subjectId: memberId, role: edit.role })
-          showSuccess(t("organizations.projectAccess.granted", { name: memberName, project: project.name }))
-        } else {
-          await update.mutateAsync({ subjectId: memberId, role: edit.role })
-          showSuccess(t("projects.members.roleChanged"))
-        }
-        finishEdit()
-      } catch (error) {
-        const errorKey = adding ? addProjectMemberErrorKey : projectMemberErrorKey
-        setErrorMessage(t(errorKey(error)))
-      }
+  if (canRevoke || revoking) {
+    options.push({
+      value: "revoke",
+      label: t("projects.members.revoke"),
+      ariaLabel: t("projects.members.revokeFor", { name: memberName, project: project.name }),
+      destructive: true,
     })
   }
-
-  function revoke(trigger: HTMLButtonElement) {
-    if (!currentRole || !canRevoke || actionsDisabled || edit) return
-    setErrorMessage("")
-    void runAction(async () => {
-      const confirmed = await confirm({
-        title: t("projects.members.revokeTitle", { name: memberName }),
-        description: t("projects.members.revokeDescription", { project: project.name }),
-        confirmText: t("projects.members.revoke"),
-        confirmVariant: "destructive",
-        returnFocusTo: () => trigger.isConnected && !trigger.disabled ? trigger : rowHeading.current ?? undefined,
-      })
-      if (!confirmed) return
-      if (revocableRole.current !== currentRole) {
-        setErrorMessage(t("organizations.projectAccess.accessChanged"))
-        return
-      }
-      try {
-        await remove.mutateAsync(memberId)
-        showSuccess(t("projects.members.revoked"))
-        rowHeading.current?.focus()
-      } catch (error) {
-        setErrorMessage(t(projectMemberErrorKey(error)))
-      }
-    })
-  }
-
-  const currentAccess = currentRole ? t(`projects.members.roles.${currentRole}`) : t("organizations.projectAccess.noAccess")
-  const showRoleMenu = !stale && (roles.length > 0 || canRevoke)
+  const to = edit?.role ? t(`projects.members.roles.${edit.role}`) : noAccess
+  const showRoleMenu = options.length > 0
+  const error = stale ? t("organizations.projectAccess.staleEdit")
+    : edit?.errorKey && !saving ? t(edit.errorKey) : null
 
   return (
-    <li className="py-3 last:pb-0">
-      <div className="grid min-w-0 items-center gap-2 min-[440px]:grid-cols-[minmax(0,1fr)_11.5rem] min-[440px]:gap-4">
-        <h3 ref={rowHeading} tabIndex={-1} className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
-          {project.name}
-        </h3>
-        {roster.isSuccess && (showRoleMenu ? (
-          <OptionMenu<AssignableProjectRole>
+    <li className="col-span-full grid grid-cols-subgrid px-2 py-2 min-[500px]:py-3 [&>*]:col-span-full">
+      <div className="grid min-w-0 grid-cols-subgrid items-center gap-y-1">
+        <div className={edit ? "min-w-0" : "min-w-0 py-2"}>
+          <h3
+            ref={rowHeading}
+            data-project-id={project.public_id}
+            tabIndex={-1}
+            className="text-sm font-medium [overflow-wrap:anywhere]"
+          >
+            {project.name}
+          </h3>
+          {edit && !stale && (
+            <div role="status" className="text-xs text-muted-foreground">
+              <span className="sr-only">{t("organizations.projectAccess.changeSummary", { project: project.name, from, to })}</span>
+              <span aria-hidden>{t("organizations.projectAccess.currentRole", { role: from })}</span>
+            </div>
+          )}
+        </div>
+        {stale ? (
+          <div className="flex items-center justify-between gap-2 max-[499px]:flex-wrap">
+            {roster.isSuccess && <span className="text-sm text-muted-foreground">{currentAccess}</span>}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label={t("organizations.projectAccess.undoProject", { project: project.name })}
+              disabled={dialogBusy}
+              onClick={() => {
+                undo()
+                rowHeading.current?.focus()
+              }}
+            >
+              {t("organizations.projectAccess.undo")}
+            </Button>
+          </div>
+        ) : roster.isSuccess && (showRoleMenu ? (
+          <OptionMenu<AccessChoice>
             id={roleId}
-            label={roleLabel}
-            value={edit?.role ?? roles.find((role) => role === currentRole) ?? ""}
-            options={[...roles].reverse().map((role) => ({ value: role, label: t(`projects.members.roles.${role}`) }))}
+            label={t("organizations.projectAccess.projectRole", { project: project.name })}
+            value={revoking ? "revoke" : edit?.role ?? roles.find((role) => role === currentRole) ?? ""}
+            options={options}
             placeholder={currentAccess}
-            triggerClassName={edit ? "border-muted-foreground" : !currentRole ? "text-muted-foreground" : undefined}
             disabled={actionsDisabled}
-            wrapLabel
-            onChange={chooseRole}
-            destructiveAction={canRevoke && !edit ? {
-              label: t("projects.members.revoke"),
-              ariaLabel: t("projects.members.revokeFor", { name: memberName, project: project.name }),
-              onSelect: revoke,
-            } : undefined}
+            onChange={(choice) => {
+              if (choice === "") return undo()
+              chooseRole(choice === "revoke" ? null : choice)
+            }}
           />
         ) : (
-          <p className="text-sm text-muted-foreground min-[440px]:pl-4">{currentAccess}</p>
+          <p className="text-sm text-muted-foreground min-[500px]:pl-4">{currentAccess}</p>
         ))}
       </div>
       {roster.isError ? (
@@ -181,40 +118,7 @@ export function ProjectAccessManagerRow({
           {t(canRevoke ? "organizations.projectAccess.roleProtected" : "organizations.projectAccess.readOnly")}
         </p>
       )}
-      {/* Keep validation and mutations with the row while its controls stay visible during scrolling. */}
-      {edit && editFooter && createPortal(
-        <form className="flex flex-wrap items-center gap-x-3 gap-y-2" onSubmit={save}>
-          {stale || errorMessage ? (
-            <p role="alert" className="w-full text-sm text-destructive">
-              {stale ? t("organizations.projectAccess.accessChanged") : errorMessage}
-            </p>
-          ) : (
-            <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <span className="sr-only">{t("organizations.projectAccess.changeSummary", {
-                project: project.name,
-                from: currentAccess,
-                to: t(`projects.members.roles.${edit.role}`),
-              })}</span>
-              <span aria-hidden>{currentAccess}</span>
-              <ArrowRight aria-hidden className="size-4" />
-              <span aria-hidden className="font-medium text-foreground">{t(`projects.members.roles.${edit.role}`)}</span>
-            </p>
-          )}
-          <div className="ml-auto flex flex-wrap justify-end gap-2 [&>button]:px-3 max-[440px]:[&>button]:px-2 max-[440px]:[&>button]:text-xs">
-            <Button type="button" variant="outline" disabled={dialogBusy} onClick={() => {
-              setErrorMessage("")
-              finishEdit()
-            }}>
-              {t("common.actions.cancel")}
-            </Button>
-            <Button type="submit" disabled={stale || disabled} aria-busy={pending}>
-              {t(pending ? "common.saving" : adding ? "organizations.projectAccess.grantShort" : "common.actions.saveChanges")}
-            </Button>
-          </div>
-        </form>,
-        editFooter,
-      )}
-      {!edit && errorMessage && <p role="alert" className="mt-2 text-sm text-destructive">{errorMessage}</p>}
+      {error && roster.isSuccess && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
     </li>
   )
 }
