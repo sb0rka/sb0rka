@@ -152,17 +152,13 @@ export function useRemoveProjectMember(projectId: string) {
   })
 }
 
-export function useAddProjectMember() {
+export function useAddProjectMember(projectId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ projectId, subjectId, role }: {
-      projectId: string
-      subjectId: string
-      role: AssignableProjectRole
-    }) =>
+    mutationKey: projectMembersKey(projectId),
+    mutationFn: ({ subjectId, role }: { subjectId: string; role: AssignableProjectRole }) =>
       addProjectMember(projectId, subjectId, role),
-    onSettled: (_data, _error, { projectId }) =>
-      client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
+    onSettled: () => client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
   })
 }
 

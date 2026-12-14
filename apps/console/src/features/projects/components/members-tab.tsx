@@ -1,14 +1,14 @@
-import { useId, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button, TabsContent } from "@sb0rka/ui"
 import { SlideIn } from "@/components/motion/page-entrance"
 import { useAuth } from "@/features/auth/auth-provider"
 import { OrganizationStatus } from "@/features/organizations/components"
-import { GrantProjectAccessDialog } from "@/features/organizations/grant-project-access-dialog"
 import { useOrganizationMembers } from "@/features/organizations/hooks"
+import { ManageProjectAccessDialog } from "@/features/organizations/manage-project-access-dialog"
+import { canManageProjectAccess } from "@/features/organizations/project-access-eligibility"
 import type { ProjectResponse } from "../api"
-import { useProjectMemberActionsPending, useProjectMembers } from "../hooks"
-import { projectRolesActorCanAssign } from "../project-member-roles"
+import { useProjectMembers } from "../hooks"
 import { isOrganizationProject } from "../project-ownership"
 import { ProjectAccessTable } from "./project-access-table"
 
@@ -23,32 +23,21 @@ export function MembersTab({ project }: { project: ProjectResponse }) {
 function ProjectMembers({ project }: { project: ProjectResponse }) {
   const { t } = useTranslation()
   const { user } = useAuth()
-  const [grantOpen, setGrantOpen] = useState(false)
+  const [manageOpen, setManageOpen] = useState(false)
   const [memberFilter, setMemberFilter] = useState("")
-  const grantDescriptionId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
-  const grantButton = useRef<HTMLButtonElement>(null)
+  const manageButton = useRef<HTMLButtonElement>(null)
   const projectId = project.public_id
   const organizationId = isOrganizationProject(project) ? project.owner_subject_id : ""
   const roster = useProjectMembers(projectId)
   const organization = useOrganizationMembers(organizationId)
-  const busy = useProjectMemberActionsPending(projectId)
-  const memberships = roster.data?.members ?? []
-  const actorRole = memberships.find((member) => member.subject_id === user?.id)?.role
-  const roles = projectRolesActorCanAssign(actorRole)
-  const canGrantAccess = Boolean(organizationId) && roles.length > 0
-
-  const memberIds = new Set(memberships.map((member) => member.subject_id))
+  const canManage = Boolean(organizationId) && canManageProjectAccess(roster, user?.id)
+  const rosters = [{ project, roster }]
   const organizationMembers = organization.isSuccess ? organization.data.members : []
   const identities = new Map<string, { username?: string; email?: string }>(
     organizationMembers.map((member) => [member.user_id, member]),
   )
   if (user) identities.set(user.id, user)
-  const candidates = organizationMembers.filter((member) => !memberIds.has(member.user_id))
-  const eligibilityChecked = roster.isSuccess && organization.isSuccess
-  const showGrantDescription = eligibilityChecked && candidates.length === 0
-  const grantDisabled = !eligibilityChecked || busy || showGrantDescription
-  const grantProject = { id: projectId, name: project.name, roles }
 
   return (
     <>
@@ -56,30 +45,21 @@ function ProjectMembers({ project }: { project: ProjectResponse }) {
         <h2 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-2xl font-semibold tracking-tight lg:flex-auto">
           {t("tabs.members")}
         </h2>
-        {canGrantAccess && (
-          <div className="contents lg:ml-auto lg:flex lg:max-w-full lg:items-center lg:gap-3">
-            <Button
-              ref={grantButton}
-              type="button"
-              className="shrink-0 lg:order-last"
-              variant={grantDisabled ? "outline" : "default"}
-              disabled={grantDisabled}
-              aria-describedby={showGrantDescription ? grantDescriptionId : undefined}
-              onClick={() => setGrantOpen(true)}
-            >
-              {t("organizations.projectAccess.grantShort")}
-            </Button>
-            {showGrantDescription && (
-              <p id={grantDescriptionId} className="w-full text-balance text-right text-sm text-muted-foreground lg:w-auto">
-                {t("organizations.projectAccess.allMembersHaveAccessToProject")}
-              </p>
-            )}
-          </div>
+        {canManage && (
+          <Button
+            ref={manageButton}
+            type="button"
+            className="shrink-0"
+            disabled={organization.isPending}
+            onClick={() => setManageOpen(true)}
+          >
+            {t("organizations.projectAccess.manage")}
+          </Button>
         )}
       </SlideIn>
       {roster.isPending ? (
         <OrganizationStatus loading />
-      ) : roster.isError && !canGrantAccess ? (
+      ) : roster.isError && !canManage ? (
         <OrganizationStatus error action={
           <Button variant="outline" disabled={roster.isFetching} onClick={() => void roster.refetch()}>
             {t("organizations.retry")}
@@ -90,7 +70,7 @@ function ProjectMembers({ project }: { project: ProjectResponse }) {
       ) : (
         <ProjectAccessTable
           label={t("tabs.members")}
-          rosters={[{ project, roster }]}
+          rosters={rosters}
           identities={identities}
           userId={user?.id}
           memberFilter={memberFilter}
@@ -105,16 +85,15 @@ function ProjectMembers({ project }: { project: ProjectResponse }) {
           )}
         />
       )}
-      {grantOpen && (
-        <GrantProjectAccessDialog
-          fixedProject={grantProject}
-          recipients={eligibilityChecked && canGrantAccess
-            ? candidates.map((member) => ({ member, projects: [grantProject] }))
-            : []}
-          close={() => setGrantOpen(false)}
+      {manageOpen && (
+        <ManageProjectAccessDialog
+          organization={organization}
+          rosters={rosters}
+          actorId={user?.id}
+          close={() => setManageOpen(false)}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            const button = grantButton.current
+            const button = manageButton.current
             const focusTarget = button && !button.disabled ? button : heading.current
             focusTarget?.focus()
           }}

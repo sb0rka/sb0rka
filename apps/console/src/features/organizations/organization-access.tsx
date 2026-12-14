@@ -1,14 +1,13 @@
-import { useId, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@sb0rka/ui"
 import { SlideIn } from "@/components/motion/page-entrance"
 import { ProjectAccessTable } from "@/features/projects/components/project-access-table"
 import { useProjectRosters, useProjects } from "@/features/projects/hooks"
-import { projectRolesActorCanAssign } from "@/features/projects/project-member-roles"
 import { OptionMenu, OrganizationLoadError, OrganizationStatus } from "./components"
-import { GrantProjectAccessDialog } from "./grant-project-access-dialog"
 import { useOrganizationMembers } from "./hooks"
-import { projectsAvailableToGrant, projectsWithAssignableRoles } from "./project-access-eligibility"
+import { ManageProjectAccessDialog } from "./manage-project-access-dialog"
+import { canManageProjectAccess } from "./project-access-eligibility"
 
 const projectFilterId = "organization-access-project"
 
@@ -16,32 +15,15 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
   const { t } = useTranslation()
   const [projectFilter, setProjectFilter] = useState("")
   const [memberFilter, setMemberFilter] = useState("")
-  const [grantOpen, setGrantOpen] = useState(false)
-  const grantDescriptionId = useId()
+  const [manageOpen, setManageOpen] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
-  const grantButton = useRef<HTMLButtonElement>(null)
+  const manageButton = useRef<HTMLButtonElement>(null)
   const projectList = useProjects()
   const projects = projectList.data?.projects.filter((project) => project.owner_subject_id === id) ?? []
   const organization = useOrganizationMembers(projects.length > 0 ? id : "")
-  const rosters = useProjectRosters(projects.map((project) => project.public_id))
-
-  const manageableProjects = projectsWithAssignableRoles(projects, rosters, userId)
-  // Keep the action visible if a roster refresh fails after confirming permission.
-  const canGrantAccess = rosters.some(({ data }) => {
-    const actorRole = data?.members.find((member) => member.subject_id === userId)?.role
-    return projectRolesActorCanAssign(actorRole).length > 0
-  })
-  const recipients = projectList.isSuccess && organization.isSuccess
-    ? organization.data.members.flatMap((member) => {
-        const available = projectsAvailableToGrant(manageableProjects, member.user_id, userId)
-        return available.length > 0 ? [{ member, projects: available }] : []
-      })
-    : []
-  const grantDisabled = recipients.length === 0
-  const showGrantDescription = grantDisabled
-    && projectList.isSuccess
-    && organization.isSuccess
-    && rosters.every((roster) => roster.isSuccess)
+  const rosterQueries = useProjectRosters(projects.map((project) => project.public_id))
+  const rosters = projects.map((project, index) => ({ project, roster: rosterQueries[index] }))
+  const canManage = rosterQueries.some((roster) => canManageProjectAccess(roster, userId))
 
   const identities = new Map(
     organization.data?.members.map((member) => [member.user_id, member]),
@@ -50,7 +32,7 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
   const table = (
     <ProjectAccessTable
       label={t("organizations.access.heading")}
-      rosters={projects.map((project, index) => ({ project, roster: rosters[index] }))}
+      rosters={rosters}
       identities={identities}
       userId={userId}
       memberFilter={memberFilter}
@@ -87,25 +69,16 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
         <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-2xl font-semibold tracking-tight lg:flex-auto">
           {t("organizations.access.heading")}
         </h1>
-        {canGrantAccess && (
-          <div className="contents lg:ml-auto lg:flex lg:max-w-full lg:items-center lg:gap-3">
-            <Button
-              ref={grantButton}
-              type="button"
-              className="shrink-0 lg:order-last"
-              variant={grantDisabled ? "outline" : "default"}
-              disabled={grantDisabled}
-              aria-describedby={showGrantDescription ? grantDescriptionId : undefined}
-              onClick={() => setGrantOpen(true)}
-            >
-              {t("organizations.projectAccess.grantShort")}
-            </Button>
-            {showGrantDescription && (
-              <p id={grantDescriptionId} className="w-full text-balance text-right text-sm text-muted-foreground lg:w-auto">
-                {t("organizations.projectAccess.allMembersHaveAccessToManagedProjects")}
-              </p>
-            )}
-          </div>
+        {canManage && (
+          <Button
+            ref={manageButton}
+            type="button"
+            className="shrink-0"
+            disabled={organization.isPending}
+            onClick={() => setManageOpen(true)}
+          >
+            {t("organizations.projectAccess.manage")}
+          </Button>
         )}
       </SlideIn>
       {projectList.isPending ? (
@@ -113,15 +86,17 @@ export function OrganizationAccess({ id, userId }: { id: string; userId: string 
       ) : projectList.isError ? (
         <OrganizationLoadError retry={() => void projectList.refetch()} />
       ) : table}
-      {grantOpen && (
-        <GrantProjectAccessDialog
-          recipients={recipients}
+      {manageOpen && (
+        <ManageProjectAccessDialog
+          organization={organization}
+          rosters={rosters}
+          actorId={userId}
           initialMemberId={memberFilter}
-          initialProjectId={selectedProject?.public_id}
-          close={() => setGrantOpen(false)}
+          preferredProjectId={selectedProject?.public_id}
+          close={() => setManageOpen(false)}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            const button = grantButton.current
+            const button = manageButton.current
             const focusTarget = button && !button.disabled ? button : heading.current
             focusTarget?.focus()
           }}

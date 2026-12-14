@@ -1,4 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react"
+import { createPortal } from "react-dom"
+import { ArrowRight } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Button, useToast } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
@@ -12,7 +14,6 @@ import {
 import { addProjectMemberErrorKey, projectMemberErrorKey } from "@/features/projects/project-member-error"
 import { projectMemberPermissions, projectRolesActorCanAssign } from "@/features/projects/project-member-roles"
 import { OptionMenu } from "./components"
-import { MemberRowActionMenu } from "./member-row-action-menu"
 import type { ProjectAccessRoster } from "./project-access-eligibility"
 
 export interface ProjectAccessEdit {
@@ -27,6 +28,7 @@ interface ProjectAccessManagerRowProps extends ProjectAccessRoster {
   memberId: string
   memberName: string
   edit: ProjectAccessEdit | null
+  editFooter: HTMLDivElement | null
   editingAnother: boolean
   setEdit: (edit: ProjectAccessEdit | null) => void
   dialogBusy: boolean
@@ -40,6 +42,7 @@ export function ProjectAccessManagerRow({
   memberId,
   memberName,
   edit,
+  editFooter,
   editingAnother,
   setEdit,
   dialogBusy,
@@ -56,7 +59,6 @@ export function ProjectAccessManagerRow({
   const [errorMessage, setErrorMessage] = useState("")
   const rowHeading = useRef<HTMLHeadingElement>(null)
   const roleId = useId()
-  const grantSubmit = useRef<HTMLButtonElement>(null)
   const members = roster.isSuccess ? roster.data.members : []
   const membership = members.find(({ subject_id }) => subject_id === memberId)
   const currentRole = membership?.role ?? null
@@ -76,11 +78,8 @@ export function ProjectAccessManagerRow({
     return () => { revocableRole.current = null }
   }, [canRevoke, currentRole, pending, roster.isFetching])
 
-  useLayoutEffect(() => {
-    if (adding) (document.getElementById(roleId) ?? grantSubmit.current)?.focus()
-  }, [adding, roleId])
-
   function chooseRole(role: AssignableProjectRole) {
+    if (actionsDisabled || stale || !roles.includes(role)) return
     setErrorMessage("")
     setEdit(role === currentRole ? null : { projectId, memberId, originalRole: currentRole, role })
   }
@@ -106,7 +105,7 @@ export function ProjectAccessManagerRow({
         finishEdit()
       } catch (error) {
         const errorKey = adding ? addProjectMemberErrorKey : projectMemberErrorKey
-        setErrorMessage(t(errorKey(error instanceof Error ? error : new Error())))
+        setErrorMessage(t(errorKey(error)))
       }
     })
   }
@@ -132,71 +131,45 @@ export function ProjectAccessManagerRow({
         showSuccess(t("projects.members.revoked"))
         rowHeading.current?.focus()
       } catch (error) {
-        setErrorMessage(t(projectMemberErrorKey(error instanceof Error ? error : new Error())))
+        setErrorMessage(t(projectMemberErrorKey(error)))
       }
     })
   }
 
-  const currentRoleLabel = currentRole ? t(`projects.members.roles.${currentRole}`) : null
-  const showRoleMenu = Boolean(membership && roles.length > 1 && !stale)
-  const roleMenu = (value: AssignableProjectRole | "") => (
-    <OptionMenu<AssignableProjectRole>
-      id={roleId}
-      label={roleLabel}
-      value={value}
-      options={roles.map((role) => ({ value: role, label: t(`projects.members.roles.${role}`) }))}
-      placeholder={t("organizations.members.chooseRole")}
-      disabled={actionsDisabled}
-      onChange={chooseRole}
-    />
-  )
+  const currentAccess = currentRole ? t(`projects.members.roles.${currentRole}`) : t("organizations.projectAccess.noAccess")
+  const showRoleMenu = !stale && (roles.length > 0 || canRevoke)
 
   return (
-    <li className="py-3">
-      <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+    <li className="py-3 last:pb-0">
+      <div className="grid min-w-0 items-center gap-2 min-[440px]:grid-cols-[minmax(0,1fr)_11.5rem] min-[440px]:gap-4">
         <h3 ref={rowHeading} tabIndex={-1} className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
           {project.name}
         </h3>
-        {roster.isSuccess && (
-          <div className="flex min-w-0 items-center gap-2 sm:justify-end">
-            {showRoleMenu ? (
-              <div className="min-w-0 max-w-full sm:w-36">
-                {roleMenu(edit?.role ?? roles.find((role) => role === currentRole) ?? "")}
-              </div>
-            ) : currentRoleLabel ? (
-              <p className="text-sm text-muted-foreground">{currentRoleLabel}</p>
-            ) : !adding && roles.length > 0 ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-label={t("organizations.projectAccess.grantFor", { project: project.name })}
-                disabled={actionsDisabled}
-                onClick={() => chooseRole(roles.find((role) => role === "viewer") ?? roles[0])}
-              >
-                {t("organizations.projectAccess.grantShort")}
-              </Button>
-            ) : !adding && (
-              <p className="text-sm text-muted-foreground">{t("organizations.projectAccess.noAccess")}</p>
-            )}
-            {canRevoke && (
-              <MemberRowActionMenu
-                label={t("projects.members.actionsFor", { name: memberName, project: project.name })}
-                actions={[{
-                  label: t("projects.members.revoke"),
-                  destructive: true,
-                  disabled: actionsDisabled || Boolean(edit),
-                  select: revoke,
-                }]}
-              />
-            )}
-          </div>
-        )}
+        {roster.isSuccess && (showRoleMenu ? (
+          <OptionMenu<AssignableProjectRole>
+            id={roleId}
+            label={roleLabel}
+            value={edit?.role ?? roles.find((role) => role === currentRole) ?? ""}
+            options={[...roles].reverse().map((role) => ({ value: role, label: t(`projects.members.roles.${role}`) }))}
+            placeholder={currentAccess}
+            triggerClassName={edit ? "border-muted-foreground" : !currentRole ? "text-muted-foreground" : undefined}
+            disabled={actionsDisabled}
+            wrapLabel
+            onChange={chooseRole}
+            destructiveAction={canRevoke && !edit ? {
+              label: t("projects.members.revoke"),
+              ariaLabel: t("projects.members.revokeFor", { name: memberName, project: project.name }),
+              onSelect: revoke,
+            } : undefined}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground min-[440px]:pl-4">{currentAccess}</p>
+        ))}
       </div>
       {roster.isError ? (
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <p role="status">{t("organizations.projectAccess.rosterError")}</p>
-          <Button type="button" variant="outline" size="sm" disabled={dialogBusy || roster.isFetching}
+          <Button type="button" variant="outline" disabled={dialogBusy || roster.isFetching}
             onClick={() => void roster.refetch()}>
             {t("organizations.retry")}
           </Button>
@@ -208,36 +181,40 @@ export function ProjectAccessManagerRow({
           {t(canRevoke ? "organizations.projectAccess.roleProtected" : "organizations.projectAccess.readOnly")}
         </p>
       )}
-      {edit && (
-        <form className="mt-2 space-y-2" onSubmit={save}>
-          {stale ? (
-            <p role="status" className="text-sm text-muted-foreground">{t("organizations.projectAccess.accessChanged")}</p>
-          ) : adding ? (
-            <div className="space-y-1">
-              <p className="text-sm text-muted-foreground">{t("projects.members.role")}</p>
-              {roles.length > 1 ? roleMenu(edit.role) : (
-                <p className="text-sm font-medium">{t(`projects.members.roles.${edit.role}`)}</p>
-              )}
-            </div>
+      {/* Keep validation and mutations with the row while its controls stay visible during scrolling. */}
+      {edit && editFooter && createPortal(
+        <form className="flex flex-wrap items-center gap-x-3 gap-y-2" onSubmit={save}>
+          {stale || errorMessage ? (
+            <p role="alert" className="w-full text-sm text-destructive">
+              {stale ? t("organizations.projectAccess.accessChanged") : errorMessage}
+            </p>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              {t("organizations.projectAccess.currentRole", { role: currentRoleLabel })}
+            <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span className="sr-only">{t("organizations.projectAccess.changeSummary", {
+                project: project.name,
+                from: currentAccess,
+                to: t(`projects.members.roles.${edit.role}`),
+              })}</span>
+              <span aria-hidden>{currentAccess}</span>
+              <ArrowRight aria-hidden className="size-4" />
+              <span aria-hidden className="font-medium text-foreground">{t(`projects.members.roles.${edit.role}`)}</span>
             </p>
           )}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" size="sm" variant="outline" disabled={dialogBusy} onClick={() => {
+          <div className="ml-auto flex flex-wrap justify-end gap-2 [&>button]:px-3 max-[440px]:[&>button]:px-2 max-[440px]:[&>button]:text-xs">
+            <Button type="button" variant="outline" disabled={dialogBusy} onClick={() => {
               setErrorMessage("")
               finishEdit()
             }}>
               {t("common.actions.cancel")}
             </Button>
-            <Button ref={grantSubmit} type="submit" size="sm" disabled={stale || disabled} aria-busy={pending}>
+            <Button type="submit" disabled={stale || disabled} aria-busy={pending}>
               {t(pending ? "common.saving" : adding ? "organizations.projectAccess.grantShort" : "common.actions.saveChanges")}
             </Button>
           </div>
-        </form>
+        </form>,
+        editFooter,
       )}
-      {errorMessage && <p role="alert" className="mt-2 text-sm text-destructive">{errorMessage}</p>}
+      {!edit && errorMessage && <p role="alert" className="mt-2 text-sm text-destructive">{errorMessage}</p>}
     </li>
   )
 }

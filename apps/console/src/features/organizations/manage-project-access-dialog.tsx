@@ -52,12 +52,14 @@ export function ManageProjectAccessDialog({
   const memberScroll = useRef(0)
   const actionLock = useRef(false)
   const members = (organization.data?.members ?? []).filter(({ user_id }) => user_id !== actorId)
-  const [memberId, setMemberId] = useState(() =>
-    members.find(({ user_id }) => user_id === initialMemberId)?.user_id
-      ?? (members.length === 1 ? members[0].user_id : ""),
-  )
+  const onlyMemberId = members.length === 1 ? members[0].user_id : undefined
+  const [memberId, setMemberId] = useState(() => {
+    if (memberLocked) return initialMemberId ?? ""
+    return members.find(({ user_id }) => user_id === initialMemberId)?.user_id ?? onlyMemberId ?? ""
+  })
   const [search, setSearch] = useState("")
   const [draft, setDraft] = useState<ProjectAccessEdit | null>(null)
+  const [editFooter, setEditFooter] = useState<HTMLDivElement | null>(null)
   const [busy, setBusy] = useState(false)
   const member = members.find(({ user_id }) => user_id === memberId)
   const manageView = Boolean(member) || Boolean(memberLocked)
@@ -76,6 +78,10 @@ export function ManageProjectAccessDialog({
       || compare(left.project.name, right.project.name),
   )
   const memberListReady = !manageView && organization.isSuccess && members.length > 0
+
+  useLayoutEffect(() => {
+    if (organization.isSuccess && onlyMemberId && !memberId && !memberLocked) setMemberId(onlyMemberId)
+  }, [organization.isSuccess, onlyMemberId, memberId, memberLocked])
 
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = manageView ? 0 : memberScroll.current
@@ -106,8 +112,7 @@ export function ManageProjectAccessDialog({
         title: t("organizations.projectAccess.discardTitle"),
         description: t("organizations.projectAccess.discardDescription"),
         confirmText: t("organizations.projectAccess.discard"),
-        returnFocusTo: () => document.activeElement instanceof HTMLElement
-          && document.activeElement.closest("[data-access-manager]") ? document.activeElement : heading.current ?? undefined,
+        returnFocusTo: () => searchInput.current ?? heading.current ?? undefined,
       })
       if (discard) {
         setDraft(null)
@@ -119,8 +124,7 @@ export function ManageProjectAccessDialog({
   return (
     <Dialog open onOpenChange={(open) => { if (!open) leaveView(close) }}>
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[560px] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden motion-reduce:animate-none"
-        data-access-manager=""
+        className="max-h-[calc(100dvh-1rem)] w-[calc(100%_-_2rem)] max-w-[560px] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden motion-reduce:animate-none"
         aria-describedby={undefined}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -128,7 +132,6 @@ export function ManageProjectAccessDialog({
           target?.focus()
         }}
         onCloseAutoFocus={onCloseAutoFocus}
-        onInteractOutside={(event) => event.preventDefault()}
       >
         <DialogHeader className="flex-row items-center gap-2 pb-4 pr-12">
           {canGoBack && (
@@ -175,23 +178,33 @@ export function ManageProjectAccessDialog({
                     )}
                   </div>
                   {projects.length > 0 ? (
-                    <ul aria-label={t("tabs.projects")} className="divide-y divide-border border-y border-border">
-                      {projects.map(({ project, roster }) => (
-                        <ProjectAccessManagerRow
-                          key={project.public_id}
-                          project={project}
-                          roster={roster}
-                          actorId={actorId}
-                          memberId={member.user_id}
-                          memberName={memberName(member)}
-                          edit={edit?.projectId === project.public_id ? edit : null}
-                          editingAnother={Boolean(edit && edit.projectId !== project.public_id)}
-                          setEdit={setDraft}
-                          dialogBusy={busy}
-                          runAction={runAction}
-                        />
-                      ))}
-                    </ul>
+                    <>
+                      <div
+                        aria-hidden
+                        className="hidden grid-cols-[minmax(0,1fr)_11.5rem] gap-4 pb-2 text-xs font-medium text-muted-foreground min-[440px]:grid"
+                      >
+                        <span>{t("organizations.projectAccess.project")}</span>
+                        <span>{t("organizations.projectAccess.access")}</span>
+                      </div>
+                      <ul aria-label={t("organizations.projectAccess.projects")} className="divide-y divide-border border-t border-border">
+                        {projects.map(({ project, roster }) => (
+                          <ProjectAccessManagerRow
+                            key={`${member.user_id}:${project.public_id}`}
+                            project={project}
+                            roster={roster}
+                            actorId={actorId}
+                            memberId={member.user_id}
+                            memberName={memberName(member)}
+                            edit={edit?.projectId === project.public_id ? edit : null}
+                            editFooter={editFooter}
+                            editingAnother={Boolean(edit && edit.projectId !== project.public_id)}
+                            setEdit={setDraft}
+                            dialogBusy={busy}
+                            runAction={runAction}
+                          />
+                        ))}
+                      </ul>
+                    </>
                   ) : (
                     <p role="status" className="text-sm text-muted-foreground">{t("projects.noProjects")}</p>
                   )}
@@ -204,7 +217,7 @@ export function ManageProjectAccessDialog({
             ) : (
               <>
                 <label htmlFor={searchId} className="sr-only">{t("organizations.projectAccess.searchMembers")}</label>
-                <div className="relative">
+                <div className="sticky top-0 z-10 bg-card pb-1">
                   <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                   <Input
                     id={searchId}
@@ -248,9 +261,12 @@ export function ManageProjectAccessDialog({
           </motion.div>
         </div>
         <DialogFooter className="justify-end border-t border-border py-3">
-          <Button type="button" variant="outline" disabled={busy} onClick={() => leaveView(close)}>
-            {t(manageView ? "organizations.projectAccess.done" : "common.actions.cancel")}
-          </Button>
+          <div ref={setEditFooter} className="min-w-0 flex-1 empty:hidden" />
+          {(!edit || !organization.isSuccess) && (
+            <Button type="button" variant="outline" disabled={busy} onClick={() => leaveView(close)}>
+              {t(manageView ? "common.a11y.close" : "common.actions.cancel")}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

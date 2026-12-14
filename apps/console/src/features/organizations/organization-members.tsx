@@ -32,7 +32,7 @@ import {
   OrganizationRoleMenu,
   OrganizationStatus,
 } from "./components"
-import { GrantProjectAccessDialog } from "./grant-project-access-dialog"
+import { ManageProjectAccessDialog } from "./manage-project-access-dialog"
 import {
   useChangeOrganizationRole,
   useOrganizationMembers,
@@ -41,7 +41,7 @@ import {
 import { focusMemberFilterAfterRemoval, memberActionFocusTarget } from "./member-action-focus"
 import { MemberRowActionMenu, type MemberMenuAction } from "./member-row-action-menu"
 import { MobileMemberRow } from "./mobile-member-row"
-import { projectsAvailableToGrant, projectsWithAssignableRoles } from "./project-access-eligibility"
+import { canManageProjectAccess } from "./project-access-eligibility"
 import { organizationsRoute } from "./routes"
 import { isOrganizationUnavailable, useOrganizationWrite } from "./use-organization-write"
 
@@ -91,13 +91,14 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
   const { run, isWriting, verificationDialog } = useOrganizationWrite()
   const [roleFilter, setRoleFilter] = useState("")
   const [rowDialog, setRowDialog] = useState<{
-    kind: "details" | "edit" | "grant"
+    kind: "details" | "edit" | "access"
     userId: string
     trigger: HTMLButtonElement
   } | null>(null)
   const projectList = useProjects()
   const projects = projectList.data?.projects.filter((project) => project.owner_subject_id === id) ?? []
-  const rosters = useProjectRosters(projects.map((project) => project.public_id))
+  const rosterQueries = useProjectRosters(projects.map((project) => project.public_id))
+  const rosters = projects.map((project, index) => ({ project, roster: rosterQueries[index] }))
 
   if (membersQuery.isPending) return <OrganizationStatus loading />
   if (membersQuery.isError) {
@@ -121,8 +122,8 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
   const visibleMembers = roleFilter
     ? members.filter((member) => member.role === roleFilter)
     : members
-  const manageableProjects = projectsWithAssignableRoles(projects, rosters, userId)
-  const failedRosters = rosters.filter((roster) => roster.isError)
+  const canManage = rosterQueries.some((roster) => canManageProjectAccess(roster, userId))
+  const failedRosters = rosterQueries.filter((roster) => roster.isError)
   const projectAccessError = projectList.isError || failedRosters.length > 0
   const dialogMember = members.find((member) => member.user_id === rowDialog?.userId)
 
@@ -139,9 +140,9 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
     member,
     editable: canChangeRole(actorRole, member, userId),
     removable: canRemove(member),
-    grantable: projectsAvailableToGrant(manageableProjects, member.user_id, userId).length > 0,
+    manageable: canManage && member.user_id !== userId,
   }))
-  const hasActions = rows.some(({ editable, removable, grantable }) => editable || removable || grantable)
+  const hasActions = rows.some(({ editable, removable, manageable }) => editable || removable || manageable)
   const gridClass = hasActions ? MEMBERS_TABLE_GRID_WITH_ACTIONS_CLASS : MEMBERS_TABLE_GRID_CLASS
   const emptyMessage = visibleMembers.length === 0
     ? t(members.length ? "organizations.noResults" : "organizations.members.empty")
@@ -184,7 +185,7 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
   function memberActions(
     member: OrganizationMember,
     editable: boolean,
-    grantable: boolean,
+    manageable: boolean,
     removable: boolean,
   ): MemberMenuAction[] {
     const isSelf = member.user_id === userId
@@ -194,10 +195,10 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
         disabled: isWriting,
         select: (trigger: HTMLButtonElement) => setRowDialog({ kind: "edit", userId: member.user_id, trigger }),
       }] : []),
-      ...(grantable ? [{
-        label: t("organizations.projectAccess.grant"),
+      ...(manageable ? [{
+        label: t("organizations.projectAccess.manageTitle"),
         disabled: isWriting,
-        select: (trigger: HTMLButtonElement) => setRowDialog({ kind: "grant", userId: member.user_id, trigger }),
+        select: (trigger: HTMLButtonElement) => setRowDialog({ kind: "access", userId: member.user_id, trigger }),
       }] : []),
       ...(removable ? [{
         label: t(isSelf ? "organizations.members.leave" : "organizations.members.removeFromOrganization"),
@@ -259,7 +260,7 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
                   <p className="py-8 text-sm text-muted-foreground">{emptyMessage}</p>
                 ) : (
                   <ul aria-label={t("organizations.tabs.members")} className="w-full divide-y divide-border border-t border-border">
-                    {rows.map(({ member, editable, removable, grantable }) => {
+                    {rows.map(({ member, editable, removable, manageable }) => {
                       const name = memberName(member)
                       const isSelf = member.user_id === userId
                       return (
@@ -275,7 +276,7 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
                               label: t("organizations.members.details"),
                               select: (trigger) => setRowDialog({ kind: "details", userId: member.user_id, trigger }),
                             },
-                            ...memberActions(member, editable, grantable, removable),
+                            ...memberActions(member, editable, manageable, removable),
                           ]}
                         />
                       )
@@ -327,7 +328,7 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
                         </div>
                       )}
                     </div>
-                    {rows.map(({ member, editable, removable, grantable }, index) => {
+                    {rows.map(({ member, editable, removable, manageable }, index) => {
                       const name = memberName(member)
                       const email = member.email
                       const isSelf = member.user_id === userId
@@ -336,7 +337,7 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
                         : t("common.notAvailable")
                       const role = t("organizations.roles." + member.role)
                       const joined = formatDateTime(member.created_at)
-                      const actions = memberActions(member, editable, grantable, removable)
+                      const actions = memberActions(member, editable, manageable, removable)
                       const isLastRow = index === rows.length - 1
                       const cellBorder = !isLastRow && "border-b border-border"
                       return (
@@ -442,13 +443,14 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
           onCloseAutoFocus={(event) => restoreActionFocus(event, rowDialog.trigger)}
         />
       )}
-      {rowDialog?.kind === "grant" && dialogMember && (
-        <GrantProjectAccessDialog
-          key={dialogMember.user_id}
-          recipient={{
-            member: dialogMember,
-            projects: projectsAvailableToGrant(manageableProjects, dialogMember.user_id, userId),
-          }}
+      {rowDialog?.kind === "access" && (
+        <ManageProjectAccessDialog
+          key={rowDialog.userId}
+          organization={membersQuery}
+          rosters={rosters}
+          actorId={userId}
+          initialMemberId={rowDialog.userId}
+          memberLocked
           close={() => setRowDialog(null)}
           onCloseAutoFocus={(event) => restoreActionFocus(event, rowDialog.trigger)}
         />
