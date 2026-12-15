@@ -103,6 +103,7 @@ const resources = {
         },
         access: {
           heading: "Доступ к проектам",
+          searchPlaceholder: "Поиск по проекту, имени или email",
           you: "(вы)",
           filterByProject: "Фильтр по проекту",
           filterByMember: "Фильтр по участнику",
@@ -1259,6 +1260,7 @@ const resources = {
         },
         access: {
           heading: "Project access",
+          searchPlaceholder: "Search by project, name or email",
           you: "(you)",
           filterByProject: "Filter by project",
           filterByMember: "Filter by member",
