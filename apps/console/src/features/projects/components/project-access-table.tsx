@@ -344,7 +344,7 @@ function ProjectAccessRows({
   const { t } = useTranslation()
   const projectHeadingId = useId()
   const [details, setDetails] = useState<{ subjectId: string; trigger: HTMLButtonElement } | null>(null)
-  const { busy, editRole, revoke, renderRoleDialog } = useProjectMemberActions(project)
+  const { busy, editRole, revoke, revokeLabel, renderRoleDialog } = useProjectMemberActions(project)
   const projectLink = (
     <Link
       to={`/projects/${project.public_id}?tab=members`}
@@ -369,7 +369,6 @@ function ProjectAccessRows({
   ) : (
     t("projects.members.empty")
   )
-  const removeLabel = t(showProject ? "projects.members.removeFromProject" : "projects.members.revoke")
   const displayRows = rows.map(({ member, permissions, name, email }) => {
     const subjectId = member.subject_id
     const actions: MemberMenuAction[] = []
@@ -382,14 +381,13 @@ function ProjectAccessRows({
     }
     if (permissions.canRevoke) {
       actions.push({
-        label: removeLabel,
+        label: revokeLabel,
         disabled: busy,
         destructive: true,
         select: (trigger) => void revoke(
           subjectId,
           name,
           () => memberActionFocusTarget(trigger, ...filterIds),
-          removeLabel,
           () => focusMemberFilterAfterRemoval(trigger, ...filterIds),
         ),
       })
