@@ -78,7 +78,6 @@ export function ProjectDetailPage() {
   const { showSuccess, showError, showWarning } = useToast()
 
   const dbCount = dbData?.dbis.length ?? 0
-  const secretCount = secretsData?.secrets.length ?? 0
   const databases: DatabaseResponse[] = dbData?.dbis ?? []
   const resourceTimestampsById = useMemo(
     () =>
@@ -227,13 +226,11 @@ export function ProjectDetailPage() {
           projectId={id}
           isActive={activeTab === "overview"}
           dbCount={dbCount}
-          secretCount={secretCount}
           showDatabases={databasesEnabled}
           metricsTimeseries={databasesEnabled ? metricsTimeseries : undefined}
           onOpenDatabases={
             databasesEnabled ? () => setSearchParams({ tab: "databases" }) : undefined
           }
-          onOpenSecrets={() => setSearchParams({ tab: "secrets" })}
           onOpenMetricDetail={
             databasesEnabled && isMdUp
               ? (metric) => navigate(`/projects/${id}/metrics/${metric}`)
