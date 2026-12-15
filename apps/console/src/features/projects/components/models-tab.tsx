@@ -224,7 +224,7 @@ function ModelsCatalog({ projectId }: { projectId: string }) {
                 onRetry={() => { void query.refetch() }}
                 selection={{ selectedIds: effectiveSelectedIds, onChange: setSelectedIds }}
                 filterable
-                searchable
+                pageSearch
                 layout="fill"
                 flush
               />

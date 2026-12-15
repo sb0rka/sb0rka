@@ -14,6 +14,10 @@ import {
   DialogHeader,
   DialogTitle,
   Label,
+  highlightSearchMatch,
+  useSearchByName,
+  useSearchQuery,
+  useSearchRegistration,
   useToast,
 } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
@@ -110,7 +114,6 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
     )
   }
 
-  const members = membersQuery.data.members
   const actorRole = members.find((member) => member.user_id === userId)?.role
   const ownerCount = members.filter((member) => member.role === "owner").length
   const roleCounts: Record<"" | OrganizationRole, number> = {

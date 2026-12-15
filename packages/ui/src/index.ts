@@ -24,6 +24,7 @@ export * from "./components/language-switcher"
 export * from "./components/theme-provider"
 export * from "./components/toast-provider"
 export * from "./components/confirm-dialog-provider"
+export * from "./components/search-field"
 export * from "./components/theme-toggle"
 export * from "./components/logo"
 

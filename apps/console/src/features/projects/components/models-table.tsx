@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Button, cn } from "@sb0rka/ui"
+import { Button, cn, useSearchByName, useSearchQuery, useSearchRegistration } from "@sb0rka/ui"
 import type { LLMModel } from "../api"
 import {
   defaultSortDirection,
   filterModels,
   filterModelsByQuery,
   modelCurrency,
+  modelDisplayName,
   sortModels,
   type ModelCapability,
   type ModelSort,
@@ -29,6 +30,8 @@ export interface ModelsTableProps {
   selection?: ModelsTableSelection
   filterable?: boolean
   searchable?: boolean
+  /** Header search filters this catalog by display name. */
+  pageSearch?: boolean
   scopeFilter?: boolean
   /** Models the server currently allows. The Allowed / Not allowed filter uses this, not the checkbox draft. */
   allowedIds?: ReadonlySet<string>
@@ -48,6 +51,7 @@ export function ModelsTable({
   selection,
   filterable = false,
   searchable = false,
+  pageSearch = false,
   scopeFilter = false,
   allowedIds,
   layout = "auto",
@@ -56,11 +60,19 @@ export function ModelsTable({
   flush = false,
 }: ModelsTableProps) {
   const { t, i18n } = useTranslation()
+  useSearchRegistration(
+    pageSearch
+      ? {
+          placeholder: t("models.searchByName"),
+          label: t("models.searchByName"),
+          clearLabel: t("common.a11y.clearSearch"),
+        }
+      : null,
+  )
   const labels = useCapabilityLabels()
   const [capabilities, setCapabilities] = useState<ModelCapability[]>([])
   const [sort, setSort] = useState<ModelSort>({ column: "name", direction: "asc" })
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set())
-  const [query, setQuery] = useState("")
   const [scope, setScope] = useState<ModelsTableScope>(scopeFilter ? "selected" : "all")
   const currentScope = scopeFilter ? scope : "all"
   const currency = modelCurrency(i18n.language)
@@ -71,9 +83,11 @@ export function ModelsTable({
       return currentScope === "selected" ? allowed : !allowed
     })
   }, [allowedIds, currentScope, models])
+  const query = useSearchQuery()
+  const named = useSearchByName(scoped, (model) => [modelDisplayName(model), model.slug])
   const searched = useMemo(
-    () => (searchable ? filterModelsByQuery(scoped, query, i18n.language) : scoped),
-    [searchable, scoped, query, i18n.language],
+    () => (pageSearch ? named : searchable ? filterModelsByQuery(scoped, query, i18n.language) : scoped),
+    [pageSearch, named, searchable, scoped, query, i18n.language],
   )
   const filtered = useMemo(
     () => (filterable ? filterModels(searched, capabilities) : searched),
@@ -121,7 +135,7 @@ export function ModelsTable({
   // Views without those controls keep the original replace-all semantics.
   function selectAll() {
     if (!selection) return
-    const narrowed = searchable || scopeFilter
+    const narrowed = (pageSearch && query.trim().length > 0) || (!pageSearch && searchable) || scopeFilter
     const next = new Set(narrowed ? selection.selectedIds : [])
     for (const model of narrowed ? sorted : models) next.add(model.id)
     selection.onChange(next)
@@ -173,8 +187,7 @@ export function ModelsTable({
           selectedCount={selectedCount}
           labels={labels}
           searchable={searchable}
-          query={query}
-          onQueryChange={setQuery}
+          pageSearch={pageSearch}
           scopeFilter={scopeFilter}
           scope={currentScope}
           onScopeChange={setScope}

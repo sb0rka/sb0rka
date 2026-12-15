@@ -14,6 +14,10 @@ import {
   Input,
   Label,
   useToast,
+  useSearchRegistration,
+  useSearchQuery,
+  useSearchByName,
+  highlightSearchMatch,
 } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
 import { useAuth } from "@/features/auth/auth-provider"
@@ -65,6 +69,23 @@ export function OrganizationInvitations({
   const { run, isWriting, verificationDialog } = useOrganizationWrite()
   const [status, setStatus] = useState("")
 
+  const search = useSearchQuery()
+  useSearchRegistration({
+    placeholder: t("organizations.invitations.searchPlaceholder"),
+    label: t("organizations.invitations.searchPlaceholder"),
+    clearLabel: t("common.a11y.clearSearch"),
+  })
+
+  const invitations = invitationsQuery.data?.invites ?? []
+
+  const filteredInvitations = status
+    ? invitations.filter((invite: OrganizationInvitation) => invite.status === status)
+    : invitations
+  const visibleInvitations = useSearchByName(
+    filteredInvitations,
+    (invite: OrganizationInvitation) => [invite.username, invite.email],
+  )
+
   if (invitationsQuery.isPending) return <OrganizationStatus loading />
   if (invitationsQuery.isError) {
     return (
@@ -75,10 +96,6 @@ export function OrganizationInvitations({
     )
   }
 
-  const invitations = invitationsQuery.data.invites
-  const visibleInvitations = status
-    ? invitations.filter((invite) => invite.status === status)
-    : invitations
   const hasActions =
     canManage && visibleInvitations.some((invite) => invite.status === "pending")
 
@@ -149,7 +166,7 @@ export function OrganizationInvitations({
             ? t(
                 invitations.length === 0
                   ? "organizations.invitations.empty"
-                  : status === "pending"
+                  : status === "pending" && filteredInvitations.length === 0
                     ? "organizations.invitations.noPending"
                     : "organizations.noResults",
               )
@@ -187,14 +204,18 @@ export function OrganizationInvitations({
             <tr key={invite.id}>
               <td>
                 <div className="flex items-start gap-3">
-                  <p className="min-w-0 flex-1 break-all font-medium">{name}</p>
+                  <p className="min-w-0 flex-1 break-all font-medium">
+                    {highlightSearchMatch(name, search)}
+                  </p>
                   <div className="flex shrink-0 items-center gap-1 md:hidden [&_button]:h-5 [&_button]:w-5">
                     {statusBadge}
                     {actions}
                   </div>
                 </div>
                 {invite.email && invite.email !== name && (
-                  <p className="break-all text-xs text-muted-foreground">{invite.email}</p>
+                  <p className="break-all text-xs text-muted-foreground">
+                    {highlightSearchMatch(invite.email, search)}
+                  </p>
                 )}
                 <p className="text-muted-foreground md:hidden">{role}</p>
                 {invite.expires_at && (
@@ -214,9 +235,7 @@ export function OrganizationInvitations({
               <td className="hidden break-all text-center lg:table-cell">
                 {invite.created_by_username || t("common.notAvailable")}
               </td>
-              {hasActions && (
-                <td className="hidden text-right md:table-cell">{actions}</td>
-              )}
+              {hasActions && <td className="hidden text-right md:table-cell">{actions}</td>}
             </tr>
           )
         })}
