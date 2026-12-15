@@ -1,5 +1,5 @@
 import { useCallback, useMemo, type KeyboardEvent, type ReactNode } from "react"
-import { Database, HardDrive, KeyRound } from "lucide-react"
+import { Database, HardDrive } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
   buttonPressClass,
@@ -15,6 +15,7 @@ import { getResolvedLanguage } from "@/lib/i18n"
 import type { ObservabilityMetricPoint } from "../api"
 import type { ProjectMetricsTimeseries } from "../hooks"
 import { PageStagger, SlideIn, StaggerGroup } from "@/components/motion/page-entrance"
+import { ProjectActivity } from "./project-activity"
 
 interface MetricCardProps {
   title: string
@@ -253,24 +254,24 @@ function buildBarsFromSeries(series: ObservabilityMetricPoint[]): ChartBar[] {
 }
 
 interface OverviewTabProps {
+  projectId: string
+  isActive: boolean
   dbCount: number
-  secretCount?: number
   showDatabases?: boolean
   metricsTimeseries?: ProjectMetricsTimeseries
   onOpenDatabases?: () => void
-  onOpenSecrets?: () => void
   onOpenMetricDetail?: (
     metric: "db_size" | "active_connections" | "net_transmit" | "net_receive",
   ) => void
 }
 
 export function OverviewTab({
+  projectId,
+  isActive,
   dbCount,
-  secretCount,
   showDatabases = true,
   metricsTimeseries,
   onOpenDatabases,
-  onOpenSecrets,
   onOpenMetricDetail,
 }: OverviewTabProps) {
   const { t } = useTranslation()
@@ -389,10 +390,11 @@ export function OverviewTab({
   const diskUsageValue = diskUsageSeries[diskUsageSeries.length - 1]?.value ?? 0
 
   return (
-    <TabsContent value="overview" className="flex flex-col gap-4 data-[state=inactive]:hidden">
-      <PageStagger className="flex flex-col gap-4">
-        <StaggerGroup className="grid gap-4 sm:grid-cols-3">
-          {showDatabases && (
+    <TabsContent value="overview" className="flex min-w-0 flex-col gap-4 data-[state=inactive]:hidden">
+      <PageStagger className="flex min-w-0 flex-col gap-4">
+        {isActive && <ProjectActivity key={projectId} projectId={projectId} />}
+        {showDatabases && (
+          <StaggerGroup className="grid gap-4 sm:grid-cols-2">
             <SlideIn>
               <MetricCard
                 title={t("metrics.databases")}
@@ -401,16 +403,6 @@ export function OverviewTab({
                 onClick={onOpenDatabases}
               />
             </SlideIn>
-          )}
-          <SlideIn>
-            <MetricCard
-              title={t("tabs.secrets")}
-              value={secretCount ?? 0}
-              icon={<KeyRound className="h-4 w-4" />}
-              onClick={onOpenSecrets}
-            />
-          </SlideIn>
-          {showDatabases && (
             <SlideIn>
               <MetricCard
                 title={t("metrics.disk")}
@@ -423,8 +415,8 @@ export function OverviewTab({
                 icon={<HardDrive className="h-4 w-4" />}
               />
             </SlideIn>
-          )}
-        </StaggerGroup>
+          </StaggerGroup>
+        )}
 
         {showDatabases && (
           <StaggerGroup className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
