@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
+import { Layers, Users } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
   Dialog,
@@ -45,12 +46,16 @@ function OrganizationCard({
       copyLabel={t("organizations.copyId")}
     >
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm leading-5 text-muted-foreground">
-        <p>
+        <p className="flex items-center gap-1.5">
+          <Users className="size-4 shrink-0" aria-hidden />
           {count != null
             ? t("organizations.memberCount", { count })
             : t(detail.isPending ? "common.loading" : "common.notAvailable")}
         </p>
-        <p>{projectCountLabel}</p>
+        <p className="flex items-center gap-1.5">
+          <Layers className="size-4 shrink-0" aria-hidden />
+          {projectCountLabel}
+        </p>
       </div>
     </ResourceCard>
   )
