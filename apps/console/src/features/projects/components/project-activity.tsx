@@ -88,12 +88,12 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
   }, [countsByDate, days])
   const values = days.map(({ date }) => countsByDate.get(date)?.[metric] ?? 0)
   const max = Math.max(...values)
-  const hasReport = !!report.data
+  const showCalendar = report.isPending || !!report.data
 
   useLayoutEffect(() => {
     const calendar = calendarRef.current
-    if (hasReport && calendar) calendar.scrollLeft = calendar.scrollWidth
-  }, [hasReport])
+    if (calendar) calendar.scrollLeft = calendar.scrollWidth
+  }, [showCalendar])
 
   function describeCounts(date: string) {
     const counts = countsByDate.get(date) ?? EMPTY_COUNTS
@@ -160,13 +160,14 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
         </fieldset>
       </div>
 
-      {hasReport ? (
+      {showCalendar ? (
         <>
           <div className={styles.scroller} ref={calendarRef}>
             <div
               role="group"
               aria-label={t("projectActivity.calendarLabel")}
-              className={styles.calendar}
+              aria-busy={report.isPending}
+              className={`${styles.calendar} motion-safe:aria-busy:animate-pulse`}
               style={{ "--weeks": weeks } as CSSProperties}
               onMouseLeave={() => setHoveredDate(undefined)}
             >
@@ -181,6 +182,18 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
                 </span>
               ))}
               {days.map(({ date, timestamp, week, weekday }, index) => {
+                const position = { gridColumn: week + 2, gridRow: weekday + 2 }
+                if (report.isPending) {
+                  return (
+                    <span
+                      key={date}
+                      aria-hidden="true"
+                      className={`${styles.day} pointer-events-none`}
+                      data-level="0"
+                      style={position}
+                    />
+                  )
+                }
                 const value = values[index]
                 const level = value ? Math.min(4, Math.ceil(4 * Math.log1p(value) / Math.log1p(max))) : 0
                 const label = `${dates.format(timestamp)}. ${describeCounts(date)}`
@@ -196,7 +209,7 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
                     aria-label={label}
                     title={label}
                     className={styles.day}
-                    style={{ gridColumn: week + 2, gridRow: weekday + 2 }}
+                    style={position}
                     onMouseEnter={() => setHoveredDate(date)}
                     onFocus={() => setFocusedDate(date)}
                     onBlur={() => setFocusedDate(undefined)}
@@ -208,10 +221,16 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-muted-foreground">
-            <p className="tabular-nums">
-              <span className="font-medium text-foreground">{dates.format(Date.parse(previewDate))}</span>
-              {" · "}{describeCounts(previewDate)}
-            </p>
+            {report.isPending ? (
+              <p role="status" className="h-3 w-80 max-w-full rounded bg-muted motion-safe:animate-pulse">
+                <span className="sr-only">{t("projectActivity.loading")}</span>
+              </p>
+            ) : (
+              <p className="tabular-nums">
+                <span className="font-medium text-foreground">{dates.format(Date.parse(previewDate))}</span>
+                {" · "}{describeCounts(previewDate)}
+              </p>
+            )}
             <div className={`${styles.legend} ml-auto`} aria-hidden="true">
               {t("projectActivity.less")}
               {[0, 1, 2, 3, 4].map((level) => <span key={level} data-level={level} />)}
@@ -221,12 +240,10 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
         </>
       ) : (
         <div className="flex min-h-36 flex-wrap items-center gap-3 text-sm text-muted-foreground">
-          <p role="status">{t(report.isError ? "projectActivity.loadError" : "projectActivity.loading")}</p>
-          {report.isError && (
-            <Button type="button" size="sm" variant="outline" onClick={() => void report.refetch()}>
-              {t("projectActivity.retry")}
-            </Button>
-          )}
+          <p role="status">{t("projectActivity.loadError")}</p>
+          <Button type="button" size="sm" variant="outline" onClick={() => void report.refetch()}>
+            {t("projectActivity.retry")}
+          </Button>
         </div>
       )}
       {metric !== "secret" && (

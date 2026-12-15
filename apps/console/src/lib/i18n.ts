@@ -1196,7 +1196,6 @@ const resources = {
         columns: {
           request_count: "Запросы",
           input_tokens: "Входные",
-          cached_tokens: "Из кеша",
           output_tokens: "Выходные",
           total_tokens: "Всего токенов",
         },
@@ -2386,7 +2385,6 @@ const resources = {
         columns: {
           request_count: "Requests",
           input_tokens: "Input",
-          cached_tokens: "Cached",
           output_tokens: "Output",
           total_tokens: "Total tokens",
         },

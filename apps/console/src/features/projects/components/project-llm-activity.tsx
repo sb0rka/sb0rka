@@ -14,7 +14,7 @@ import { useProjectSecretCategories, useSecrets } from "../hooks"
 import { useDailyLlmUsage } from "../telemetry"
 import styles from "./project-activity.module.css"
 
-const USAGE_COLUMNS = ["request_count", "input_tokens", "cached_tokens", "output_tokens", "total_tokens"] as const
+const USAGE_COLUMNS = ["request_count", "input_tokens", "output_tokens", "total_tokens"] as const
 
 export function ProjectLlmActivity({
   projectId,
