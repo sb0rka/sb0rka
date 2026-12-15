@@ -30,6 +30,7 @@ import {
   type CreateDatabaseFormState,
   type CreateDatabaseFormActions,
 } from "./components/project-detail-tabs"
+import { MembersTab } from "./components/members-tab"
 import type { CreateSecretRequest, DatabaseResponse } from "./api"
 import { parseDraftTag } from "./parse-draft-tag"
 import { PageStagger } from "@/components/motion/page-entrance"
@@ -77,7 +78,6 @@ export function ProjectDetailPage() {
   const { showSuccess, showError, showWarning } = useToast()
 
   const dbCount = dbData?.dbis.length ?? 0
-  const secretCount = secretsData?.secrets.length ?? 0
   const databases: DatabaseResponse[] = dbData?.dbis ?? []
   const resourceTimestampsById = useMemo(
     () =>
@@ -223,21 +223,21 @@ export function ProjectDetailPage() {
       >
 
         <OverviewTab
+          projectId={id}
+          isActive={activeTab === "overview"}
           dbCount={dbCount}
-          secretCount={secretCount}
           showDatabases={databasesEnabled}
           metricsTimeseries={databasesEnabled ? metricsTimeseries : undefined}
           onOpenDatabases={
             databasesEnabled ? () => setSearchParams({ tab: "databases" }) : undefined
           }
-          onOpenSecrets={() => setSearchParams({ tab: "secrets" })}
           onOpenMetricDetail={
             databasesEnabled && isMdUp
               ? (metric) => navigate(`/projects/${id}/metrics/${metric}`)
               : undefined
           }
         />
-        <ModelsTab key={id} projectId={id} />
+        <ModelsTab key={`models-${id}`} projectId={id} />
         {databasesEnabled && (
           <DatabasesTab
             projectId={id}
@@ -255,6 +255,7 @@ export function ProjectDetailPage() {
           isCreateSecretPending={createSecret.isPending}
           onCreateSecret={handleCreateSecret}
         />
+        <MembersTab key={`members-${id}`} project={project} />
         <SettingsTab
           projectId={id}
           projectName={project.name}

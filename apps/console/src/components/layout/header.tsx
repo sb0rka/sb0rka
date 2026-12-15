@@ -15,6 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  SearchField,
 } from "@sb0rka/ui"
 import { LanguageSwitcher } from "@/components/language-switcher"
 import { ContactFormButton } from "@/components/layout/contact-form-button"
@@ -30,14 +31,14 @@ interface HeaderProps {
 }
 
 function accountInitial(email: string | undefined, username: string | undefined): string {
-  const fromEmail = email?.trim()
-  if (fromEmail) {
-    const first = fromEmail[0]
-    return first ? first.toUpperCase() : "?"
-  }
   const fromUser = username?.trim()
   if (fromUser) {
     const first = fromUser[0]
+    return first ? first.toUpperCase() : "?"
+  }
+  const fromEmail = email?.trim()
+  if (fromEmail) {
+    const first = fromEmail[0]
     return first ? first.toUpperCase() : "?"
   }
   return "?"
@@ -113,6 +114,8 @@ export function Header({ breadcrumbs }: HeaderProps) {
         >
           <HelpCircle className="h-4 w-4" />
         </Button> */}
+
+        <SearchField />
 
         <Badge
           className="shrink-0 rounded-full border-0 bg-[var(--alpha-badge-bg)] px-2.5 py-0.5 text-xs font-semibold leading-4 text-[var(--alpha-badge-fg)]"

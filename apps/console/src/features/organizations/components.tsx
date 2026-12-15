@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from "react"
+import { Fragment, useId, useState, type FormEvent, type ReactNode, type Ref } from "react"
 import { Check, ChevronDown, Ellipsis } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
@@ -8,6 +8,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Input,
   Label,
@@ -64,13 +65,23 @@ export function OrganizationLoadError({
   )
 }
 
+export interface MenuOption<T extends string> {
+  value: T
+  label: string
+  ariaLabel?: string
+  disabled?: boolean
+  destructive?: boolean
+}
+
 interface OptionMenuProps<T extends string> {
   id?: string
   label: string
   value: T | ""
-  options: { value: T; label: string; disabled?: boolean }[]
+  options: MenuOption<T>[]
   placeholder?: string
   disabled?: boolean
+  wrapLabel?: boolean
+  triggerClassName?: string
   onChange: (value: T) => void
 }
 
@@ -81,6 +92,8 @@ export function OptionMenu<T extends string>({
   options,
   placeholder,
   disabled,
+  wrapLabel,
+  triggerClassName,
   onChange,
 }: OptionMenuProps<T>) {
   const selected = options.find((option) => option.value === value)
@@ -94,30 +107,42 @@ export function OptionMenu<T extends string>({
           className={cn(
             "justify-between gap-3 font-normal active:!transform-none",
             id && "w-full",
+            wrapLabel && "h-auto min-h-9 whitespace-normal py-1 text-left",
+            triggerClassName,
           )}
           aria-label={`${label}: ${selected?.label ?? placeholder}`}
           disabled={disabled}
         >
-          <span className="truncate">{selected?.label ?? placeholder}</span>
-          <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
+          <span className={cn(
+            wrapLabel ? "min-w-0 [overflow-wrap:anywhere]" : "truncate",
+            selected?.destructive && "text-destructive",
+          )}>
+            {selected?.label ?? placeholder}
+          </span>
+          <ChevronDown className={cn("size-4 text-muted-foreground", wrapLabel && "shrink-0")} aria-hidden />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
         className="max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[var(--radix-dropdown-menu-content-available-width)] overflow-y-auto !animate-none [&_[role]:active]:!transform-none"
       >
-        {options.map((option) => (
-          <DropdownMenuItem
-            key={option.value}
-            role="menuitemradio"
-            aria-checked={option.value === value}
-            disabled={option.disabled}
-            className="justify-between gap-3"
-            onSelect={() => onChange(option.value)}
-          >
-            <span className="[overflow-wrap:anywhere]">{option.label}</span>
-            {option.value === value && <Check className="size-4" aria-hidden />}
-          </DropdownMenuItem>
+        {options.map((option, index) => (
+          <Fragment key={option.value}>
+            {option.destructive && index > 0 && !options[index - 1].destructive && (
+              <DropdownMenuSeparator style={{ backgroundColor: "var(--border)" }} />
+            )}
+            <DropdownMenuItem
+              role="menuitemradio"
+              aria-label={option.ariaLabel}
+              aria-checked={option.value === value}
+              disabled={option.disabled}
+              className={cn("justify-between gap-3", option.destructive && "text-destructive focus:text-destructive")}
+              onSelect={() => onChange(option.value)}
+            >
+              <span className="[overflow-wrap:anywhere]">{option.label}</span>
+              {option.value === value && <Check className="size-4" aria-hidden />}
+            </DropdownMenuItem>
+          </Fragment>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -235,16 +260,19 @@ export function OrganizationFieldsForm({
 export function OrganizationActionMenu({
   label,
   disabled,
+  triggerRef,
   children,
 }: {
   label: string
   disabled?: boolean
+  triggerRef?: Ref<HTMLButtonElement>
   children: ReactNode
 }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          ref={triggerRef}
           type="button"
           variant="ghost"
           className="active:!transform-none"

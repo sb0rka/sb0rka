@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { useQueries } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
-import { ArrowDown, ArrowUp, Check, ListFilter, Search, X } from "lucide-react"
+import { ArrowDown, ArrowUp, Check, ListFilter } from "lucide-react"
 import {
   Button,
   cn,
@@ -9,16 +8,18 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  Input,
   ScrollArea,
   ScrollBar,
+  SearchField,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  highlightSearchMatch,
+  useSearchByName,
+  useSearchQuery,
+  useSearchRegistration,
 } from "@sb0rka/ui"
 import { formatDateTime } from "@/lib/format-date"
-import { listResourceTags, type TagResponse } from "../api"
-import { formatDraftTagLabel } from "../parse-draft-tag"
 import { secretFilters, type SecretFilter, type SecretFilterCounts } from "../secret-filters"
 import { MobileSecretsList } from "./mobile-secrets-list"
 import type { SecretRow } from "./project-detail-tab-types"
@@ -30,7 +31,6 @@ type SortColumn = "name" | "version" | "createdAt" | "updatedAt"
 type SortDirection = "asc" | "desc"
 
 interface SecretDetailsTableProps {
-  projectId: string
   rows: SecretRow[]
   emptyMessage: string
   filter: SecretFilter
@@ -104,14 +104,6 @@ function SecretTypeFilter({
   )
 }
 
-function buildTagLabel(tag: TagResponse): string {
-  return formatDraftTagLabel(tag)
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-}
-
 function compareText(left: string, right: string, direction: SortDirection): number {
   const result = left.localeCompare(right, undefined, {
     numeric: true,
@@ -170,32 +162,6 @@ function SortableColumnHeader({
   )
 }
 
-function renderHighlightedText(value: string, query: string): React.ReactNode {
-  const normalizedQuery = query.trim()
-  if (!normalizedQuery) return value
-
-  const regex = new RegExp(`(${escapeRegExp(normalizedQuery)})`, "gi")
-  const parts = value.split(regex)
-
-  return parts.map((part, index) => {
-    if (!part) return null
-    const isMatch = part.toLowerCase() === normalizedQuery.toLowerCase()
-
-    return (
-      <span
-        key={`${part}-${index}`}
-        className={
-          isMatch
-            ? "font-semibold text-[#2b9a66] underline decoration-[#2b9a66]/60"
-            : ""
-        }
-      >
-        {part}
-      </span>
-    )
-  })
-}
-
 function SecretDetailsTableRow({
   row,
   searchQuery,
@@ -232,7 +198,7 @@ function SecretDetailsTableRow({
     >
       <div className="flex min-h-14 min-w-0 items-center px-4 py-4">
         <p className="truncate text-sm font-medium text-foreground">
-          {renderHighlightedText(row.name, searchQuery)}
+          {highlightSearchMatch(row.name, searchQuery)}
         </p>
       </div>
       <div className="flex min-h-14 min-w-0 items-center justify-center overflow-hidden px-4 py-4 text-center text-sm text-foreground">
@@ -249,7 +215,6 @@ function SecretDetailsTableRow({
 }
 
 export function SecretDetailsTable({
-  projectId,
   rows,
   emptyMessage,
   filter,
@@ -263,37 +228,17 @@ export function SecretDetailsTable({
   const { t } = useTranslation()
   const headerRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
-  const searchRef = useRef<HTMLInputElement>(null)
-  const [search, setSearch] = useState("")
   const [sort, setSort] = useState<{
     column: SortColumn
     direction: SortDirection
   }>({ column: "createdAt", direction: "desc" })
-  const tagQueries = useQueries({
-    queries: rows.map((row) => ({
-      queryKey: ["projects", projectId, "resources", row.id, "tags"],
-      queryFn: () => listResourceTags(projectId, row.id),
-      enabled: !!projectId,
-    })),
+  useSearchRegistration({
+    placeholder: t("secrets.searchPlaceholder"),
+    label: t("secrets.searchPlaceholder"),
+    clearLabel: t("common.a11y.clearSearch"),
   })
-  const tagsByRowId = useMemo(() => {
-    const map = new Map<string, TagResponse[]>()
-    for (let index = 0; index < rows.length; index += 1) {
-      map.set(rows[index].id, tagQueries[index]?.data?.tags ?? [])
-    }
-    return map
-  }, [rows, tagQueries])
-
-  const filteredRows = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    if (!query) return rows
-    return rows.filter((row) => {
-      if (row.name.toLowerCase().includes(query)) return true
-
-      const tags = tagsByRowId.get(row.id) ?? []
-      return tags.some((tag) => buildTagLabel(tag).toLowerCase().includes(query))
-    })
-  }, [rows, search, tagsByRowId])
+  const search = useSearchQuery()
+  const filteredRows = useSearchByName(rows, (row) => [row.name])
 
   const sortedRows = useMemo(() => {
     const nextRows = [...filteredRows]
@@ -356,32 +301,7 @@ export function SecretDetailsTable({
   return (
     <div className="flex h-0 min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-col gap-2 pb-3 md:p-6 md:pb-4">
-        <div className="relative w-full md:contents">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground md:hidden" aria-hidden />
-          <Input
-            ref={searchRef}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={t("secrets.searchPlaceholder")}
-            aria-label={t("secrets.searchPlaceholder")}
-            className="h-9 max-md:h-11 max-md:pl-9 max-md:pr-12 max-md:text-base md:max-w-96"
-          />
-          {search ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="absolute inset-y-0 right-0 h-11 w-11 text-muted-foreground md:hidden"
-              aria-label={t("secrets.clearSearch")}
-              onClick={() => {
-                setSearch("")
-                searchRef.current?.focus()
-              }}
-            >
-              <X className="size-4" aria-hidden />
-            </Button>
-          ) : null}
-        </div>
+        <SearchField variant="inline" className="md:hidden" inputClassName="h-11 text-base" />
         <div className="hidden md:contents">
           <SecretTypeFilter filter={filter} counts={filterCounts} onChange={onFilterChange} />
         </div>

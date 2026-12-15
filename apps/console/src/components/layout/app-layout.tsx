@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from "react"
 import { Outlet, useMatch, useSearchParams } from "react-router-dom"
 import { useTranslation } from "react-i18next"
-import { Home, RussianRuble } from "lucide-react"
+import { Layers, Wallet } from "lucide-react"
 import { useOrganizationNavigation } from "@/features/organizations/navigation"
 import { SectionSidebar } from "./section-sidebar"
 import { Sidebar } from "./sidebar"
@@ -13,7 +13,7 @@ import { useDatabase, useProject, useSecrets } from "@/features/projects/hooks"
 import { parseSecretFilter, secretsListHref } from "@/features/projects/secret-filters"
 import { projectTabIcon, resolveProjectTab, type ProjectTab } from "@/features/projects/project-tabs"
 import { databasesEnabled } from "@/features/system/info"
-import { ScrollArea } from "@sb0rka/ui"
+import { ScrollArea, SearchProvider } from "@sb0rka/ui"
 
 const DATA_EXPLORER_NARROW_MAX_WIDTH = 1439
 
@@ -38,6 +38,7 @@ const projectTabLabelKeyById: Record<ProjectTab, string> = {
   databases: "tabs.databases",
   "data-explorer": "tabs.dataExplorer",
   secrets: "tabs.secrets",
+  members: "tabs.members",
   settings: "tabs.settings",
 }
 
@@ -99,11 +100,12 @@ function AppLayoutContent() {
     databases: t(projectTabLabelKeyById.databases),
     "data-explorer": t(projectTabLabelKeyById["data-explorer"]),
     secrets: t(projectTabLabelKeyById.secrets),
+    members: t(projectTabLabelKeyById.members),
     settings: t(projectTabLabelKeyById.settings),
   }
   const breadcrumbs: BreadcrumbItem[] = isProjectOpen
     ? [
-        { label: t("nav.projects"), href: "/projects", icon: Home },
+        { label: t("nav.projects"), href: "/projects", icon: Layers },
         {
           label: project?.name ?? t("projects.fallbackProject"),
           href: projectOverviewHref,
@@ -163,12 +165,12 @@ function AppLayoutContent() {
       ]
     : isReceiptsPage
       ? [
-          { label: t("nav.subscription"), href: "/subscription", icon: RussianRuble },
+          { label: t("nav.subscription"), href: "/subscription", icon: Wallet },
           { label: t("subscription.receiptsTitle") },
         ]
       : isPlansPage
       ? [
-          { label: t("nav.subscription"), href: "/subscription", icon: RussianRuble },
+          { label: t("nav.subscription"), href: "/subscription", icon: Wallet },
           {
             label: t(
               searchParams.get("kind") === "project"
@@ -188,7 +190,8 @@ function AppLayoutContent() {
     isDataExplorerNarrowViewport
 
   return (
-    <div className="flex min-h-dvh w-full md:h-screen">
+    <SearchProvider>
+      <div className="flex min-h-dvh w-full md:h-screen">
       {!isProjectOpen && !organization && (
         <div className="hidden h-full md:block">
           <Sidebar
@@ -231,6 +234,7 @@ function AppLayoutContent() {
           </ScrollArea>
         </main>
       </div>
-    </div>
+      </div>
+    </SearchProvider>
   )
 }

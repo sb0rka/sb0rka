@@ -199,7 +199,6 @@ export function SecretsTab({
                 />
               ) : (
                 <SecretDetailsTable
-                  projectId={projectId}
                   rows={isFilterLoading ? [] : filteredRows}
                   emptyMessage={emptyMessage}
                   filter={activeFilter}

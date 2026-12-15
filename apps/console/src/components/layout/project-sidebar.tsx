@@ -16,6 +16,7 @@ const iconHoverClass: Record<ProjectTab, string> = {
   databases: "group-hover:scale-[1.06] motion-safe:group-hover:-translate-y-0.5",
   "data-explorer": "group-hover:scale-[1.06] motion-safe:group-hover:-translate-y-0.5",
   secrets: "group-hover:scale-100 motion-safe:group-hover:-rotate-[18deg]",
+  members: "motion-safe:group-hover:-translate-y-px",
   settings: "group-hover:scale-100 motion-safe:group-hover:rotate-[72deg]",
 }
 
@@ -46,7 +47,7 @@ export function ProjectSidebar({
       icon: projectTabIcon[tab],
       iconClassName: soon ? undefined : iconHoverClass[tab],
       isActive: !soon && activeTab === tab,
-      dividerBefore: tab === "settings",
+      dividerBefore: tab === "members",
       soonBadge: soon ? t("nav.soonBadge") : undefined,
     }
   })

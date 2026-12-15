@@ -13,21 +13,24 @@ import {
   FloatingHint,
 } from "@sb0rka/ui"
 
-interface ResourceCardProps {
+type ResourceCardProps = {
   name: string
   id: string
   href: string
-  openLabel: string
   copyLabel: string
   mark?: ReactNode
   badge?: ReactNode
   children: ReactNode
-}
+} & (
+  | { openOnCard: true; openLabel?: never }
+  | { openOnCard?: false; openLabel: string }
+)
 
 export function ResourceCard({
   name,
   id,
   href,
+  openOnCard,
   openLabel,
   copyLabel,
   mark,
@@ -53,7 +56,10 @@ export function ResourceCard({
   }
 
   return (
-    <Card className="flex h-full flex-col rounded-2xl shadow-sm md:rounded-lg">
+    <Card className={cn(
+      "flex h-full flex-col rounded-2xl shadow-sm md:rounded-lg",
+      openOnCard && "relative isolate hover:border-muted-foreground",
+    )}>
       <CardHeader className="flex-1 gap-2 px-4 pb-2 pt-4 md:gap-3 md:px-6 md:pb-4 md:pt-6">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-1.5 md:gap-2">
@@ -62,8 +68,18 @@ export function ResourceCard({
                 {mark}
               </span>
             ) : null}
-            <CardTitle className="min-w-0 truncate text-lg font-semibold leading-normal tracking-[-0.2px] md:text-xl md:tracking-[-0.3px]">
-              {name}
+            <CardTitle className={cn(
+              "min-w-0 text-lg font-semibold leading-normal tracking-[-0.2px] md:text-xl md:tracking-[-0.3px]",
+              !openOnCard && "truncate",
+            )}>
+              {openOnCard ? (
+                <Link
+                  to={href}
+                  className="block after:absolute after:inset-0 after:z-10 after:rounded-2xl after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-offset-2 focus-visible:after:ring-offset-background md:after:rounded-lg"
+                >
+                  <span className="block truncate">{name}</span>
+                </Link>
+              ) : name}
             </CardTitle>
           </div>
           {badge}
@@ -79,6 +95,7 @@ export function ResourceCard({
             className={cn(
               "inline-flex shrink-0 items-center justify-center",
               buttonPressClass,
+              openOnCard && "relative z-20 -m-1.5 p-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             )}
           >
             <Copy className="size-3.5 md:size-4" aria-hidden />
@@ -88,12 +105,14 @@ export function ResourceCard({
           </span>
           <FloatingHint message={hint?.message ?? null} placement="bottom" align="start" />
         </div>
-        <Button
-          asChild
-          className="h-11 w-full rounded-xl md:h-9 md:w-auto md:shrink-0 md:rounded-md"
-        >
-          <Link to={href}>{openLabel}</Link>
-        </Button>
+        {!openOnCard && (
+          <Button
+            asChild
+            className="h-11 w-full rounded-xl md:h-9 md:w-auto md:shrink-0 md:rounded-md"
+          >
+            <Link to={href}>{openLabel}</Link>
+          </Button>
+        )}
       </CardFooter>
     </Card>
   )
