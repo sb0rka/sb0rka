@@ -25,53 +25,6 @@
   --activity-peak: #77d9be;
 }
 
-.metrics {
-  display: inline-flex;
-  gap: 2px;
-  min-width: 0;
-  max-width: 100%;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--muted);
-}
-
-.metric {
-  display: flex;
-  min-width: 0;
-  cursor: pointer;
-}
-
-.metric span {
-  display: grid;
-  min-height: 2rem;
-  place-items: center;
-  padding: 0.25rem clamp(0.5rem, 2cqw, 1rem);
-  border-radius: 999px;
-  color: var(--muted-foreground);
-  text-align: center;
-  font-size: 0.8125rem;
-  line-height: 1.2;
-}
-
-.metric:hover span,
-.metric input:checked + span {
-  color: var(--foreground);
-}
-
-.metric input:checked + span {
-  background: var(--card);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
-}
-
-:global(.dark) .metric input:checked + span {
-  background: color-mix(in srgb, var(--muted) 82%, var(--foreground));
-}
-
-.metric input:focus-visible + span {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-
 .scroller {
   margin-top: 0.875rem;
   overflow-x: auto;

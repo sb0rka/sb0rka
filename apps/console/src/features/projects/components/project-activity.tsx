@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { getResolvedLanguage } from "@/lib/i18n"
 import { useResourceActivity } from "../telemetry"
 import { ProjectLlmActivity } from "./project-llm-activity"
+import { SegmentedFilter } from "./segmented-filter"
 import styles from "./project-activity.module.css"
 
 const DAY_MS = 86_400_000
@@ -56,17 +57,22 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
   const [hoveredDate, setHoveredDate] = useState<string>()
   const calendarRef = useRef<HTMLDivElement>(null)
 
-  const countsByDate = useMemo(() => {
+  const { countsByDate, totals } = useMemo(() => {
     const byDate = new Map<string, Counts>()
+    const totals = { ...EMPTY_COUNTS }
     for (const group of report.data?.groups ?? []) {
       for (const { date, count } of group.days ?? []) {
         const counts = byDate.get(date) ?? { ...EMPTY_COUNTS }
         counts.all += count
-        if (group.kind === "llm" || group.kind === "secret") counts[group.kind] += count
+        totals.all += count
+        if (group.kind === "llm" || group.kind === "secret") {
+          counts[group.kind] += count
+          totals[group.kind] += count
+        }
         byDate.set(date, counts)
       }
     }
-    return byDate
+    return { countsByDate: byDate, totals }
   }, [report.data])
 
   const numbers = new Intl.NumberFormat(locale)
@@ -142,22 +148,16 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
           <h2 id={titleId} className="text-base font-semibold">{t("projectActivity.title")}</h2>
           <p className="text-xs text-muted-foreground">{t("projectActivity.period")}</p>
         </div>
-        <fieldset className={styles.metrics}>
-          <legend className="sr-only">{t("projectActivity.metricLabel")}</legend>
-          {METRICS.map((value) => (
-            <label key={value} className={styles.metric}>
-              <input
-                type="radio"
-                name={titleId}
-                value={value}
-                className="sr-only"
-                checked={metric === value}
-                onChange={() => setMetric(value)}
-              />
-              <span>{t(`projectActivity.metrics.${value}`)}</span>
-            </label>
-          ))}
-        </fieldset>
+        <SegmentedFilter
+          label={t("projectActivity.metricLabel")}
+          value={metric}
+          onChange={setMetric}
+          options={METRICS.map((value) => ({
+            value,
+            label: t(`projectActivity.metrics.${value}`),
+            count: report.data ? numbers.format(totals[value]) : "—",
+          }))}
+        />
       </div>
 
       {showCalendar ? (

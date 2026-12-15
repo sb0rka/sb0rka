@@ -18,6 +18,7 @@ import {
 } from "../models-utils"
 import { CAPABILITY_ICONS } from "./models-table-capabilities"
 import type { ModelsTableSelection } from "./models-table-cells"
+import { SegmentedFilter } from "./segmented-filter"
 
 export type ModelsTableScope = "all" | "selected" | "notAllowed"
 
@@ -214,37 +215,17 @@ export function ModelsTableToolbar({
             scopeFilter ? "flex max-md:basis-full" : "hidden",
           )}>
             {scopeFilter ? (
-              <div
-                role="group"
-                aria-label={t("models.scopeLabel")}
-                className="order-2 flex shrink-0 items-center gap-1 rounded-full border border-border p-0.5 max-md:max-w-full max-md:flex-wrap max-md:rounded-lg"
-              >
-                {scopeOptions.map((option) => {
-                  const pressed = scope === option
-                  const count = scopeCounts[option]
-                  return (
-                    <div
-                      key={option}
-                      tabIndex={0}
-                      aria-pressed={pressed}
-                      onClick={() => onScopeChange(option)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault()
-                          onScopeChange(option)
-                        }
-                      }}
-                      className={cn(
-                        "inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
-                        pressed && "bg-secondary text-foreground",
-                      )}
-                    >
-                      {t(`models.scope.${option}`)}
-                      <span className="tabular-nums text-muted-foreground">{count}</span>
-                    </div>
-                  )
-                })}
-              </div>
+              <SegmentedFilter
+                className="order-2 shrink-0"
+                label={t("models.scopeLabel")}
+                value={scope}
+                onChange={onScopeChange}
+                options={scopeOptions.map((option) => ({
+                  value: option,
+                  label: t(`models.scope.${option}`),
+                  count: scopeCounts[option],
+                }))}
+              />
             ) : null}
             {filterable ? renderCapabilityChips("order-1 hidden shrink-0 flex-nowrap gap-2 md:flex md:flex-wrap") : null}
           </div>
