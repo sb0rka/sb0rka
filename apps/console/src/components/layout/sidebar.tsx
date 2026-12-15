@@ -1,6 +1,6 @@
 import { Link, useLocation } from "react-router-dom"
 import { AnimatePresence, motion } from "framer-motion"
-import { Home, Building, RussianRuble, FileText, Code2, PanelLeft, Blocks, ChevronsUp } from "lucide-react"
+import { Blocks, BookOpen, Building, ChevronsUp, Code2, Layers, PanelLeft, Wallet } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
   Button,
@@ -20,16 +20,16 @@ import {
 } from "@sb0rka/ui"
 
 const navItems = [
-  { labelKey: "nav.projects", icon: Home, href: "/projects" },
+  { labelKey: "nav.projects", icon: Layers, href: "/projects" },
   { labelKey: "nav.organizations", icon: Building, href: organizationsRoute },
-  { labelKey: "nav.subscription", icon: RussianRuble, href: "/subscription" },
+  { labelKey: "nav.subscription", icon: Wallet, href: "/subscription" },
   { labelKey: "nav.integrations", icon: Blocks, href: "/integrations" },
 ]
 
 const externalItems = [
   {
     labelKey: "nav.documentation",
-    icon: FileText,
+    icon: BookOpen,
     hrefKey: "nav.docsHref",
   },
   {

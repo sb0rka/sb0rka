@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Home } from "lucide-react"
+import { Layers } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import {
@@ -90,7 +90,7 @@ export function ProjectSettings({
       description: t("projects.settings.deleteDescription"),
       infoNode: (
         <div className="flex flex-col items-center gap-3 px-6">
-          <Home className="h-8 w-8 shrink-0" id="icon" />
+          <Layers className="h-8 w-8 shrink-0" id="icon" />
           <Label htmlFor="icon" className="text-lg">{confirmation}</Label>
           <p>{t("projects.settings.typeNameToConfirm")}</p>
         </div>

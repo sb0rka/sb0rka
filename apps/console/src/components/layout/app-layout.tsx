@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from "react"
 import { Outlet, useMatch, useSearchParams } from "react-router-dom"
 import { useTranslation } from "react-i18next"
-import { Home, RussianRuble } from "lucide-react"
+import { Layers, Wallet } from "lucide-react"
 import { useOrganizationNavigation } from "@/features/organizations/navigation"
 import { SectionSidebar } from "./section-sidebar"
 import { Sidebar } from "./sidebar"
@@ -105,7 +105,7 @@ function AppLayoutContent() {
   }
   const breadcrumbs: BreadcrumbItem[] = isProjectOpen
     ? [
-        { label: t("nav.projects"), href: "/projects", icon: Home },
+        { label: t("nav.projects"), href: "/projects", icon: Layers },
         {
           label: project?.name ?? t("projects.fallbackProject"),
           href: projectOverviewHref,
@@ -165,12 +165,12 @@ function AppLayoutContent() {
       ]
     : isReceiptsPage
       ? [
-          { label: t("nav.subscription"), href: "/subscription", icon: RussianRuble },
+          { label: t("nav.subscription"), href: "/subscription", icon: Wallet },
           { label: t("subscription.receiptsTitle") },
         ]
       : isPlansPage
       ? [
-          { label: t("nav.subscription"), href: "/subscription", icon: RussianRuble },
+          { label: t("nav.subscription"), href: "/subscription", icon: Wallet },
           {
             label: t(
               searchParams.get("kind") === "project"
