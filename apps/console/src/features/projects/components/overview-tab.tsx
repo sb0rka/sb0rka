@@ -15,6 +15,7 @@ import { getResolvedLanguage } from "@/lib/i18n"
 import type { ObservabilityMetricPoint } from "../api"
 import type { ProjectMetricsTimeseries } from "../hooks"
 import { PageStagger, SlideIn, StaggerGroup } from "@/components/motion/page-entrance"
+import { ProjectActivity } from "./project-activity"
 
 interface MetricCardProps {
   title: string
@@ -253,6 +254,8 @@ function buildBarsFromSeries(series: ObservabilityMetricPoint[]): ChartBar[] {
 }
 
 interface OverviewTabProps {
+  projectId: string
+  isActive: boolean
   dbCount: number
   secretCount?: number
   showDatabases?: boolean
@@ -265,6 +268,8 @@ interface OverviewTabProps {
 }
 
 export function OverviewTab({
+  projectId,
+  isActive,
   dbCount,
   secretCount,
   showDatabases = true,
@@ -389,8 +394,9 @@ export function OverviewTab({
   const diskUsageValue = diskUsageSeries[diskUsageSeries.length - 1]?.value ?? 0
 
   return (
-    <TabsContent value="overview" className="flex flex-col gap-4 data-[state=inactive]:hidden">
-      <PageStagger className="flex flex-col gap-4">
+    <TabsContent value="overview" className="flex min-w-0 flex-col gap-4 data-[state=inactive]:hidden">
+      <PageStagger className="flex min-w-0 flex-col gap-4">
+        {isActive && <ProjectActivity key={projectId} projectId={projectId} />}
         <StaggerGroup className="grid gap-4 sm:grid-cols-3">
           {showDatabases && (
             <SlideIn>
