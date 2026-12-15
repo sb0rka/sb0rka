@@ -177,24 +177,6 @@
   display: none;
 }
 
-@media (pointer: coarse) {
-  .calendar {
-    --day-min: 24px;
-    --day-max: 24px;
-    --day-gap: 0px;
-  }
-
-  .day {
-    border: 2px solid transparent;
-    background-clip: padding-box;
-  }
-
-  .day[aria-pressed="true"],
-  .day:focus-visible {
-    outline-offset: -1px;
-  }
-}
-
 @container (max-width: 39rem) {
   .models,
   .models tbody,
