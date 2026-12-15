@@ -4,7 +4,11 @@
   --activity-medium: #65c3ae;
   --activity-high: #269a83;
   --activity-peak: #116b5c;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
+  max-width: 1082px;
+  margin-inline: auto;
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
