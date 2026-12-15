@@ -77,6 +77,7 @@ const resources = {
           actionsFor: "Действия для {{name}}",
           you: "Вы",
           empty: "В организации пока нет участников.",
+          searchPlaceholder: "Поиск по имени или email",
           changeRole: "Изменить роль",
           changeRoleTitle: "Изменить роль {{name}}",
           changeRoleDescription: "Выберите новую роль. Права пользователя изменятся после сохранения.",
@@ -98,6 +99,7 @@ const resources = {
           role: "Роль в проекте",
           roles: { owner: "Владелец", agent: "Агент", viewer: "Просмотр", editor: "Редактор", admin: "Администратор" },
           empty: "В этой организации нет доступных вам проектов",
+          searchPlaceholder: "Поиск по имени или email",
           notAdded: "Не добавлен",
           loadError: "Не удалось загрузить доступы к проекту",
           alreadyMember: "Пользователь уже состоит в этом проекте.",
@@ -134,6 +136,7 @@ const resources = {
           revokeTitle: "Отозвать приглашение для {{name}}?",
           revokeDescription: "Пользователь больше не сможет принять это приглашение.",
           revoked: "Приглашение отозвано",
+          searchPlaceholder: "Поиск по имени или email",
         },
         settings: {
           heading: "Настройки организации",
@@ -222,6 +225,7 @@ const resources = {
         a11y: {
           close: "Закрыть",
           dismissToast: "Закрыть уведомление",
+          clearSearch: "Очистить поиск",
         },
       },
       language: {
@@ -653,7 +657,7 @@ const resources = {
         clearSelection: "Снять выбор",
         clearSelectionShort: "Снять",
         searchPlaceholder: "Поиск по названию или slug",
-        clearSearch: "Очистить поиск",
+        searchByName: "Поиск…",
         scopeLabel: "Какие модели показать",
         scope: {
           all: "Все",
@@ -858,7 +862,6 @@ const resources = {
         dangerDescription: "Безвозвратно удалить секрет",
         searchPlaceholder: "Поиск...",
         emptyFiltered: "Нет секретов по этому фильтру",
-        clearSearch: "Очистить поиск",
         sortLabel: "Сортировка: {{column}}, {{direction}}",
         sortDirection: { asc: "по возрастанию", desc: "по убыванию" },
         filterLoadError: "Не удалось загрузить типы секретов",
@@ -1179,6 +1182,7 @@ const resources = {
           actionsFor: "Actions for {{name}}",
           you: "You",
           empty: "This organization has no members yet.",
+          searchPlaceholder: "Search members by name or email",
           changeRole: "Change role",
           changeRoleTitle: "Change role for {{name}}",
           changeRoleDescription: "Select a new role. The user’s permissions will change when you save.",
@@ -1200,6 +1204,7 @@ const resources = {
           role: "Project role",
           roles: { owner: "Owner", agent: "Agent", viewer: "Viewer", editor: "Editor", admin: "Admin" },
           empty: "You have no accessible projects in this organization",
+          searchPlaceholder: "Search access by name or email",
           notAdded: "Not added",
           loadError: "Couldn’t load project access",
           alreadyMember: "This user already belongs to the project.",
@@ -1236,6 +1241,7 @@ const resources = {
           revokeTitle: "Revoke the invitation for {{name}}?",
           revokeDescription: "The user will no longer be able to accept this invitation.",
           revoked: "Invitation revoked",
+          searchPlaceholder: "Search invitations by name or email",
         },
         settings: {
           heading: "Organization settings",
@@ -1323,6 +1329,7 @@ const resources = {
         a11y: {
           close: "Close",
           dismissToast: "Dismiss notification",
+          clearSearch: "Clear search",
         },
       },
       language: {
@@ -1750,7 +1757,7 @@ const resources = {
         clearSelection: "Clear selection",
         clearSelectionShort: "Clear",
         searchPlaceholder: "Search by name or slug",
-        clearSearch: "Clear search",
+        searchByName: "Search…",
         scopeLabel: "Which models to show",
         scope: {
           all: "All",
@@ -1953,7 +1960,6 @@ const resources = {
         dangerDescription: "Permanently delete the secret",
         searchPlaceholder: "Search...",
         emptyFiltered: "No secrets match this filter",
-        clearSearch: "Clear search",
         sortLabel: "Sort by {{column}}, {{direction}}",
         sortDirection: { asc: "ascending", desc: "descending" },
         filterLoadError: "Could not load secret types",

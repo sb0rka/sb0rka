@@ -11,6 +11,7 @@ import {
   CardTitle,
   cn,
   Label,
+  SearchField,
   useToast,
 } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
@@ -95,6 +96,7 @@ function OrganizationDetail({ id, userId }: { id: string; userId: string }) {
             <span className="hidden sm:inline">{t("organizations.members.invite")}</span>
           </Button>
         )}
+        <SearchField variant="inline" className="md:hidden" />
       </SlideIn>
       {tab === "members" && <OrganizationMembers id={id} userId={userId} />}
       {tab === "access" && <OrganizationAccess id={id} userId={userId} />}
