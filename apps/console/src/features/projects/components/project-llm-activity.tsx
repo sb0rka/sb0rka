@@ -46,6 +46,7 @@ export function ProjectLlmActivity({
     a.name.localeCompare(b.name, locale),
   )
   const number = new Intl.NumberFormat(locale)
+  const isLoadingUsage = usage.isPending
   const isLoadingKeys = secrets.isPending || categories.isClassifying
   const keyError = secrets.isError || categories.hasError
 
@@ -102,8 +103,11 @@ export function ProjectLlmActivity({
         </DropdownMenu>
       </div>
 
-      {models.length > 0 ? (
-        <table className={styles.models} role="table" aria-labelledby={headingId}>
+      <p className="sr-only" role="status">
+        {isLoadingUsage && t("projectActivity.usageLoading")}
+      </p>
+      {isLoadingUsage || models.length > 0 ? (
+        <table className={styles.models} role="table" aria-labelledby={headingId} aria-busy={isLoadingUsage}>
           <thead role="rowgroup">
             <tr role="row">
               <th role="columnheader" scope="col">{t("projectActivity.model")}</th>
@@ -111,7 +115,19 @@ export function ProjectLlmActivity({
             </tr>
           </thead>
           <tbody role="rowgroup">
-            {models.map((model) => (
+            {isLoadingUsage ? (
+              <tr aria-hidden="true">
+                <th scope="row">
+                  <span className="inline-block h-3 w-32 max-w-full rounded bg-muted align-middle motion-safe:animate-pulse" />
+                </th>
+                {USAGE_COLUMNS.map((column) => (
+                  <td key={column}>
+                    <span className={styles.mobileColumn}>{t(`projectActivity.columns.${column}`)}</span>
+                    <span className="inline-block h-3 w-8 self-center rounded bg-muted align-middle motion-safe:animate-pulse" />
+                  </td>
+                ))}
+              </tr>
+            ) : models.map((model) => (
               <tr key={model.model_id} role="row">
                 <th role="rowheader" scope="row">{model.name || model.slug}</th>
                 {USAGE_COLUMNS.map((column) => (
@@ -127,7 +143,7 @@ export function ProjectLlmActivity({
       ) : (
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <p role="status">
-            {t(usage.isError ? "projectActivity.usageError" : usage.isPending ? "projectActivity.usageLoading" : "projectActivity.usageEmpty")}
+            {t(usage.isError ? "projectActivity.usageError" : "projectActivity.usageEmpty")}
           </p>
           {usage.isError && (
             <Button type="button" size="sm" variant="outline" onClick={() => void usage.refetch()}>
