@@ -20,10 +20,12 @@ export function ProjectLlmActivity({
   projectId,
   date,
   dateLabel,
+  onViewLastActiveDay,
 }: {
   projectId: string
   date: string
   dateLabel: string
+  onViewLastActiveDay?: () => void
 }) {
   const { t } = useTranslation()
   const headingId = useId()
@@ -148,6 +150,11 @@ export function ProjectLlmActivity({
           {usage.isError && (
             <Button type="button" size="sm" variant="outline" onClick={() => void usage.refetch()}>
               {t("projectActivity.retry")}
+            </Button>
+          )}
+          {usage.isSuccess && !key && onViewLastActiveDay && (
+            <Button type="button" size="sm" variant="outline" onClick={onViewLastActiveDay}>
+              {t("projectActivity.viewLastActiveDay")}
             </Button>
           )}
         </div>

@@ -77,9 +77,15 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
   const monthStarts = days.filter(({ date }) => date.endsWith("-01"))
   if (!monthStarts.length || monthStarts[0].week >= 2) monthStarts.unshift(days[0])
 
-  const activeDate = selectedDate && selectedDate >= days[0].date ? selectedDate : undefined
-  const previewDate = hoveredDate ?? focusedDate ?? activeDate ?? today
-  const tabStop = focusedDate && focusedDate >= days[0].date ? focusedDate : activeDate ?? today
+  const activeDate = selectedDate && selectedDate >= days[0].date ? selectedDate : today
+  const tabStop = focusedDate && focusedDate >= days[0].date ? focusedDate : activeDate
+  const previewDate = hoveredDate && hoveredDate >= days[0].date ? hoveredDate : tabStop
+  const lastLlmDate = useMemo(() => {
+    for (let index = days.length - 1; index >= 0; index--) {
+      const { date } = days[index]
+      if ((countsByDate.get(date)?.llm ?? 0) > 0) return date
+    }
+  }, [countsByDate, days])
   const values = days.map(({ date }) => countsByDate.get(date)?.[metric] ?? 0)
   const max = Math.max(...values)
   const hasReport = !!report.data
@@ -100,6 +106,17 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
       .join(" · ")
   }
 
+  function focusDay(date: string) {
+    const button = calendarRef.current?.querySelector<HTMLButtonElement>(`[data-date="${date}"]`)
+    setHoveredDate(undefined)
+    button?.focus({ preventScroll: true })
+    button?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }
+
+  function selectDay(date: string) {
+    setSelectedDate(date === today ? undefined : date)
+  }
+
   function moveFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const destinations: Record<string, number> = {
       ArrowUp: index - 1,
@@ -115,11 +132,7 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
     if (destination < 0 || destination >= days.length) return
     if (event.key === "ArrowUp" && days[index].weekday === 0) return
     if (event.key === "ArrowDown" && days[index].weekday === 6) return
-    const target = days[destination]
-    const button = calendarRef.current?.querySelector<HTMLButtonElement>(`[data-date="${target.date}"]`)
-    setHoveredDate(undefined)
-    button?.focus({ preventScroll: true })
-    button?.scrollIntoView({ block: "nearest", inline: "nearest" })
+    focusDay(days[destination].date)
   }
 
   return (
@@ -186,8 +199,9 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
                     style={{ gridColumn: week + 2, gridRow: weekday + 2 }}
                     onMouseEnter={() => setHoveredDate(date)}
                     onFocus={() => setFocusedDate(date)}
+                    onBlur={() => setFocusedDate(undefined)}
                     onKeyDown={(event) => moveFocus(event, index)}
-                    onClick={() => setSelectedDate(date === activeDate ? undefined : date)}
+                    onClick={() => selectDay(date)}
                   />
                 )
               })}
@@ -204,13 +218,6 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
               {t("projectActivity.more")}
             </div>
           </div>
-          {activeDate && metric !== "secret" && (
-            <ProjectLlmActivity
-              projectId={projectId}
-              date={activeDate}
-              dateLabel={dates.format(Date.parse(activeDate))}
-            />
-          )}
         </>
       ) : (
         <div className="flex min-h-36 flex-wrap items-center gap-3 text-sm text-muted-foreground">
@@ -221,6 +228,17 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
             </Button>
           )}
         </div>
+      )}
+      {metric !== "secret" && (
+        <ProjectLlmActivity
+          projectId={projectId}
+          date={activeDate}
+          dateLabel={dates.format(Date.parse(activeDate))}
+          onViewLastActiveDay={lastLlmDate && lastLlmDate !== activeDate ? () => {
+            selectDay(lastLlmDate)
+            focusDay(lastLlmDate)
+          } : undefined}
+        />
       )}
     </section>
   )
