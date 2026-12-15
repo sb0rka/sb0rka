@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronRight, Search } from "lucide-react"
 import { motion, useReducedMotion } from "framer-motion"
 import {
   Button,
+  cn,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -155,13 +156,13 @@ export function GrantProjectAccessDialog({
         }}
         onCloseAutoFocus={onCloseAutoFocus}
       >
-        <DialogHeader className="flex-row items-start gap-2 pb-5 pr-12">
+        <DialogHeader className={cn("relative pr-12", canGoBack && "pl-14", member ? "pb-5" : "pb-1.5")}>
           {canGoBack && (
             <Button
               type="button"
               size="icon"
               variant="ghost"
-              className="-ml-2 -mt-0.5 size-8 shrink-0"
+              className="absolute left-4 top-6 -mt-0.5 size-8"
               aria-label={t("organizations.projectAccess.backToMembers")}
               disabled={busy}
               onClick={() => leaveView(() => {
@@ -172,19 +173,17 @@ export function GrantProjectAccessDialog({
               <ArrowLeft className="size-4" aria-hidden />
             </Button>
           )}
-          <div className="min-w-0">
-            <DialogTitle ref={heading} tabIndex={-1} className="text-xl leading-snug outline-none">
-              {t("organizations.projectAccess.grantTitle")}
-            </DialogTitle>
-            {member && (
-              <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm [overflow-wrap:anywhere]">
-                <span className="font-medium">{memberName(member)}</span>
-                {member.email && member.email !== memberName(member) && (
-                  <span className="text-muted-foreground">{member.email}</span>
-                )}
-              </div>
-            )}
-          </div>
+          <DialogTitle ref={heading} tabIndex={-1} className="text-xl leading-snug outline-none">
+            {t("organizations.projectAccess.grantTitle")}
+          </DialogTitle>
+          {member && (
+            <div className="flex flex-wrap items-baseline gap-x-2 text-sm [overflow-wrap:anywhere]">
+              <span className="font-medium">{memberName(member)}</span>
+              {member.email && member.email !== memberName(member) && (
+                <span className="text-muted-foreground">{member.email}</span>
+              )}
+            </div>
+          )}
         </DialogHeader>
         <div ref={scroll} className="min-h-0 overflow-y-auto overflow-x-hidden px-6 pb-3">
           <motion.div
