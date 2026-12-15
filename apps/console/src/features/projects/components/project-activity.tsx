@@ -1,9 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react"
-import { Button } from "@sb0rka/ui"
+import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@sb0rka/ui"
 import { useTranslation } from "react-i18next"
 import { getResolvedLanguage } from "@/lib/i18n"
 import { useResourceActivity } from "../telemetry"
-import { ProjectLlmActivity } from "./project-llm-activity"
+import { ProjectLlmActivity, type LlmKey } from "./project-llm-activity"
 import { SegmentedFilter } from "./segmented-filter"
 import styles from "./project-activity.module.css"
 
@@ -52,9 +52,9 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
   const days = useMemo(() => makeCalendar(today), [today])
   const report = useResourceActivity(projectId, { from: days[0].date, to: today })
   const [metric, setMetric] = useState<Metric>("all")
+  const [llmKey, setLlmKey] = useState<LlmKey>()
   const [selectedDate, setSelectedDate] = useState<string>()
   const [focusedDate, setFocusedDate] = useState<string>()
-  const [hoveredDate, setHoveredDate] = useState<string>()
   const calendarRef = useRef<HTMLDivElement>(null)
 
   const { countsByDate, totals } = useMemo(() => {
@@ -85,25 +85,33 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
 
   const activeDate = selectedDate && selectedDate >= days[0].date ? selectedDate : today
   const tabStop = focusedDate && focusedDate >= days[0].date ? focusedDate : activeDate
-  const previewDate = hoveredDate && hoveredDate >= days[0].date ? hoveredDate : tabStop
-  const lastLlmDate = useMemo(() => {
+  const activeCounts = countsByDate.get(activeDate) ?? EMPTY_COUNTS
+  const isEmpty = !!report.data && activeCounts[metric] === 0
+  const lastActiveDay = useMemo(() => {
+    if (!isEmpty) return
     for (let index = days.length - 1; index >= 0; index--) {
-      const { date } = days[index]
-      if ((countsByDate.get(date)?.llm ?? 0) > 0) return date
+      const day = days[index]
+      if ((countsByDate.get(day.date)?.[metric] ?? 0) > 0) return day
     }
-  }, [countsByDate, days])
+  }, [countsByDate, days, isEmpty, metric])
   const values = days.map(({ date }) => countsByDate.get(date)?.[metric] ?? 0)
   const max = Math.max(...values)
   const showCalendar = report.isPending || !!report.data
+  const showLlmUsage = metric !== "secret" && !report.isPending && (!report.data || activeCounts.llm > 0)
 
   useLayoutEffect(() => {
     const calendar = calendarRef.current
     if (calendar) calendar.scrollLeft = calendar.scrollWidth
   }, [showCalendar])
 
-  function describeCounts(date: string) {
+  function formatDestination(date: string) {
+    const year = date.slice(0, 4)
+    if (!today.startsWith(year) || !activeDate.startsWith(year)) return dates.format(Date.parse(date))
+    return new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", timeZone: "UTC" }).format(Date.parse(date))
+  }
+
+  function describeCounts(date: string, visibleMetrics: readonly Metric[]) {
     const counts = countsByDate.get(date) ?? EMPTY_COUNTS
-    const visibleMetrics = metric === "all" ? METRICS : [metric]
     return visibleMetrics
       .map((kind) => t(`projectActivity.dayCounts.${kind}`, {
         count: counts[kind],
@@ -114,7 +122,6 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
 
   function focusDay(date: string) {
     const button = calendarRef.current?.querySelector<HTMLButtonElement>(`[data-date="${date}"]`)
-    setHoveredDate(undefined)
     button?.focus({ preventScroll: true })
     button?.scrollIntoView({ block: "nearest", inline: "nearest" })
   }
@@ -169,7 +176,6 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
               aria-busy={report.isPending}
               className={`${styles.calendar} motion-safe:aria-busy:animate-pulse`}
               style={{ "--weeks": weeks } as CSSProperties}
-              onMouseLeave={() => setHoveredDate(undefined)}
             >
               {monthStarts.map(({ date, timestamp, week }) => (
                 <span key={date} aria-hidden="true" className={styles.month} style={{ gridColumn: week + 2 }}>
@@ -196,42 +202,39 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
                 }
                 const value = values[index]
                 const level = value ? Math.min(4, Math.ceil(4 * Math.log1p(value) / Math.log1p(max))) : 0
-                const label = `${dates.format(timestamp)}. ${describeCounts(date)}`
+                const dateLabel = dates.format(timestamp)
+                const counts = describeCounts(date, metric === "all" ? METRICS : [metric])
                 return (
-                  <button
-                    type="button"
-                    key={date}
-                    data-date={date}
-                    data-level={level}
-                    tabIndex={date === tabStop ? 0 : -1}
-                    aria-pressed={date === activeDate}
-                    aria-current={date === today ? "date" : undefined}
-                    aria-label={label}
-                    title={label}
-                    className={styles.day}
-                    style={position}
-                    onMouseEnter={() => setHoveredDate(date)}
-                    onFocus={() => setFocusedDate(date)}
-                    onBlur={() => setFocusedDate(undefined)}
-                    onKeyDown={(event) => moveFocus(event, index)}
-                    onClick={() => selectDay(date)}
-                  />
+                  <Tooltip key={date} delayDuration={80} disableHoverableContent>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        data-date={date}
+                        data-level={level}
+                        tabIndex={date === tabStop ? 0 : -1}
+                        aria-pressed={date === activeDate}
+                        aria-current={date === today ? "date" : undefined}
+                        aria-label={`${dateLabel}. ${counts}`}
+                        className={styles.day}
+                        style={position}
+                        onFocus={() => setFocusedDate(date)}
+                        onBlur={() => setFocusedDate(undefined)}
+                        onKeyDown={(event) => moveFocus(event, index)}
+                        onClick={() => selectDay(date)}
+                      />
+                    </TooltipTrigger>
+                    <TooltipContent sideOffset={6} collisionPadding={8} className="pointer-events-none text-xs tabular-nums motion-reduce:animate-none">
+                      <span className="block font-medium">{dateLabel}</span>
+                      {counts}
+                    </TooltipContent>
+                  </Tooltip>
                 )
               })}
             </div>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-muted-foreground">
-            {report.isPending ? (
-              <p role="status" className="h-3 w-80 max-w-full rounded bg-muted motion-safe:animate-pulse">
-                <span className="sr-only">{t("projectActivity.loading")}</span>
-              </p>
-            ) : (
-              <p className="tabular-nums">
-                <span className="font-medium text-foreground">{dates.format(Date.parse(previewDate))}</span>
-                {" · "}{describeCounts(previewDate)}
-              </p>
-            )}
-            <div className={`${styles.legend} ml-auto`} aria-hidden="true">
+          <div className="flex justify-end text-xs text-muted-foreground">
+            {report.isPending && <span role="status" className="sr-only">{t("projectActivity.loading")}</span>}
+            <div className={styles.legend} aria-hidden="true">
               {t("projectActivity.less")}
               {[0, 1, 2, 3, 4].map((level) => <span key={level} data-level={level} />)}
               {t("projectActivity.more")}
@@ -246,15 +249,40 @@ export function ProjectActivity({ projectId }: { projectId: string }) {
           </Button>
         </div>
       )}
-      {metric !== "secret" && (
+      {(report.data || metric !== "secret") && (
+        <div className="mt-4 space-y-1 border-t border-border pt-4" aria-live="polite" aria-atomic="true">
+          <h3 className="text-base font-semibold">{dates.format(Date.parse(activeDate))}</h3>
+          {isEmpty ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-sm text-muted-foreground">
+              <p>{lastActiveDay ? t(`projectActivity.emptyDay.${metric}`) : t(`projectActivity.emptyPeriod.${metric}`)}</p>
+              {lastActiveDay && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setLlmKey(undefined)
+                    selectDay(lastActiveDay.date)
+                    focusDay(lastActiveDay.date)
+                  }}
+                >
+                  {t("projectActivity.viewDate", { date: formatDestination(lastActiveDay.date) })}
+                </Button>
+              )}
+            </div>
+          ) : report.data && (
+            <p className="text-[0.8125rem] tabular-nums text-muted-foreground">
+              {describeCounts(activeDate, metric === "all" ? ["llm", "secret"] : [metric])}
+            </p>
+          )}
+        </div>
+      )}
+      {showLlmUsage && (
         <ProjectLlmActivity
           projectId={projectId}
           date={activeDate}
-          dateLabel={dates.format(Date.parse(activeDate))}
-          onViewLastActiveDay={lastLlmDate && lastLlmDate !== activeDate ? () => {
-            selectDay(lastLlmDate)
-            focusDay(lastLlmDate)
-          } : undefined}
+          selectedKey={llmKey}
+          onKeyChange={setLlmKey}
         />
       )}
     </section>

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react"
+import { useId, useMemo, useRef, useState } from "react"
 import { Check, ChevronDown } from "lucide-react"
 import {
   Button,
@@ -16,22 +16,25 @@ import styles from "./project-activity.module.css"
 
 const USAGE_COLUMNS = ["request_count", "input_tokens", "output_tokens", "total_tokens"] as const
 
+export type LlmKey = { id: string; name: string }
+
 export function ProjectLlmActivity({
   projectId,
   date,
-  dateLabel,
-  onViewLastActiveDay,
+  selectedKey: key,
+  onKeyChange,
 }: {
   projectId: string
   date: string
-  dateLabel: string
-  onViewLastActiveDay?: () => void
+  selectedKey?: LlmKey
+  onKeyChange: (key: LlmKey | undefined) => void
 }) {
   const { t } = useTranslation()
   const headingId = useId()
   const locale = getResolvedLanguage()
   const [hasOpenedKeys, setHasOpenedKeys] = useState(false)
-  const [key, setKey] = useState<{ id: string; name: string }>()
+  const keyTrigger = useRef<HTMLButtonElement>(null)
+  const keyLabel = key?.name ?? t("projectActivity.allKeys")
   const secrets = useSecrets(projectId)
   const secretIds = useMemo(
     () => (secrets.data?.secrets ?? []).map((secret) => secret.public_id),
@@ -52,25 +55,37 @@ export function ProjectLlmActivity({
   const isLoadingKeys = secrets.isPending || categories.isClassifying
   const keyError = secrets.isError || categories.hasError
 
+  function emptyMessage() {
+    if (usage.isError) return t("projectActivity.usageError")
+    return key ? t("projectActivity.usageEmptyForKey") : t("projectActivity.usageEmpty")
+  }
+
   return (
-    <section className="mt-4 border-t border-border pt-4" aria-labelledby={headingId}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 id={headingId} className="text-sm font-semibold">{t("projectActivity.usageTitle", { date: dateLabel })}</h3>
+    <section className="mt-3" aria-labelledby={headingId}>
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <h4 id={headingId} className="text-sm font-medium">{t("projectActivity.usageTitle")}</h4>
         <DropdownMenu onOpenChange={(open) => { if (open) setHasOpenedKeys(true) }}>
           <DropdownMenuTrigger asChild>
             <Button
+              ref={keyTrigger}
               variant="outline"
               type="button"
               size="sm"
-              className="min-w-0 max-w-full gap-2"
-              aria-label={t("projectActivity.keyFilter", { name: key?.name ?? t("projectActivity.allKeys") })}
+              className="ml-auto h-7 min-w-0 max-w-[min(100%,10rem)] gap-1 px-2"
+              aria-label={t("projectActivity.keyFilter", { name: keyLabel })}
+              title={key?.name}
             >
-              <span className="truncate">{key?.name ?? t("projectActivity.allKeys")}</span>
-              <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
+              {key ? (
+                <span className="flex min-w-0">
+                  <span className="truncate">{keyLabel.slice(0, -4)}</span>
+                  <span className="shrink-0">{keyLabel.slice(-4)}</span>
+                </span>
+              ) : keyLabel}
+              <ChevronDown className="size-3 shrink-0" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="max-h-64 max-w-[min(20rem,calc(100vw-2rem))] overflow-y-auto">
-            <DropdownMenuItem onSelect={() => setKey(undefined)} className="justify-between gap-4">
+            <DropdownMenuItem onSelect={() => onKeyChange(undefined)} className="justify-between gap-4">
               {t("projectActivity.allKeys")}
               {!key && <Check className="size-4 shrink-0" aria-label={t("projectActivity.selectedKey")} />}
             </DropdownMenuItem>
@@ -79,7 +94,7 @@ export function ProjectLlmActivity({
               <DropdownMenuItem
                 key={secret.public_id}
                 className="justify-between gap-4"
-                onSelect={() => setKey({ id: secret.public_id, name: secret.name })}
+                onSelect={() => onKeyChange({ id: secret.public_id, name: secret.name })}
               >
                 <span className="break-all">{secret.name}</span>
                 {key?.id === secret.public_id && <Check className="size-4 shrink-0" aria-label={t("projectActivity.selectedKey")} />}
@@ -138,20 +153,39 @@ export function ProjectLlmActivity({
               </tr>
             ))}
           </tbody>
+          {models.length > 0 && (
+            <tfoot role="rowgroup">
+              <tr role="row">
+                <th role="rowheader" scope="row">{t("projectActivity.total")}</th>
+                {USAGE_COLUMNS.map((column) => (
+                  <td key={column} role="cell">
+                    <span className={styles.mobileColumn} aria-hidden="true">{t(`projectActivity.columns.${column}`)}</span>
+                    {number.format(models.reduce((sum, model) => sum + model.total[column], 0))}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
         </table>
       ) : (
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-          <p role="status">
-            {t(usage.isError ? "projectActivity.usageError" : "projectActivity.usageEmpty")}
-          </p>
+          <p role="status">{emptyMessage()}</p>
+          {usage.isSuccess && key && (
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto p-0 underline"
+              onClick={() => {
+                onKeyChange(undefined)
+                keyTrigger.current?.focus()
+              }}
+            >
+              {t("projectActivity.showAllKeys")}
+            </Button>
+          )}
           {usage.isError && (
             <Button type="button" size="sm" variant="outline" onClick={() => void usage.refetch()}>
               {t("projectActivity.retry")}
-            </Button>
-          )}
-          {usage.isSuccess && !key && onViewLastActiveDay && (
-            <Button type="button" size="sm" variant="outline" onClick={onViewLastActiveDay}>
-              {t("projectActivity.viewLastActiveDay")}
             </Button>
           )}
         </div>
