@@ -14,61 +14,70 @@ import {
   DropdownMenuTrigger,
   Input,
 } from "@sb0rka/ui"
-import { type OpenAiModelInfo, type OpenAiModelPricing } from "../api"
+import type { LLMModel, LLMMoneyAmounts, OpenAiModelInfo } from "../api"
+import {
+  compareModelPrices,
+  formatExactModelPrice,
+  formatModelPrice,
+  modelCurrency,
+  modelDisplayName,
+  type ModelCurrency,
+  type ModelPriceSort,
+} from "../models-utils"
 
-function toMicroDollarString(value: string): string {
-  const n = Number(value)
-  if (!Number.isFinite(n)) return "-"
-  return `${(n * 1_000_000).toFixed(3)}u`
+type ModelSortKey = "name" | ModelPriceSort
+
+type ModelOption = LLMModel & { currency: ModelCurrency }
+
+// Avoid scientific notation and floating-point noise in the exact price tooltip.
+const decimalPrice = new Intl.NumberFormat("en-US", {
+  useGrouping: false,
+  maximumSignificantDigits: 15,
+})
+
+function usdPerMillion(rate?: string): LLMMoneyAmounts | undefined {
+  if (!rate?.trim()) return undefined
+  const amount = Number(rate) * 1_000_000
+  return Number.isFinite(amount) ? { USD: decimalPrice.format(amount) } : undefined
 }
 
-function isVariableModelPricing(pricing: OpenAiModelPricing | undefined): boolean {
-  if (!pricing) return false
-  const prompt = Number(pricing.prompt)
-  return Number.isFinite(prompt) && prompt < 0
-}
+function toModelOption(model: LLMModel | OpenAiModelInfo, currency: ModelCurrency): ModelOption {
+  if ("slug" in model) return { ...model, currency }
 
-function modelPromptPrice(pricing: OpenAiModelPricing | undefined): number | null {
-  if (!pricing || isVariableModelPricing(pricing)) return null
-  const prompt = Number(pricing.prompt)
-  if (!Number.isFinite(prompt)) return null
-  return prompt
+  // SQL Explorer providers quote USD per token, while catalog prices are per million.
+  const { id, pricing } = model
+  return {
+    id,
+    slug: id,
+    currency: "USD",
+    pricing: pricing ? {
+      input_per_1m: usdPerMillion(pricing.prompt),
+      output_per_1m: usdPerMillion(pricing.completion),
+      cached_input_per_1m: usdPerMillion(pricing.input_cache_read),
+    } : undefined,
+  }
 }
-
-type ModelSortKey = "id" | "name" | "priceAsc" | "priceDesc"
 
 const MODEL_SORT_OPTIONS: readonly ModelSortKey[] = [
   "name",
-  "id",
-  "priceAsc",
-  "priceDesc",
+  "inputPriceAsc",
+  "inputPriceDesc",
+  "outputPriceAsc",
+  "outputPriceDesc",
 ] as const
-
-function compareModelsByPrice(
-  a: OpenAiModelInfo,
-  b: OpenAiModelInfo,
-  direction: "asc" | "desc",
-): number {
-  const pa = modelPromptPrice(a.pricing)
-  const pb = modelPromptPrice(b.pricing)
-  if (pa === null && pb === null) return a.id.localeCompare(b.id)
-  if (pa === null) return 1
-  if (pb === null) return -1
-  const diff = pa - pb
-  if (diff !== 0) return direction === "asc" ? diff : -diff
-  return a.id.localeCompare(b.id)
-}
 
 function modelSortLabelKey(key: ModelSortKey): string {
   switch (key) {
     case "name":
       return "dataExplorer.aiChatMenuSortByName"
-    case "id":
-      return "dataExplorer.aiChatMenuSortById"
-    case "priceAsc":
+    case "inputPriceAsc":
       return "dataExplorer.aiChatMenuSortByPriceAsc"
-    case "priceDesc":
+    case "inputPriceDesc":
       return "dataExplorer.aiChatMenuSortByPriceDesc"
+    case "outputPriceAsc":
+      return "dataExplorer.aiChatMenuSortByOutputPriceAsc"
+    case "outputPriceDesc":
+      return "dataExplorer.aiChatMenuSortByOutputPriceDesc"
     default: {
       const _x: never = key
       return _x
@@ -91,77 +100,55 @@ function scrollElementIntoScrollParent(container: HTMLElement, element: HTMLElem
   }
 }
 
+const modelPriceColumnClass = "w-[4.75rem] shrink-0 text-right tabular-nums"
+
 function pricingRateIndicator(
-  pricing: OpenAiModelPricing | undefined,
-  field: "prompt" | "completion",
-): string {
-  if (!pricing) return "-"
-  if (isVariableModelPricing(pricing)) return "~"
-  const raw = pricing[field]
-  const n = Number(raw)
-  if (!Number.isFinite(n)) return "-"
-  if (n === 0) return "free"
-  if (n < 0) return "~"
-  return toMicroDollarString(raw)
-}
-
-const modelPriceColumnClass = "w-10 shrink-0 text-right tabular-nums"
-
-function formatTooltipPricePerMillionTokens(value: string): string {
-  const n = Number(value)
-  if (!Number.isFinite(n)) return "-"
-  if (n < 0) return "~"
-  const perMillion = n * 1_000_000
-  if (perMillion === 0) return "0"
-  let formatted: string
-  if (perMillion >= 100) formatted = perMillion.toFixed(2)
-  else if (perMillion >= 1) formatted = perMillion.toFixed(3)
-  else if (perMillion >= 0.01) formatted = perMillion.toFixed(4)
-  else formatted = perMillion.toFixed(6)
-  return `$${formatted}`
-}
-
-function pricingHoverText(
-  modelId: string,
-  pricing: OpenAiModelPricing | undefined,
+  model: ModelOption,
+  field: "input_per_1m" | "output_per_1m" | "cached_input_per_1m",
   t: TFunction,
+  exact = false,
 ): string {
-  if (!pricing) return modelId
-  const lines = [modelId, ""]
-  if (isVariableModelPricing(pricing)) {
+  const { currency, pricing } = model
+  if (field !== "cached_input_per_1m" && Number(pricing?.input_per_1m?.[currency]) < 0) return "~"
+  if (Number(pricing?.[field]?.[currency]) < 0) return "~"
+  const format = exact ? formatExactModelPrice : formatModelPrice
+  return format(pricing?.[field], currency) ?? t("common.notAvailable")
+}
+
+function pricingHoverText(model: ModelOption, t: TFunction): string {
+  if (!model.pricing) return model.slug
+  const lines = [model.slug, ""]
+  if (Number(model.pricing.input_per_1m?.[model.currency]) < 0) {
     lines.push(t("dataExplorer.aiChatMenuPricingVariable"))
   } else {
     lines.push(
       t("dataExplorer.aiChatMenuPricingInput", {
-        value: formatTooltipPricePerMillionTokens(pricing.prompt),
+        value: pricingRateIndicator(model, "input_per_1m", t, true),
       }),
-    )
-    lines.push(
       t("dataExplorer.aiChatMenuPricingOutput", {
-        value: formatTooltipPricePerMillionTokens(pricing.completion),
+        value: pricingRateIndicator(model, "output_per_1m", t, true),
       }),
     )
   }
-  if (pricing.input_cache_read) {
+  if (model.pricing.cached_input_per_1m?.[model.currency]) {
     lines.push(
       t("dataExplorer.aiChatMenuPricingCacheRead", {
-        value: formatTooltipPricePerMillionTokens(pricing.input_cache_read),
+        value: pricingRateIndicator(model, "cached_input_per_1m", t, true),
       }),
     )
   }
   return lines.join("\n")
 }
 
-function hasModelCatalogPricing(models: OpenAiModelInfo[]): boolean {
-  return models.some((model) => model.pricing !== undefined)
-}
-
 const aiChatMenuTriggerClass =
   "focus:outline-none focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
 
 export type AiQueryChatModelSelectorProps = {
-  availableModels: OpenAiModelInfo[]
+  availableModels: LLMModel[] | OpenAiModelInfo[]
   selectedModel: string
+  compact?: boolean
+  defaultSort?: ModelSortKey
+  disabled?: boolean
   modelsLoading?: boolean
   modelsRefreshing?: boolean
   modelsError?: boolean
@@ -172,55 +159,45 @@ export type AiQueryChatModelSelectorProps = {
 export function AiQueryChatModelSelector({
   availableModels,
   selectedModel,
+  compact = false,
+  defaultSort,
+  disabled,
   modelsLoading,
   modelsRefreshing,
   modelsError,
   onModelSelect,
   onRefreshModels,
 }: AiQueryChatModelSelectorProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const currency = modelCurrency(i18n.language)
+  const options = useMemo(
+    () => availableModels.map((model) => toModelOption(model, currency)),
+    [availableModels, currency],
+  )
+  const showPricingColumns = options.some(({ pricing, currency }) =>
+    pricing?.input_per_1m?.[currency] || pricing?.output_per_1m?.[currency],
+  )
   const [modelFilter, setModelFilter] = useState("")
-  const [modelSort, setModelSort] = useState<ModelSortKey>("priceAsc")
+  const [preferredSort, setPreferredSort] = useState<ModelSortKey>(
+    defaultSort ?? (showPricingColumns ? "inputPriceAsc" : "name"),
+  )
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
   const modelListScrollRef = useRef<HTMLDivElement>(null)
   const selectedModelItemRef = useRef<HTMLDivElement>(null)
+  const selected = options.find((model) => model.id === selectedModel)
 
-  const showPricingColumns = useMemo(
-    () => hasModelCatalogPricing(availableModels),
-    [availableModels],
-  )
-
-  const sortOptions = useMemo(
-    () =>
-      showPricingColumns
-        ? MODEL_SORT_OPTIONS
-        : MODEL_SORT_OPTIONS.filter((key) => key !== "priceAsc" && key !== "priceDesc"),
-    [showPricingColumns],
-  )
+  const modelSort = showPricingColumns ? preferredSort : "name"
 
   const filteredModels = useMemo(() => {
     const q = modelFilter.trim().toLowerCase()
-    const filtered = availableModels.filter((model) =>
-      model.id.toLowerCase().includes(q),
+    const filtered = options.filter(
+      (model) => modelDisplayName(model).toLowerCase().includes(q) || model.slug.toLowerCase().includes(q),
     )
-    if (modelSort === "id") return filtered
-    const sorted = [...filtered]
     if (modelSort === "name") {
-      sorted.sort((a, b) => a.id.localeCompare(b.id))
-    } else if (showPricingColumns) {
-      sorted.sort((a, b) =>
-        compareModelsByPrice(a, b, modelSort === "priceAsc" ? "asc" : "desc"),
-      )
+      return filtered.sort((a, b) => modelDisplayName(a).localeCompare(modelDisplayName(b)))
     }
-    return sorted
-  }, [availableModels, modelFilter, modelSort, showPricingColumns])
-
-  useEffect(() => {
-    if (showPricingColumns) return
-    if (modelSort === "priceAsc" || modelSort === "priceDesc") {
-      setModelSort("name")
-    }
-  }, [showPricingColumns, modelSort])
+    return filtered.sort((a, b) => compareModelPrices(a, b, a.currency, modelSort))
+  }, [options, modelFilter, modelSort])
 
   const scrollSelectedModelIntoView = useCallback(() => {
     const container = modelListScrollRef.current
@@ -262,23 +239,28 @@ export function AiQueryChatModelSelector({
 
   return (
     <DropdownMenu open={modelMenuOpen} onOpenChange={handleModelMenuOpenChange}>
-      <DropdownMenuTrigger asChild>
+      <DropdownMenuTrigger asChild disabled={disabled}>
         <Button
           type="button"
           variant="ghost"
           className={cn(
-            "h-9 w-full gap-1 rounded-md border border-border/60 bg-muted/20 px-2 text-xs text-muted-foreground hover:bg-muted/35 hover:text-foreground",
-            aiChatMenuTriggerClass,
+            "h-9 min-w-0 gap-1 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground",
+            compact
+              ? "-ml-2 w-fit bg-transparent hover:bg-muted/50 data-[state=open]:bg-muted/50"
+              : "w-full border border-border/60 bg-muted/20 hover:bg-muted/35",
           )}
           aria-label={t("dataExplorer.aiChatMenuGroupModel")}
         >
-          <span className="min-w-0 flex-1 truncate text-left text-foreground">{selectedModel}</span>
+          <span className={cn("min-w-0 truncate text-left text-foreground", !compact && "flex-1")}>
+            {selected ? modelDisplayName(selected) : selectedModel}
+          </span>
           <ChevronDown className="h-3.5 w-3.5 shrink-0" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="flex w-[var(--radix-dropdown-menu-trigger-width)] max-h-[min(70vh,32rem)] flex-col overflow-hidden p-0"
+        collisionPadding={8}
+        className="flex max-h-[min(70vh,32rem,var(--radix-dropdown-menu-content-available-height))] w-[var(--radix-dropdown-menu-trigger-width)] min-w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden p-0"
       >
         <div className="flex shrink-0 items-center gap-1 border-b border-border p-1">
           <div className="relative min-w-0 flex-1">
@@ -287,6 +269,7 @@ export function AiQueryChatModelSelector({
               onChange={(event) => setModelFilter(event.target.value)}
               onKeyDown={(event) => event.stopPropagation()}
               placeholder={t("dataExplorer.aiChatMenuFilterModels")}
+              aria-label={t("dataExplorer.aiChatMenuFilterModels")}
               className="h-8 w-full pr-8"
             />
             {modelFilter.length > 0 ? (
@@ -310,83 +293,77 @@ export function AiQueryChatModelSelector({
               </Button>
             ) : null}
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className={cn(
-              "h-8 w-8 shrink-0 text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-              aiChatMenuTriggerClass,
-            )}
-            disabled={modelsLoading || !onRefreshModels}
-            aria-label={t("dataExplorer.aiChatMenuRefreshModels")}
-            title={t("dataExplorer.aiChatMenuRefreshModels")}
-            onClick={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              onRefreshModels?.()
-            }}
-          >
-            <RefreshCw
-              className={cn("h-4 w-4", modelsRefreshing && "animate-spin")}
-              aria-hidden
-            />
-          </Button>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className={cn(
-                  "h-8 w-8 shrink-0 text-muted-foreground hover:bg-muted/50 hover:text-foreground data-[state=open]:bg-muted/50 data-[state=open]:text-foreground",
-                  aiChatMenuTriggerClass,
-                )}
-                aria-label={t("dataExplorer.aiChatMenuSortLabel")}
-                title={t("dataExplorer.aiChatMenuSortLabel")}
-              >
-                <ArrowUpDown className="h-4 w-4" aria-hidden />
-              </Button>
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              {sortOptions.map((key) => (
-                <DropdownMenuItem
-                  key={key}
-                  className="gap-2"
-                  onSelect={(event) => {
-                    event.preventDefault()
-                    setModelSort(key)
-                  }}
+          {onRefreshModels ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className={cn(
+                "h-8 w-8 shrink-0 text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                aiChatMenuTriggerClass,
+              )}
+              disabled={modelsLoading}
+              aria-label={t("dataExplorer.aiChatMenuRefreshModels")}
+              title={t("dataExplorer.aiChatMenuRefreshModels")}
+              onClick={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                onRefreshModels()
+              }}
+            >
+              <RefreshCw
+                className={cn("h-4 w-4", modelsRefreshing && "animate-spin")}
+                aria-hidden
+              />
+            </Button>
+          ) : null}
+          {showPricingColumns ? (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className={cn(
+                    "h-8 w-8 shrink-0 text-muted-foreground hover:bg-muted/50 hover:text-foreground data-[state=open]:bg-muted/50 data-[state=open]:text-foreground",
+                    aiChatMenuTriggerClass,
+                  )}
+                  aria-label={t("dataExplorer.aiChatMenuSortLabel")}
+                  title={t("dataExplorer.aiChatMenuSortLabel")}
                 >
-                  <span className="flex-1">{t(modelSortLabelKey(key))}</span>
-                  {modelSort === key ? (
-                    <Check className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  ) : null}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
+                  <ArrowUpDown className="h-4 w-4" aria-hidden />
+                </Button>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                {MODEL_SORT_OPTIONS.map((key) => (
+                  <DropdownMenuItem
+                    key={key}
+                    className="gap-2"
+                    onSelect={(event) => {
+                      event.preventDefault()
+                      setPreferredSort(key)
+                    }}
+                  >
+                    <span className="flex-1">{t(modelSortLabelKey(key))}</span>
+                    {modelSort === key ? (
+                      <Check className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    ) : null}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ) : null}
         </div>
         {showPricingColumns ? (
-          <div className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-1 text-[10px] text-muted-foreground">
-            <span className="min-w-0 flex-1 truncate">{t("dataExplorer.aiChatMenuPriceColumnName")}</span>
-            <span
-              className={modelPriceColumnClass}
-              title={t("dataExplorer.aiChatMenuPriceColumnInTitle")}
-            >
-              {t("dataExplorer.aiChatMenuPriceColumnIn")}
-            </span>
-            <span
-              className={modelPriceColumnClass}
-              title={t("dataExplorer.aiChatMenuPriceColumnOutTitle")}
-            >
-              {t("dataExplorer.aiChatMenuPriceColumnOut")}
-            </span>
+          <div className="mb-1 flex shrink-0 items-center gap-2 border-b border-border px-3 py-1 text-xs text-muted-foreground">
+            <span className="min-w-0 flex-1 truncate">{t("models.columns.model")}</span>
+            <span className={modelPriceColumnClass}>{t("models.columns.input")}</span>
+            <span className={modelPriceColumnClass}>{t("models.columns.output")}</span>
           </div>
         ) : null}
         <div
           ref={modelListScrollRef}
-          className="h-0 min-h-0 flex-1 overflow-y-auto px-1 pb-1"
+          className="min-h-0 overflow-y-auto px-1 pb-1"
         >
           {modelsLoading ? (
             <DropdownMenuItem disabled className="w-full">
@@ -410,7 +387,8 @@ export function AiQueryChatModelSelector({
           ) : null}
           {!modelsLoading
             ? filteredModels.map((model) => {
-                const { id: modelId, pricing } = model
+                const { id: modelId, slug } = model
+                const label = modelDisplayName(model)
                 return (
                   <DropdownMenuItem
                     key={modelId}
@@ -425,17 +403,22 @@ export function AiQueryChatModelSelector({
                     aria-current={selectedModel === modelId ? "true" : undefined}
                     onSelect={() => onModelSelect?.(modelId)}
                   >
-                    <span className="min-w-0 flex-1 truncate">{modelId}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {label}
+                      {slug !== label ? (
+                        <span className="block truncate font-mono text-xs text-muted-foreground">{slug}</span>
+                      ) : null}
+                    </span>
                     {showPricingColumns ? (
                       <span className="group/price relative flex shrink-0 items-center gap-2">
-                        <span className={cn(modelPriceColumnClass, "text-[10px] text-muted-foreground")}>
-                          {pricingRateIndicator(pricing, "prompt")}
+                        <span className={cn(modelPriceColumnClass, "truncate text-xs")}>
+                          {pricingRateIndicator(model, "input_per_1m", t)}
                         </span>
-                        <span className={cn(modelPriceColumnClass, "text-[10px] text-muted-foreground")}>
-                          {pricingRateIndicator(pricing, "completion")}
+                        <span className={cn(modelPriceColumnClass, "truncate text-xs")}>
+                          {pricingRateIndicator(model, "output_per_1m", t)}
                         </span>
                         <span className="pointer-events-none absolute right-0 top-full z-50 mt-1 hidden w-56 whitespace-pre-wrap rounded border border-border bg-popover p-2 text-[10px] leading-relaxed text-popover-foreground shadow-md group-hover/price:block">
-                          {pricingHoverText(modelId, pricing, t)}
+                          {pricingHoverText(model, t)}
                         </span>
                       </span>
                     ) : null}
