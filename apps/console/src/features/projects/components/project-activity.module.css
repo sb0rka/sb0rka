@@ -164,9 +164,14 @@
 
 .models {
   width: 100%;
+  table-layout: fixed;
   margin-top: 0.75rem;
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
+}
+
+.models thead th:first-child {
+  width: 32%;
 }
 
 .models th,
@@ -174,12 +179,12 @@
   border-bottom: 1px solid var(--border);
   padding: 0.5rem;
   text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .models th:first-child {
   padding-inline-start: 0;
   text-align: left;
-  overflow-wrap: anywhere;
 }
 
 .models :is(th, td):last-child {
