@@ -54,11 +54,8 @@ export function ProjectLlmActivity({
 
   return (
     <section className="mt-4 border-t border-border pt-4" aria-labelledby={headingId}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 id={headingId} className="text-sm font-semibold">{t("projectActivity.usageTitle", { date: dateLabel })}</h3>
-          <p className="mt-1 text-xs text-muted-foreground">{t("projectActivity.usageDescription")}</p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 id={headingId} className="text-sm font-semibold">{t("projectActivity.usageTitle", { date: dateLabel })}</h3>
         <DropdownMenu onOpenChange={(open) => { if (open) setHasOpenedKeys(true) }}>
           <DropdownMenuTrigger asChild>
             <Button
