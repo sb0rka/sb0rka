@@ -28,13 +28,12 @@ export function useProjectMemberActions(project: ProjectResponse) {
     subjectId: string,
     name: string,
     returnFocusTo: ReturnFocusTo,
-    confirmText = revokeLabel,
     onRemoved?: () => void,
   ) {
     const confirmed = await confirm({
       title: t("projects.members.revokeTitle", { name }),
       description: t("projects.members.revokeDescription", { project: project.name }),
-      confirmText,
+      confirmText: revokeLabel,
       confirmVariant: "destructive",
       returnFocusTo,
     })
@@ -77,5 +76,5 @@ export function useProjectMemberActions(project: ProjectResponse) {
     )
   }
 
-  return { busy, editRole, revoke, renderRoleDialog }
+  return { busy, editRole, revoke, revokeLabel, renderRoleDialog }
 }

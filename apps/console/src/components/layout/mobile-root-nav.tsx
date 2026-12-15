@@ -1,6 +1,6 @@
 import { type ComponentType, useSyncExternalStore } from "react"
 import { Link, useLocation, useMatch, useSearchParams } from "react-router-dom"
-import { BarChart3, Blocks, Building, Cpu, Database, Home, KeyRound, RussianRuble, User, Users } from "lucide-react"
+import { BarChart3, Blocks, Building, Cpu, Database, KeyRound, Layers, User, Users, Wallet } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
   Badge,
@@ -61,9 +61,9 @@ type MobileNavItem = {
 }
 
 const rootMobileNavItems = [
-  { labelKey: "nav.projects", icon: Home, href: "/projects" },
+  { labelKey: "nav.projects", icon: Layers, href: "/projects" },
   { labelKey: "nav.organizations", compactLabelKey: "nav.organizationsShort", icon: Building, href: organizationsRoute },
-  { labelKey: "nav.subscription", icon: RussianRuble, href: "/subscription" },
+  { labelKey: "nav.subscription", icon: Wallet, href: "/subscription" },
   { labelKey: "nav.integrations", icon: Blocks, href: "/integrations" },
 ] as const
 
@@ -288,7 +288,7 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
   const defaultItems = useMobileNavItems()
   const mobileNavItems: MobileNavItem[] = organization?.items ?? defaultItems
   const title = organization?.name ?? projectHeader?.title
-  const SectionIcon = organization ? Building : Home
+  const SectionIcon = organization ? Building : Layers
   const compactNav = useSyncExternalStore(
     subscribeToCompactNav,
     () => window.matchMedia(compactNavQuery).matches,

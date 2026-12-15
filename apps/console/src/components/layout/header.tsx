@@ -15,6 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  SearchField,
 } from "@sb0rka/ui"
 import { LanguageSwitcher } from "@/components/language-switcher"
 import { ContactFormButton } from "@/components/layout/contact-form-button"
@@ -113,6 +114,8 @@ export function Header({ breadcrumbs }: HeaderProps) {
         >
           <HelpCircle className="h-4 w-4" />
         </Button> */}
+
+        <SearchField />
 
         <Badge
           className="shrink-0 rounded-full border-0 bg-[var(--alpha-badge-bg)] px-2.5 py-0.5 text-xs font-semibold leading-4 text-[var(--alpha-badge-fg)]"

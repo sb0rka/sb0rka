@@ -1,6 +1,6 @@
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ArrowUpDown, Check, ChevronDown, Search } from "lucide-react"
+import { ArrowUpDown, Check, ChevronDown } from "lucide-react"
 import {
   Button,
   cn,
@@ -8,7 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  Input,
+  SearchField,
 } from "@sb0rka/ui"
 import {
   MODEL_CAPABILITIES,
@@ -34,8 +34,7 @@ export function ModelsTableToolbar({
   selectedCount,
   labels,
   searchable,
-  query,
-  onQueryChange,
+  pageSearch = false,
   scopeFilter,
   scope,
   onScopeChange,
@@ -53,8 +52,7 @@ export function ModelsTableToolbar({
   selectedCount: number
   labels: Record<ModelCapability, string>
   searchable: boolean
-  query: string
-  onQueryChange: (value: string) => void
+  pageSearch?: boolean
   scopeFilter: boolean
   scope: ModelsTableScope
   onScopeChange: (scope: ModelsTableScope) => void
@@ -171,36 +169,11 @@ export function ModelsTableToolbar({
       "flex shrink-0 flex-col gap-3 md:p-6 md:pb-4",
       flush ? "px-0 pb-3 pt-0" : "px-4 py-3",
     )}>
+      {pageSearch ? <SearchField variant="inline" className="md:hidden" /> : null}
       {searchable ? (
         <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-x-3 md:gap-y-2">
-          <div className="relative w-full md:max-w-96">
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              value={query}
-              onChange={(event) => onQueryChange(event.target.value)}
-              placeholder={t("models.searchPlaceholder")}
-              aria-label={t("models.searchPlaceholder")}
-              autoComplete="off"
-              spellCheck={false}
-              className="h-9 w-full pl-8 pr-8"
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              disabled={!query}
-              className="absolute right-1 top-1/2 z-10 h-7 w-7 -translate-y-1/2 text-base leading-none text-muted-foreground hover:text-foreground disabled:text-muted-foreground/35 disabled:opacity-100"
-              aria-label={t("models.clearSearch")}
-              onClick={() => onQueryChange("")}
-            >
-              <span aria-hidden>×</span>
-            </Button>
-          </div>
           {selectionBesideSearch ? (
-            <div className="ml-auto hidden shrink-0 md:flex">{renderSelectionStatus()}</div>
+            <div className="hidden shrink-0 md:flex">{renderSelectionStatus()}</div>
           ) : null}
           {filtersVisible ? null : <div className="flex justify-end md:ml-auto">{sortMenu}</div>}
         </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { Link, Navigate, useLocation, useNavigate, useNavigationType } from "react-router-dom"
 import { Trans, useTranslation } from "react-i18next"
-import { ArrowLeft, Home, KeyRound } from "lucide-react"
+import { ArrowLeft, KeyRound, Layers } from "lucide-react"
 import { Button, Input, Label } from "@sb0rka/ui"
 import { PageStagger, SlideIn } from "@/components/motion/page-entrance"
 import { useAuth } from "@/features/auth/auth-provider"
@@ -190,7 +190,7 @@ function QuickStart({ userId }: { userId: string }) {
           {!showResult && (
             <div className="space-y-2" aria-live="polite">
               <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
-                {step === 1 && <Home className="size-5 shrink-0" aria-hidden />}
+                {step === 1 && <Layers className="size-5 shrink-0" aria-hidden />}
                 {step === 2 && <KeyRound className="size-5 shrink-0" aria-hidden />}
                 {t(headings[step - 1])}
               </h2>

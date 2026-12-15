@@ -11,6 +11,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  highlightSearchMatch,
+  SearchField,
+  useSearchByName,
+  useSearchQuery,
+  useSearchRegistration,
 } from "@sb0rka/ui"
 import { SlideIn } from "@/components/motion/page-entrance"
 import { OptionMenu } from "@/features/organizations/components"
@@ -136,6 +141,15 @@ export function ProjectAccessTable({
   toolbarStatus,
 }: ProjectAccessTableProps) {
   const { t, i18n } = useTranslation()
+  const search = useSearchQuery().trim()
+  const searchLabel = showProjects
+    ? t("organizations.access.searchPlaceholder")
+    : t("organizations.members.searchPlaceholder")
+  useSearchRegistration(rosters.length > 0 ? {
+    placeholder: searchLabel,
+    label: searchLabel,
+    clearLabel: t("common.a11y.clearSearch"),
+  } : null)
   const [projectSort, setProjectSort] = useState<SortDirection>()
   const [memberSort, setMemberSort] = useState<MemberSort>()
   const desktop = useSyncExternalStore(
@@ -179,38 +193,49 @@ export function ProjectAccessTable({
     setMemberSort(undefined)
   }
 
+  function memberIdentity(subjectId: string) {
+    const identity = identities.get(subjectId)
+    return {
+      name: identity?.username || identity?.email || subjectId,
+      email: identity?.email,
+    }
+  }
+
   const memberIds = new Set(
     rosters.flatMap(({ roster }) => roster.isSuccess ? roster.data.members.map((member) => member.subject_id) : []),
   )
   if (memberFilter) memberIds.add(memberFilter)
   const memberOptions = Array.from(memberIds, (value) => {
-    const identity = identities.get(value)
-    const label = identity?.username && identity.email
-      ? `${identity.username} (${identity.email})`
-      : identity?.username || identity?.email || value
-    return { value, label }
+    const { name, email } = memberIdentity(value)
+    const label = email && email !== name ? `${name} (${email})` : name
+    return { value, label, name, email }
   }).sort((left, right) => left.label.localeCompare(right.label))
+  const matchingMembers = useSearchByName(search ? memberOptions : [], ({ name, email }) => [name, email])
+  const matchingProjects = useSearchByName(search && showProjects ? rosters : [], ({ project }) => [project.name])
+  const matchingMemberIds = new Set(matchingMembers.map(({ value }) => value))
+  const matchingProjectIds = new Set(matchingProjects.map(({ project }) => project.public_id))
   const { compare: compareNames } = new Intl.Collator(i18n.resolvedLanguage, { numeric: true, sensitivity: "base" })
   const displayedRosters = rosters
     .filter(({ project }) => !selectedProjectId || project.public_id === selectedProjectId)
     .map(({ project, roster }) => {
       const members = roster.isSuccess ? roster.data.members : []
       const getPermissions = projectMemberPermissions(members, userId)
+      const projectMatches = !search || matchingProjectIds.has(project.public_id)
       const rows = members
-        .filter((member) => !memberFilter || member.subject_id === memberFilter)
-        .map((member) => {
-          const identity = identities.get(member.subject_id)
-          return {
-            member,
-            permissions: getPermissions(member),
-            name: identity?.username || identity?.email || member.subject_id,
-            email: identity?.email,
-          }
-        })
+        .filter(({ subject_id }) =>
+          (!memberFilter || subject_id === memberFilter) && (projectMatches || matchingMemberIds.has(subject_id)),
+        )
+        .map((member) => ({
+          member,
+          permissions: getPermissions(member),
+          ...memberIdentity(member.subject_id),
+        }))
       if (memberSort) rows.sort((left, right) => compareMemberRows(left, right, memberSort, compareNames))
-      return { project, roster, rows }
+      return { project, roster, rows, projectMatches }
     })
-    .filter(({ roster, rows }) => !memberFilter || !roster.isSuccess || rows.length > 0)
+    .filter(({ roster, rows, projectMatches }) =>
+      !roster.isSuccess || rows.length > 0 || (!memberFilter && projectMatches),
+    )
   if (showProjects && projectSort) {
     const order = projectSort === "ascending" ? 1 : -1
     displayedRosters.sort((left, right) => compareNames(left.project.name, right.project.name) * order)
@@ -230,6 +255,7 @@ export function ProjectAccessTable({
         <CardContent className="flex w-full min-w-0 flex-col p-0">
           {rosters.length > 0 && (
             <div className="flex shrink-0 flex-col gap-2 pb-3 md:px-4 md:pt-4">
+              <SearchField variant="inline" className="md:hidden" inputClassName="h-11 text-base" />
               <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-3">
                 <div className="flex min-w-0 items-center gap-2 md:contents">
                   <div className={cn("min-w-0 flex-1 md:contents", projectFilter && "grid grid-cols-2 gap-2 max-md:[&_button]:gap-1 max-md:[&_button]:px-2 max-md:[&_button>svg]:shrink-0")}>
@@ -342,9 +368,10 @@ function ProjectAccessRows({
   isLastGroup: boolean
 }) {
   const { t } = useTranslation()
+  const search = useSearchQuery()
   const projectHeadingId = useId()
   const [details, setDetails] = useState<{ subjectId: string; trigger: HTMLButtonElement } | null>(null)
-  const { busy, editRole, revoke, renderRoleDialog } = useProjectMemberActions(project)
+  const { busy, editRole, revoke, revokeLabel, renderRoleDialog } = useProjectMemberActions(project)
   const projectLink = (
     <Link
       to={`/projects/${project.public_id}?tab=members`}
@@ -354,7 +381,7 @@ function ProjectAccessRows({
         desktop && "line-clamp-2 min-w-0",
       )}
     >
-      {project.name}
+      {highlightSearchMatch(project.name, search)}
     </Link>
   )
   const status = roster.isError ? (
@@ -369,7 +396,6 @@ function ProjectAccessRows({
   ) : (
     t("projects.members.empty")
   )
-  const removeLabel = t(showProject ? "projects.members.removeFromProject" : "projects.members.revoke")
   const displayRows = rows.map(({ member, permissions, name, email }) => {
     const subjectId = member.subject_id
     const actions: MemberMenuAction[] = []
@@ -382,14 +408,13 @@ function ProjectAccessRows({
     }
     if (permissions.canRevoke) {
       actions.push({
-        label: removeLabel,
+        label: revokeLabel,
         disabled: busy,
         destructive: true,
         select: (trigger) => void revoke(
           subjectId,
           name,
           () => memberActionFocusTarget(trigger, ...filterIds),
-          removeLabel,
           () => focusMemberFilterAfterRemoval(trigger, ...filterIds),
         ),
       })
@@ -429,6 +454,7 @@ function ProjectAccessRows({
           key={member.subject_id}
           name={name}
           email={email}
+          searchQuery={search}
           selfLabel={selfLabel}
           role={<ProjectRoleBadge role={member.role} nowrap />}
           actionLabel={actionLabel}
@@ -465,11 +491,15 @@ function ProjectAccessRows({
                 {index === 0 && projectCell}
                 <div role="cell" className={cn(cellClass, "flex-col items-stretch justify-center", rowBorder)}>
                   <div className="flex min-w-0 items-baseline gap-1.5">
-                    <span className="min-w-0 truncate font-medium" title={name}>{name}</span>
+                    <span className="min-w-0 truncate font-medium" title={name}>
+                      {highlightSearchMatch(name, search)}
+                    </span>
                     {selfLabel && <span className="shrink-0 text-xs text-muted-foreground">{selfLabel}</span>}
                   </div>
                   {email && email !== name && (
-                    <p className="truncate text-xs text-muted-foreground" title={email}>{email}</p>
+                    <p className="truncate text-xs text-muted-foreground" title={email}>
+                      {highlightSearchMatch(email, search)}
+                    </p>
                   )}
                 </div>
                 <div role="cell" className={cn(cellClass, "overflow-hidden", rowBorder)}>

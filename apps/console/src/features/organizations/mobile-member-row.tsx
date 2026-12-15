@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from "react"
 import { Ellipsis } from "lucide-react"
-import { Button, cn } from "@sb0rka/ui"
+import { Button, cn, highlightSearchMatch } from "@sb0rka/ui"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,6 +12,7 @@ import type { MemberMenuAction } from "./member-row-action-menu"
 export function MobileMemberRow({
   name,
   email,
+  searchQuery = "",
   selfLabel,
   role,
   actionLabel,
@@ -19,6 +20,7 @@ export function MobileMemberRow({
 }: {
   name: string
   email?: string
+  searchQuery?: string
   selfLabel?: string
   role: ReactNode
   actionLabel: string
@@ -30,7 +32,9 @@ export function MobileMemberRow({
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto_2.75rem] items-center gap-x-2 py-2">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-sm">
-        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{name}</span>
+        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
+          {highlightSearchMatch(name, searchQuery)}
+        </span>
         {selfLabel && <span className="text-xs text-muted-foreground">{selfLabel}</span>}
       </div>
       <div className="col-start-2 row-start-1 shrink-0 justify-self-end">{role}</div>
@@ -76,7 +80,9 @@ export function MobileMemberRow({
         )}
       </div>
       {email && email !== name && (
-        <p className="col-span-full pb-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{email}</p>
+        <p className="col-span-full pb-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          {highlightSearchMatch(email, searchQuery)}
+        </p>
       )}
     </li>
   )

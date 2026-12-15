@@ -1,28 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
+import { useEffect, useRef, type FormEvent, type KeyboardEvent } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
-import { ArrowUp, Check, ChevronDown, Dice5, Search } from "lucide-react"
-import {
-  Button,
-  cn,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  Input,
-  Label,
-} from "@sb0rka/ui"
+import { ArrowUp, Dice5 } from "lucide-react"
+import { Button, cn, Label } from "@sb0rka/ui"
 import {
   sendLlmTestMessage,
   type LLMModel,
   type LlmTestMessageResponse,
 } from "../api"
 import { pickLlmTestPrompt } from "../llm-test-prompts"
-import { formatModelRequestCost, modelDisplayName } from "../models-utils"
-
-// Below this count a plain list stays scannable; above it a picker without a
-// filter becomes guesswork for keys allowed to call the whole catalog.
-const SEARCH_THRESHOLD = 8
+import { formatModelRequestCost, LLM_TEST_DEFAULT_SORT, modelDisplayName } from "../models-utils"
+import { AiQueryChatModelSelector } from "./ai-query-chat-model-selector"
 
 interface LlmKeyTestPanelProps {
   baseUrl?: string
@@ -39,112 +27,6 @@ interface TestResult {
   model: LLMModel
   modelLabel: string
   response: LlmTestMessageResponse
-}
-
-function ModelPicker({
-  models,
-  selectedModel,
-  onSelectModel,
-  disabled,
-}: {
-  models: LLMModel[]
-  selectedModel: LLMModel
-  onSelectModel: (modelId: string) => void
-  disabled: boolean
-}) {
-  const { t } = useTranslation()
-  const [search, setSearch] = useState("")
-  const [open, setOpen] = useState(false)
-  const searchable = models.length > SEARCH_THRESHOLD
-  const visible = useMemo(() => {
-    if (!searchable) return models
-    const needle = search.trim().toLowerCase()
-    if (!needle) return models
-    return models.filter((model) =>
-      [modelDisplayName(model), model.slug].some((value) => value.toLowerCase().includes(needle)),
-    )
-  }, [searchable, models, search])
-
-  useEffect(() => {
-    if (!open) setSearch("")
-  }, [open])
-
-  return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
-        <div
-          tabIndex={disabled ? -1 : 0}
-          aria-disabled={disabled || undefined}
-          aria-label={t("models.dialog.testModel")}
-          className={cn(
-            "-ml-1.5 inline-flex h-5 max-w-full cursor-pointer select-none items-center gap-1 rounded-md px-1.5 text-xs leading-5 text-muted-foreground outline-none transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
-            open && "bg-muted/70 text-foreground",
-            disabled && "pointer-events-none opacity-60",
-          )}
-        >
-          <span className="min-w-0 truncate font-medium">
-            {modelDisplayName(selectedModel)}
-          </span>
-          <ChevronDown
-            className={cn("size-3.5 shrink-0 opacity-75 transition-transform", open && "rotate-180")}
-            aria-hidden
-          />
-        </div>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        side="top"
-        align="start"
-        sideOffset={6}
-        className="max-h-72 w-64 max-w-[calc(100vw-2rem)] overflow-y-auto"
-      >
-        {searchable ? (
-          <div className="sticky top-0 z-10 -mx-1 -mt-1 mb-1 border-b border-border bg-card p-1">
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                value={search}
-                placeholder={t("models.dialog.testModelSearch")}
-                aria-label={t("models.dialog.testModelSearch")}
-                autoComplete="off"
-                spellCheck={false}
-                // Radix owns the menu's keystrokes for typeahead; typing here must
-                // move focus through the list on arrow keys only.
-                onKeyDown={(event) => event.stopPropagation()}
-                onChange={(event) => setSearch(event.target.value)}
-                className="h-8 pl-7 text-sm"
-              />
-            </div>
-          </div>
-        ) : null}
-        {visible.length === 0 ? (
-          <p className="px-2 py-2 text-sm text-muted-foreground">{t("models.emptyFiltered")}</p>
-        ) : (
-          visible.map((model) => {
-            const isSelected = model.id === selectedModel.id
-            const name = modelDisplayName(model)
-            return (
-              <DropdownMenuItem
-                key={model.id}
-                className={cn("gap-2", isSelected && "bg-accent font-medium text-accent-foreground")}
-                onSelect={() => onSelectModel(model.id)}
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm">{name}</p>
-                  {name !== model.slug ? (
-                    <p className="truncate font-mono text-xs text-muted-foreground">{model.slug}</p>
-                  ) : null}
-                </div>
-                {isSelected ? <Check className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : null}
-              </DropdownMenuItem>
-            )
-          })
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
 }
 
 export function LlmKeyTestPanel({
@@ -303,10 +185,12 @@ export function LlmKeyTestPanel({
               <div className="flex min-w-0 items-center gap-1">
                 <div className="flex min-w-0 flex-1 items-center">
                   {models.length > 1 ? (
-                    <ModelPicker
-                      models={models}
-                      selectedModel={selectedModel}
-                      onSelectModel={onSelectModel}
+                    <AiQueryChatModelSelector
+                      availableModels={models}
+                      selectedModel={selectedModel.id}
+                      compact
+                      defaultSort={LLM_TEST_DEFAULT_SORT}
+                      onModelSelect={onSelectModel}
                       disabled={mutation.isPending}
                     />
                   ) : (

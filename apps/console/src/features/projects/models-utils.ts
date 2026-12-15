@@ -137,6 +137,39 @@ export function modelPriceAmount(
   return Number.isFinite(value) ? value : null
 }
 
+const priceSorts = {
+  inputPriceAsc: { field: "input_per_1m", direction: "asc" },
+  inputPriceDesc: { field: "input_per_1m", direction: "desc" },
+  outputPriceAsc: { field: "output_per_1m", direction: "asc" },
+  outputPriceDesc: { field: "output_per_1m", direction: "desc" },
+} as const
+
+export type ModelPriceSort = keyof typeof priceSorts
+export const LLM_TEST_DEFAULT_SORT = "outputPriceAsc"
+
+function sortablePrice(model: LLMModel, field: "input_per_1m" | "output_per_1m", currency: ModelCurrency) {
+  // A negative prompt rate marks the entire model as variably priced.
+  const input = modelPriceAmount(model, "input_per_1m", currency)
+  if (input != null && input < 0) return null
+  if (field === "input_per_1m") return input
+  const output = modelPriceAmount(model, field, currency)
+  return output != null && output >= 0 ? output : null
+}
+
+export function compareModelPrices(
+  left: LLMModel,
+  right: LLMModel,
+  currency: ModelCurrency,
+  sort: ModelPriceSort,
+): number {
+  const { field, direction } = priceSorts[sort]
+  return compareMissingLast(
+    sortablePrice(left, field, currency),
+    sortablePrice(right, field, currency),
+    direction,
+  ) || modelDisplayName(left).localeCompare(modelDisplayName(right))
+}
+
 // Integer percent off the input price. Zero or a higher cache price is not a discount.
 export function cachedInputDiscountPercent(
   model: LLMModel,
