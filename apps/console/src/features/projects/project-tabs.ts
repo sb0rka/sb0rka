@@ -1,4 +1,4 @@
-import { BarChart3, Cpu, Database, KeyRound, LayoutGrid, Settings } from "lucide-react"
+import { BarChart3, Cpu, Database, KeyRound, LayoutGrid, Settings, Users } from "lucide-react"
 import { databasesEnabled } from "@/features/system/info"
 
 export const PROJECT_TABS = [
@@ -7,6 +7,7 @@ export const PROJECT_TABS = [
   "databases",
   "data-explorer",
   "secrets",
+  "members",
   "settings",
 ] as const
 
@@ -31,5 +32,6 @@ export const projectTabIcon = {
   databases: Database,
   "data-explorer": LayoutGrid,
   secrets: KeyRound,
+  members: Users,
   settings: Settings,
 } as const satisfies Record<ProjectTab, typeof BarChart3>

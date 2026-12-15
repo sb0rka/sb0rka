@@ -1,41 +1,43 @@
 import { useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { useTranslation } from "react-i18next"
-import { Building } from "lucide-react"
-import { Badge, buttonPressClass, cn } from "@sb0rka/ui"
+import { Building, UserRound } from "lucide-react"
+import { Badge, Button, buttonPressClass, cn } from "@sb0rka/ui"
 import { databasesEnabled } from "@/features/system/info"
 import { useProjects, useDatabases } from "./hooks"
 import type { ProjectResponse } from "./api"
 import { CreateProjectDialog } from "./create-project-dialog"
 import { ResourceList } from "@/components/resource-list"
 import { ResourceCard } from "@/components/resource-card"
-import { useAuth } from "../auth/auth-provider"
+import { OptionMenu, OrganizationStatus } from "../organizations/components"
 import { useOrganizations } from "../organizations/hooks"
+import { isOrganizationProject } from "./project-ownership"
+
+function matchesOwnerFilter(project: ProjectResponse, owner: string) {
+  if (!owner) return true
+  if (owner === "personal") return !isOrganizationProject(project)
+  return isOrganizationProject(project) && project.owner_subject_id === owner
+}
 
 function ProjectCard({
   project,
-  organizationName,
+  ownerName,
 }: {
   project: ProjectResponse
-  organizationName?: string
+  ownerName: string
 }) {
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const { data, isLoading, isError } = useDatabases(project.public_id)
   const databases = data?.dbis ?? []
+  const OwnerIcon = isOrganizationProject(project) ? Building : UserRound
 
   return (
     <ResourceCard
       id={project.public_id}
       name={project.name}
       href={`/projects/${project.public_id}`}
-      openLabel={t("projects.cardConnect")}
+      openOnCard
       copyLabel={t("projects.detail.copyProjectId")}
-      mark={organizationName ? (
-        <span title={organizationName} aria-label={organizationName} className="inline-flex">
-          <Building className="size-4" aria-hidden />
-        </span>
-      ) : undefined}
       badge={
         <Badge
           variant={project.is_active ? "active" : "inactive"}
@@ -45,6 +47,10 @@ function ProjectCard({
         </Badge>
       }
     >
+      <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground" title={ownerName}>
+        <OwnerIcon className="size-4 shrink-0" aria-hidden />
+        <span className="truncate">{ownerName}</span>
+      </p>
       {databasesEnabled ? (
         <div className="hidden text-sm leading-5 text-muted-foreground md:block">
           {isLoading ? (
@@ -54,21 +60,18 @@ function ProjectCard({
           ) : databases.length === 0 ? (
             <p className="leading-5">{t("databases.empty")}</p>
           ) : (
-            <ul className="max-h-32 space-y-0 overflow-y-auto">
+            <ul className="relative z-20 max-h-32 overflow-y-auto">
               {databases.map((db) => (
                 <li key={db.public_id}>
-                  <button
-                    type="button"
+                  <Link
+                    to={`/projects/${project.public_id}/databases/${db.public_id}`}
                     className={cn(
-                      "w-full truncate rounded-md py-0 text-left font-normal leading-5 text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "block truncate rounded-md font-normal leading-5 text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                       buttonPressClass,
                     )}
-                    onClick={() =>
-                      navigate(`/projects/${project.public_id}/databases/${db.public_id}`)
-                    }
                   >
                     {db.name}
-                  </button>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -81,20 +84,64 @@ function ProjectCard({
 
 export function ProjectsPage() {
   const { t } = useTranslation()
-  const { user } = useAuth()
   const [createOpen, setCreateOpen] = useState(false)
-  const { data, isLoading } = useProjects()
-  const projects = data?.projects ?? []
-  const organizations = useOrganizations(
-    projects.some((project) => project.owner_subject_id && project.owner_subject_id !== user?.id),
-  )
+  const [createdProject, setCreatedProject] = useState<ProjectResponse>()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const owner = searchParams.get("organization") ?? ""
+  const projectList = useProjects()
+  const projects = projectList.data?.projects ?? []
+  const organizations = useOrganizations()
   const organizationNames = new Map(
     organizations.data?.organizations.map((org) => [org.id, org.name]),
   )
+  const visibleProjects = projects.filter((project) => matchesOwnerFilter(project, owner))
+  const showCreatedProject = createdProject && !matchesOwnerFilter(createdProject, owner)
+  const ownerOptions = [
+    { value: "", label: t("projects.allProjects") },
+    { value: "personal", label: t("projects.createDialog.personal") },
+    ...Array.from(organizationNames, ([value, label]) => ({ value, label })),
+  ]
+  const unnamedOwners = new Set(
+    projects
+      .filter((project) => isOrganizationProject(project) && !organizationNames.has(project.owner_subject_id))
+      .map((project) => project.owner_subject_id),
+  )
+  for (const value of unnamedOwners) {
+    ownerOptions.push({
+      value,
+      label: t("projects.filter.unnamedOrganization", { id: value.slice(0, 8) }),
+    })
+  }
+  const clearFilter = () => changeOwner("")
+
+  function getOwnerName(project: ProjectResponse) {
+    if (!isOrganizationProject(project)) return t("projects.createDialog.personal")
+    return organizationNames.get(project.owner_subject_id) ?? t(
+      "projects.filter.unnamedOrganization", { id: project.owner_subject_id.slice(0, 8) },
+    )
+  }
+
+  function changeOwner(value: string) {
+    setCreatedProject(undefined)
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous)
+      if (value) next.set("organization", value)
+      else next.delete("organization")
+      return next
+    })
+  }
 
   return (
     <>
-      {isLoading ? (
+      {projectList.isError ? (
+        <OrganizationStatus error action={
+          <Button variant="outline" disabled={projectList.isFetching} onClick={() => void projectList.refetch()}>
+            {t("organizations.retry")}
+          </Button>
+        }>
+          {t("projects.loadError")}
+        </OrganizationStatus>
+      ) : projectList.isLoading ? (
         <div className="flex min-h-[500px] flex-1 items-center justify-center">
           <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
         </div>
@@ -102,32 +149,65 @@ export function ProjectsPage() {
         <ResourceList
           title={t("projects.title")}
           createLabel={t("projects.create")}
-          onCreate={() => setCreateOpen(true)}
-          emptyTitle={t("projects.emptyTitle")}
-          emptyDescription={t("projects.emptyDescription")}
+          onCreate={() => {
+            setCreatedProject(undefined)
+            setCreateOpen(true)
+          }}
+          fluidCards
+          emptyTitle={t(owner ? "projects.noProjects" : "projects.emptyTitle")}
+          emptyDescription={t(owner ? "projects.filter.empty" : "projects.emptyDescription")}
+          emptyAction={owner ? { label: t("projects.filter.clear"), onClick: clearFilter } : undefined}
+          filter={
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <OptionMenu
+                  label={t("projects.filter.label")}
+                  value={owner}
+                  options={ownerOptions}
+                  placeholder={t("organizations.fallbackName")}
+                  onChange={changeOwner}
+                />
+                {organizations.isError && (
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
+                    {t("projects.filter.loadError")}
+                    <Button size="sm" variant="outline" onClick={() => void organizations.refetch()}>
+                      {t("organizations.retry")}
+                    </Button>
+                  </div>
+                )}
+              </div>
+              <div role="status">
+                {showCreatedProject && (
+                  <p className="mt-3 rounded-md border border-border px-3 py-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                    {t("projects.createdUnderOwner", { owner: getOwnerName(createdProject) })}{" "}
+                    <Link
+                      to={`/projects/${createdProject.public_id}`}
+                      className="rounded-sm text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {createdProject.name}
+                    </Link>
+                  </p>
+                )}
+              </div>
+            </>
+          }
         >
-          {projects.map((project) => (
+          {visibleProjects.map((project) => (
             <ProjectCard
               key={project.public_id}
               project={project}
-              organizationName={organizationNames.get(project.owner_subject_id) ?? (
-                isOrganizationProject(project) ? t("organizations.fallbackName") : undefined
-              )}
+              ownerName={getOwnerName(project)}
             />
           ))}
         </ResourceList>
       )}
 
-      <CreateProjectDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <CreateProjectDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        preferredOrganizationId={owner === "personal" ? "" : owner}
+        onCreated={setCreatedProject}
+      />
     </>
-  )
-}
-
-function isOrganizationProject(project: ProjectResponse) {
-  // The API bills personal projects to their owner and organization projects to the owner's user account.
-  return Boolean(
-    project.owner_subject_id &&
-    project.billing_subject_id &&
-    project.owner_subject_id !== project.billing_subject_id,
   )
 }

@@ -56,6 +56,7 @@ export function useOrganizationMembers(id: string) {
     ...queryOptions,
     queryKey: organizationKeys.members(id),
     queryFn: () => organizationApi.members(id),
+    enabled: Boolean(id),
   })
 }
 

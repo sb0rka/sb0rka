@@ -18,6 +18,7 @@ import {
 } from "@sb0rka/ui"
 import { getGateway, revealSecretValue, type LLMModel } from "../api"
 import { pickLlmTestPrompt } from "../llm-test-prompts"
+import { useLlmTestModels } from "../use-llm-test-models"
 import { GatewayUrlField, LlmKeyQuickstart } from "./llm-key-usage"
 import { suggestLlmKeyName, useCreateLlmKey } from "../use-create-llm-key"
 import { useAccountBalance } from "@/features/subscription/hooks"
@@ -172,9 +173,7 @@ export function CreateLlmKeyDialog({
   }
 
   const boundModels = issuedModels.current.length > 0 ? issuedModels.current : models
-  const testableModels = boundModels.filter((model) => Boolean(model.slug))
-  const activeModel =
-    testableModels.find((model) => model.id === selectedTestModelId) ?? testableModels[0]
+  const { testableModels, activeTestModel } = useLlmTestModels(boundModels, selectedTestModelId)
   const baseUrl = gateway.data?.base_url
   const keyHref = secretId
     ? `/projects/${projectId}?tab=secrets&secret=${encodeURIComponent(secretId)}`
@@ -317,16 +316,16 @@ export function CreateLlmKeyDialog({
                 <div
                   className={cn(
                     "grid items-stretch border-t border-border/60 px-6 pt-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-8",
-                    !activeModel && "hidden md:grid",
+                    !activeTestModel && "hidden md:grid",
                   )}
                 >
-                  {activeModel ? (
+                  {activeTestModel ? (
                     <div className="min-h-0 min-w-0">
                       <LlmKeyTestPanel
                         key={secretId}
                         baseUrl={baseUrl}
                         models={testableModels}
-                        selectedModel={activeModel}
+                        selectedModel={activeTestModel}
                         onSelectModel={setSelectedTestModelId}
                         prompt={testPrompt}
                         onPromptChange={setTestPrompt}
@@ -340,7 +339,7 @@ export function CreateLlmKeyDialog({
                       pending={gateway.isPending}
                       failed={gateway.isError}
                       onRetry={() => void gateway.refetch()}
-                      modelSlug={activeModel?.slug}
+                      modelSlug={activeTestModel?.slug}
                       prompt={testPrompt}
                       resolveApiKey={resolveApiKey}
                     />

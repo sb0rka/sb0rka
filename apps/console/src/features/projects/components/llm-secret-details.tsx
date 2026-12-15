@@ -43,6 +43,7 @@ import {
   sameModelIds,
 } from "../llm-keys-utils"
 import { pickLlmTestPrompt } from "../llm-test-prompts"
+import { useLlmTestModels } from "../use-llm-test-models"
 import { LlmKeyQuickstart } from "./llm-key-usage"
 import { LlmKeyTestPanel } from "./llm-key-test-panel"
 import { ModelsTable } from "./models-table"
@@ -122,9 +123,7 @@ export function LlmSecretDetails({
   }, [selectedModelIds, savedModelIds])
 
   const versions = listPreviousVersions(secretQuery.data ?? secret)
-  const testableModels = boundModels.filter((model) => Boolean(model.slug))
-  const activeTestModel =
-    testableModels.find((model) => model.id === selectedTestModelId) ?? testableModels[0]
+  const { testableModels, activeTestModel } = useLlmTestModels(boundModels, selectedTestModelId)
 
   // Revealed plaintext never leaves memory: it is dropped whenever the key
   // changes, is hidden, or the panel unmounts.

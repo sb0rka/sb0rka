@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient, useQueries, type UseQueryOptions } from "@tanstack/react-query"
+import { useQuery, useMutationState, useMutation, useQueryClient, useQueries, type UseQueryOptions } from "@tanstack/react-query"
 import { useEffect, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "@/features/auth/auth-provider"
@@ -111,19 +111,52 @@ export function useProjects() {
 
 const projectMembersKey = (id: string) => ["projects", id, "members"] as const
 
-export function useProjectMembers(projectId: string) {
-  return useQuery({
+function projectMembersOptions(projectId: string) {
+  return {
     queryKey: projectMembersKey(projectId),
     queryFn: () => listProjectMembers(projectId),
     enabled: Boolean(projectId),
     staleTime: 0,
     refetchOnWindowFocus: true,
+  }
+}
+
+export function useProjectMembers(projectId: string) {
+  return useQuery(projectMembersOptions(projectId))
+}
+
+export function useProjectRosters(projectIds: string[]) {
+  return useQueries({ queries: projectIds.map(projectMembersOptions) })
+}
+
+const projectMemberActionsKey = ["projects", "members"] as const
+
+interface GrantProjectAccess {
+  projectId: string
+  subjectId: string
+  role: AssignableProjectRole
+}
+
+export function useProjectsWithPendingMemberChanges() {
+  const ids = useMutationState({
+    filters: { mutationKey: projectMemberActionsKey, status: "pending" },
+    select: ({ options, state }) => {
+      // The access dialog chooses the project at submit time, unlike single-project actions.
+      const projectId = options.mutationKey?.[2]
+      return typeof projectId === "string" ? projectId : (state.variables as GrantProjectAccess).projectId
+    },
   })
+  return new Set(ids)
+}
+
+export function useProjectMemberActionsPending(projectId: string) {
+  return useProjectsWithPendingMemberChanges().has(projectId)
 }
 
 export function useUpdateProjectMemberRole(projectId: string) {
   const client = useQueryClient()
   return useMutation({
+    mutationKey: [...projectMemberActionsKey, projectId],
     mutationFn: ({ subjectId, role }: { subjectId: string; role: AssignableProjectRole }) =>
       updateProjectMemberRole(projectId, subjectId, role),
     onSettled: () => client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
@@ -133,18 +166,19 @@ export function useUpdateProjectMemberRole(projectId: string) {
 export function useRemoveProjectMember(projectId: string) {
   const client = useQueryClient()
   return useMutation({
+    mutationKey: [...projectMemberActionsKey, projectId],
     mutationFn: (subjectId: string) => removeProjectMember(projectId, subjectId),
     onSettled: () => client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
   })
 }
 
-export function useAddProjectMember(subjectId: string) {
+export function useGrantProjectAccess() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ projectId, role }: { projectId: string; role: AssignableProjectRole }) =>
+    mutationKey: projectMemberActionsKey,
+    mutationFn: ({ projectId, subjectId, role }: GrantProjectAccess) =>
       addProjectMember(projectId, subjectId, role),
-    onSettled: (_data, _error, { projectId }) =>
-      client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
+    onSettled: (_data, _error, { projectId }) => client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
   })
 }
 

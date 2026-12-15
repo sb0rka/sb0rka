@@ -37,6 +37,7 @@ import {
   sameModelIds,
 } from "../llm-keys-utils"
 import { pickLlmTestPrompt } from "../llm-test-prompts"
+import { useLlmTestModels } from "../use-llm-test-models"
 import { LlmKeyQuickstart } from "./llm-key-usage"
 import { LlmKeyTestPanel } from "./llm-key-test-panel"
 import { ModelsTable } from "./models-table"
@@ -136,7 +137,7 @@ export function LlmKeyDetails({
 
   const secret = secretQuery.data
   const isKey = secret ? isLlmKeySecret(secret) : false
-  const boundModels = modelsQuery.data?.models ?? []
+  const boundModels = useMemo(() => modelsQuery.data?.models ?? [], [modelsQuery.data])
   const editorModels = useMemo(
     () => mergeCatalogModels(catalogQuery.data?.models ?? [], boundModels),
     [boundModels, catalogQuery.data?.models],
@@ -145,9 +146,7 @@ export function LlmKeyDetails({
   const selectedModelIds = draftModelIds ?? new Set(savedModelIds)
   const modelsChanged = !sameModelIds(selectedModelIds, savedModelIds)
   const previousVersions = secret ? getActivePreviousVersions(secret) : []
-  const testableModels = boundModels.filter((model) => Boolean(model.slug))
-  const activeTestModel =
-    testableModels.find((model) => model.id === selectedTestModelId) ?? testableModels[0]
+  const { testableModels, activeTestModel } = useLlmTestModels(boundModels, selectedTestModelId)
   const baseUrl = gateway.data?.base_url
 
   useEffect(() => {
