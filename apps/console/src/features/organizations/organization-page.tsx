@@ -97,6 +97,9 @@ function OrganizationDetail({ id, userId }: { id: string; userId: string }) {
           )}
         </SlideIn>
       )}
+      {(tab === "members" || tab === "invitations") && (
+        <SearchField variant="inline" className="md:hidden" />
+      )}
       {tab === "members" && <OrganizationMembers id={id} userId={userId} />}
       {tab === "access" && <OrganizationAccess id={id} userId={userId} />}
       {tab === "invitations" && <OrganizationInvitations id={id} canManage={canManage} />}

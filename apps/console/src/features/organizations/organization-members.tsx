@@ -104,6 +104,23 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
   const rosterQueries = useProjectRosters(projects.map((project) => project.public_id))
   const rosters = projects.map((project, index) => ({ project, roster: rosterQueries[index] }))
 
+  const search = useSearchQuery()
+  const searchLabel = t("organizations.members.searchPlaceholder")
+  useSearchRegistration({
+    placeholder: searchLabel,
+    label: searchLabel,
+    clearLabel: t("common.a11y.clearSearch"),
+  })
+
+  const members = membersQuery.data?.members ?? []
+  const filteredMembers = roleFilter
+    ? members.filter((member) => member.role === roleFilter)
+    : members
+  const visibleMembers = useSearchByName(filteredMembers, (member) => [
+    member.username,
+    member.email,
+  ])
+
   if (membersQuery.isPending) return <OrganizationStatus loading />
   if (membersQuery.isError) {
     return (
@@ -122,9 +139,6 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
     admin: members.filter((member) => member.role === "admin").length,
     member: members.filter((member) => member.role === "member").length,
   }
-  const visibleMembers = roleFilter
-    ? members.filter((member) => member.role === roleFilter)
-    : members
   const canGrant = rosterQueries.some((roster) => canGrantProjectAccess(roster, userId))
   const failedRosters = rosterQueries.filter((roster) => roster.isError)
   const projectAccessError = projectList.isError || failedRosters.length > 0
@@ -271,6 +285,7 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
                           key={member.user_id}
                           name={name}
                           email={member.email}
+                          searchQuery={search}
                           selfLabel={isSelf ? t("organizations.access.you") : undefined}
                           role={<Badge className="shrink-0 whitespace-nowrap">{t("organizations.roles." + member.role)}</Badge>}
                           actionLabel={t("organizations.members.actionsFor", { name })}
@@ -357,7 +372,7 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
                                 className="min-w-0 truncate text-sm font-medium text-foreground"
                                 title={name}
                               >
-                                {name}
+                                {highlightSearchMatch(name, search)}
                               </span>
                               {isSelf && (
                                 <span className="shrink-0 text-xs text-muted-foreground">
@@ -370,7 +385,7 @@ export function OrganizationMembers({ id, userId }: { id: string; userId: string
                                 className="truncate text-xs text-muted-foreground"
                                 title={email}
                               >
-                                {email}
+                                {highlightSearchMatch(email, search)}
                               </p>
                             )}
                           </div>
