@@ -238,7 +238,7 @@ export function ProjectDetailPage() {
               : undefined
           }
         />
-        <ModelsTab key={id} projectId={id} />
+        <ModelsTab key={`models-${id}`} projectId={id} />
         {databasesEnabled && (
           <DatabasesTab
             projectId={id}
@@ -256,7 +256,7 @@ export function ProjectDetailPage() {
           isCreateSecretPending={createSecret.isPending}
           onCreateSecret={handleCreateSecret}
         />
-        <MembersTab key={id} project={project} />
+        <MembersTab key={`members-${id}`} project={project} />
         <SettingsTab
           projectId={id}
           projectName={project.name}
