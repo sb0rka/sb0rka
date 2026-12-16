@@ -1,24 +1,37 @@
-import { type ComponentType, useSyncExternalStore } from "react"
+import { type ComponentType, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import { Link, useLocation, useMatch, useSearchParams } from "react-router-dom"
-import { BarChart3, Blocks, Building, Cpu, Database, KeyRound, Layers, User, Users, Wallet } from "lucide-react"
+import {
+  BarChart3, Blocks, Building, Check, ChevronRight, Cpu, Database, KeyRound, Languages,
+  Layers, LogOut, Mail, Moon, User, UserRound, Users, Wallet,
+} from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
   Badge,
   Button,
   buttonPressClass,
   cn,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   MobileNavItem as MobileNavTab,
   SborkaLogoMark,
   SborkaLogoWordmarkText,
+  useTheme,
 } from "@sb0rka/ui"
-import { ThemeToggle } from "@sb0rka/ui"
-import { ContactFormButton } from "@/components/layout/contact-form-button"
-import { LanguageSwitcher } from "@/components/language-switcher"
+import { ContactDialogContent } from "@/components/layout/contact-form-button"
+import { useLanguageSwitch } from "@/components/use-language-switch"
+import { supportedLanguages } from "@/lib/i18n"
 import { useAuth } from "@/features/auth/auth-provider"
 import { useLogout } from "@/features/auth/hooks"
 import { useDatabase, useProject, useSecrets } from "@/features/projects/hooks"
@@ -29,6 +42,9 @@ import { organizationsRoute } from "@/features/organizations/routes"
 import { databasesEnabled, isCommunityEdition, usePlatformInfo } from "@/features/system/info"
 
 const compactNavQuery = "(max-width: 379px)"
+const profileMenuItemClass = "min-h-11 gap-2.5 font-medium focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none motion-reduce:active:transform-none"
+// Override the inline HSL declaration in the published UI package until its next release.
+const profileSeparatorStyle = { backgroundColor: "var(--border)", opacity: 0.6 }
 
 function subscribeToCompactNav(onChange: () => void) {
   const media = window.matchMedia(compactNavQuery)
@@ -280,10 +296,48 @@ function useMobileNavItems(): MobileNavItem[] {
   ]
 }
 
+function MobileAlphaWarning() {
+  const { t } = useTranslation()
+
+  return (
+    <Dialog>
+      <DialogTrigger
+        className="flex h-11 min-w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label={t("app.alphaWarning")}
+      >
+        <span className="rounded-full bg-[var(--alpha-badge-bg)] px-2 py-0.5 text-[10px] font-semibold leading-4 text-[var(--alpha-badge-fg)]">
+          alpha
+        </span>
+      </DialogTrigger>
+      <DialogContent hideCloseButton className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="text-lg">{t("app.alphaWarning")}</DialogTitle>
+          <DialogDescription>{t("app.alphaToastDescription")}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button className="h-11 w-full">{t("app.alphaToastAction")}</Button>
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function MobileRootNav({ organization }: { organization?: { name: string; items: SectionNavItem[] } }) {
   const { t } = useTranslation()
   const { user } = useAuth()
   const logoutMutation = useLogout()
+  const { resolvedAppearance, setTheme } = useTheme()
+  const darkMode = resolvedAppearance === "dark"
+  const { currentLanguage, setLanguage } = useLanguageSwitch()
+  const [languagesOpen, setLanguagesOpen] = useState(false)
+  const languageTrigger = useRef<HTMLDivElement>(null)
+  const languageGroup = useRef<HTMLDivElement>(null)
+  const selectedLanguage = useRef<HTMLDivElement>(null)
+  const profileMenuTrigger = useRef<HTMLButtonElement>(null)
+  const openContactsAfterMenu = useRef(false)
+  const [contactsOpen, setContactsOpen] = useState(false)
   const projectHeader = useMobileProjectHeader()
   const defaultItems = useMobileNavItems()
   const mobileNavItems: MobileNavItem[] = organization?.items ?? defaultItems
@@ -295,13 +349,24 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
     () => false,
   )
 
+  useLayoutEffect(() => {
+    if (!languagesOpen) return
+    languageGroup.current?.scrollIntoView({ block: "nearest" })
+    selectedLanguage.current?.focus()
+  }, [languagesOpen])
+
+  function collapseLanguages() {
+    setLanguagesOpen(false)
+    languageTrigger.current?.focus()
+  }
+
   return (
     <>
       <header
         data-toast-anchor
-        className="fixed inset-x-0 top-0 z-40 border-b border-border bg-[var(--mobile-chrome-bg)] px-4 pt-[max(env(safe-area-inset-top),0.75rem)]"
+        className="fixed inset-x-0 top-0 z-40 border-b border-border bg-[var(--mobile-chrome-bg)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top,0px)]"
       >
-        <div className="flex h-12 items-center justify-between gap-3">
+        <div className="flex h-[3.75rem] items-center justify-between gap-3">
           {title ? (
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <Link
@@ -326,33 +391,42 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
           )}
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <Badge
-              className="rounded-full border-0 bg-[var(--alpha-badge-bg)] px-2 py-0.5 text-[10px] font-semibold leading-4 text-[var(--alpha-badge-fg)]"
-              title={t("app.alphaWarning")}
-              aria-label={t("app.alphaWarning")}
-            >
-              alpha
-            </Badge>
-            <ContactFormButton />
-            <ThemeToggle />
-            <LanguageSwitcher />
+            <MobileAlphaWarning />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
+                  ref={profileMenuTrigger}
                   variant="outline"
                   size="icon"
-                  className="size-9 shrink-0 rounded-full"
+                  className="size-11 shrink-0 rounded-full data-[state=open]:border-slate-400 data-[state=open]:bg-accent dark:data-[state=open]:border-zinc-600 motion-reduce:transition-none motion-reduce:active:transform-none"
                   aria-label={t("header.openProfileMenu")}
                 >
-                  <User className="size-4" />
+                  <User className="size-4" aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                sideOffset={8}
-                className="w-56 rounded-md border border-border bg-popover p-1 shadow-md"
+                sideOffset={15}
+                collisionPadding={12}
+                className={cn(
+                  "mobile-profile-menu w-64 min-w-0 overflow-y-auto overscroll-contain rounded-xl bg-popover text-popover-foreground shadow-xl",
+                  "dark:bg-[var(--mobile-chrome-bg)] dark:shadow-[-3px_4px_10px_rgb(0_0_0/0.9),-10px_16px_36px_rgb(0_0_0/0.75)]",
+                )}
+                onEscapeKeyDown={(event) => {
+                  if (!languagesOpen) return
+                  event.preventDefault()
+                  collapseLanguages()
+                }}
+                onCloseAutoFocus={(event) => {
+                  setLanguagesOpen(false)
+                  if (!openContactsAfterMenu.current) return
+                  openContactsAfterMenu.current = false
+                  // Let the dialog take focus after the menu releases it.
+                  event.preventDefault()
+                  setContactsOpen(true)
+                }}
               >
-                <div className="min-w-0 rounded-sm px-2 py-1.5 text-sm font-semibold text-popover-foreground">
+                <div className="min-w-0 space-y-0.5 px-2.5 py-2 text-base font-semibold">
                   <p className="truncate">{user?.username ?? t("header.account")}</p>
                   {user?.email ? (
                     <p className="truncate text-xs font-normal text-muted-foreground">
@@ -360,18 +434,113 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
                     </p>
                   ) : null}
                 </div>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild className="px-2 py-1.5">
-                  <Link to="/profile" className="w-full">
+                <DropdownMenuSeparator style={profileSeparatorStyle} />
+                <DropdownMenuItem asChild className={profileMenuItemClass}>
+                  <Link to="/profile">
+                    <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     {t("header.profileSettings")}
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  className="px-2 py-1.5 text-destructive focus:text-destructive"
+                  aria-haspopup="dialog"
+                  className={profileMenuItemClass}
+                  onSelect={() => { openContactsAfterMenu.current = true }}
+                >
+                  <Mail className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  {t("header.contactsTitle")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator style={profileSeparatorStyle} />
+                <DropdownMenuItem
+                  className={profileMenuItemClass}
+                  role="menuitemcheckbox"
+                  aria-checked={darkMode}
+                  onSelect={(event) => {
+                    event.preventDefault()
+                    setTheme(darkMode ? "light" : "dark")
+                  }}
+                >
+                  <Moon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  {t("header.darkMode")}
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "ml-auto flex h-5 w-9 shrink-0 rounded-full p-0.5",
+                      darkMode ? "bg-foreground" : "bg-slate-500",
+                    )}
+                  >
+                    <span className={cn(
+                      "size-4 rounded-full bg-background shadow-sm motion-safe:transition-transform motion-safe:duration-150",
+                      darkMode && "translate-x-4",
+                    )} />
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  ref={languageTrigger}
+                  className={profileMenuItemClass}
+                  aria-expanded={languagesOpen}
+                  textValue={t("language.label")}
+                  onSelect={(event) => {
+                    event.preventDefault()
+                    setLanguagesOpen(!languagesOpen)
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "ArrowRight") {
+                      event.preventDefault()
+                      setLanguagesOpen(true)
+                    }
+                  }}
+                >
+                  <Languages className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
+                    <span>{t("language.label")}</span>
+                    {!languagesOpen && (
+                      <span className="ml-auto text-[13px] font-normal text-muted-foreground" lang={currentLanguage}>
+                        {t(`language.${currentLanguage}`)}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronRight
+                    aria-hidden
+                    className={cn("size-4 shrink-0 text-muted-foreground", languagesOpen && "rotate-90")}
+                  />
+                </DropdownMenuItem>
+                {languagesOpen && (
+                  <DropdownMenuGroup
+                    ref={languageGroup}
+                    aria-label={t("language.label")}
+                    onKeyDown={(event) => {
+                      if (event.key === "ArrowLeft") {
+                        event.preventDefault()
+                        collapseLanguages()
+                      }
+                    }}
+                  >
+                    {supportedLanguages.map((language) => (
+                      <DropdownMenuItem
+                        key={language}
+                        ref={language === currentLanguage ? selectedLanguage : undefined}
+                        className={cn(
+                          profileMenuItemClass,
+                          "justify-between pl-[34px] font-normal focus:bg-transparent focus-visible:bg-muted [@media(hover:hover)]:hover:bg-muted",
+                        )}
+                        role="menuitemradio"
+                        aria-checked={language === currentLanguage}
+                        lang={language}
+                        onSelect={() => setLanguage(language)}
+                      >
+                        {t(`language.${language}`)}
+                        {language === currentLanguage && <Check className="size-4 shrink-0" aria-hidden />}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuGroup>
+                )}
+                <DropdownMenuSeparator style={profileSeparatorStyle} />
+                <DropdownMenuItem
+                  className={cn(profileMenuItemClass, "text-red-700 dark:text-red-300")}
                   onSelect={() => logoutMutation.mutate()}
                   disabled={logoutMutation.isPending}
                 >
+                  <LogOut className="size-4 shrink-0" aria-hidden />
                   {t("header.logout")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -379,6 +548,15 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
           </div>
         </div>
       </header>
+
+      <Dialog open={contactsOpen} onOpenChange={setContactsOpen}>
+        <ContactDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            profileMenuTrigger.current?.focus()
+          }}
+        />
+      </Dialog>
 
       <nav className="fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-40 rounded-2xl border border-border bg-[var(--mobile-chrome-bg)] p-1.5 shadow-lg">
         <div className={cn(

@@ -19,7 +19,7 @@ const DropdownMenuSeparator = React.forwardRef<
     className={cn("-mx-1 my-1 block shrink-0", className)}
     style={{
       height: 1,
-      backgroundColor: "hsl(var(--border))",
+      backgroundColor: "var(--border)",
       ...style,
     }}
     {...props}

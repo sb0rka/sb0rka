@@ -38,6 +38,30 @@ function MaxIcon() {
 
 export function ContactFormButton() {
   const { t } = useTranslation()
+
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button
+          variant="outline"
+          size="icon"
+          className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full"
+          aria-label={t("header.contactsTitle")}
+        >
+          <Mail className="h-4 w-4" />
+        </Button>
+      </DialogTrigger>
+      <ContactDialogContent />
+    </Dialog>
+  )
+}
+
+export function ContactDialogContent({
+  onCloseAutoFocus,
+}: {
+  onCloseAutoFocus?: (event: Event) => void
+}) {
+  const { t } = useTranslation()
   const tgBotUsername = import.meta.env.VITE_TG_HELP_BOT_USERNAME
   const maxBotUsername = import.meta.env.VITE_MAX_HELP_BOT_USERNAME
 
@@ -61,66 +85,54 @@ export function ContactFormButton() {
   ].flatMap((channel) => (channel ? [channel] : []))
 
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          size="icon"
-          className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full"
-          aria-label={t("header.contactsTitle")}
-        >
-          <Mail className="h-4 w-4" />
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle className="text-lg">{t("header.contactsTitle")}</DialogTitle>
-          <DialogDescription>{t("header.contactsHint")}</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-4 px-6 pb-6">
-          {channels.length > 0 ? (
-            <div
-              className={cn("grid gap-3", channels.length > 1 ? "grid-cols-2" : "grid-cols-1")}
-            >
-              {channels.map((channel) => {
-                const Icon: ComponentType = channel.icon
-                return (
-                  <a
-                    key={channel.name}
-                    href={channel.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-3 hover:bg-muted",
-                      buttonPressClass,
-                    )}
-                  >
-                    <Icon />
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium text-foreground">
-                        {channel.name}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {`@${channel.username}`}
-                      </span>
-                    </span>
-                  </a>
-                )
-              })}
-            </div>
-          ) : null}
-          <a
-            href={"mailto:contact@sb0rka.ru"}
-            className={cn(
-              "inline-flex w-fit items-center mx-auto gap-2 text-sm text-foreground hover:underline",
-              buttonPressClass,
-            )}
+    <DialogContent className="max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogHeader>
+        <DialogTitle className="text-lg">{t("header.contactsTitle")}</DialogTitle>
+        <DialogDescription>{t("header.contactsHint")}</DialogDescription>
+      </DialogHeader>
+      <div className="flex flex-col gap-4 px-6 pb-6">
+        {channels.length > 0 ? (
+          <div
+            className={cn("grid gap-3", channels.length > 1 ? "grid-cols-2" : "grid-cols-1")}
           >
-            <Mail className="h-4 w-4 shrink-0" />
-            <span>contact@sb0rka.ru</span>
-          </a>
-        </div>
-      </DialogContent>
-    </Dialog>
+            {channels.map((channel) => {
+              const Icon: ComponentType = channel.icon
+              return (
+                <a
+                  key={channel.name}
+                  href={channel.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg px-3 py-3 hover:bg-muted",
+                    buttonPressClass,
+                  )}
+                >
+                  <Icon />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-foreground">
+                      {channel.name}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      {`@${channel.username}`}
+                    </span>
+                  </span>
+                </a>
+              )
+            })}
+          </div>
+        ) : null}
+        <a
+          href={"mailto:contact@sb0rka.ru"}
+          className={cn(
+            "inline-flex w-fit items-center mx-auto gap-2 text-sm text-foreground hover:underline",
+            buttonPressClass,
+          )}
+        >
+          <Mail className="h-4 w-4 shrink-0" />
+          <span>contact@sb0rka.ru</span>
+        </a>
+      </div>
+    </DialogContent>
   )
 }
