@@ -256,7 +256,7 @@ export function ModelsTab({ projectId }: { projectId: string }) {
     <TabsContent
       value="models"
       className={cn(
-        "flex flex-col gap-6 data-[state=inactive]:hidden",
+        "mx-auto flex w-full min-w-0 max-w-[1280px] flex-col gap-6 data-[state=inactive]:hidden",
         // 11rem cleared the header and the tab pill. The extra 3.25rem is how
         // far the action bar hangs into that box; max(safe-area, 0.75rem)
         // matches the pill's bottom offset.
