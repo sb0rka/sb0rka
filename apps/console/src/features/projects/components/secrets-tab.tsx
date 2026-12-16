@@ -150,7 +150,7 @@ export function SecretsTab({
     <TabsContent
       value="secrets"
       className={cn(
-        "flex flex-col gap-6 data-[state=inactive]:hidden",
+        "mx-auto flex w-full min-w-0 max-w-[1280px] flex-col gap-6 data-[state=inactive]:hidden",
         isListView &&
           "h-[calc(100dvh-14.25rem-env(safe-area-inset-top,0px)-max(env(safe-area-inset-bottom),0.75rem))] min-h-0 overflow-hidden md:h-[calc(100dvh-7.25rem)]",
       )}
