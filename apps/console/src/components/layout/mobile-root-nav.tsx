@@ -2,7 +2,7 @@ import { type ComponentType, useLayoutEffect, useRef, useState, useSyncExternalS
 import { Link, useLocation, useMatch, useSearchParams } from "react-router-dom"
 import {
   BarChart3, Blocks, Building, Check, ChevronRight, Cpu, Database, KeyRound, Languages,
-  Layers, LogOut, Mail, Moon, User, UserRound, Users, Wallet,
+  Layers, LogOut, Mail, Menu, Moon, UserRound, Users, Wallet,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
@@ -398,15 +398,15 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
                   ref={profileMenuTrigger}
                   variant="outline"
                   size="icon"
-                  className="size-11 shrink-0 rounded-full data-[state=open]:border-slate-400 data-[state=open]:bg-accent dark:data-[state=open]:border-zinc-600 motion-reduce:transition-none motion-reduce:active:transform-none"
+                  className="shrink-0 rounded-full data-[state=open]:border-slate-400 data-[state=open]:bg-accent dark:data-[state=open]:border-zinc-600 motion-reduce:transition-none motion-reduce:active:transform-none"
                   aria-label={t("header.openProfileMenu")}
                 >
-                  <User className="size-4" aria-hidden />
+                  <Menu className="size-4" aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                sideOffset={15}
+                sideOffset={19}
                 collisionPadding={12}
                 className={cn(
                   "mobile-profile-menu w-64 min-w-0 overflow-y-auto overscroll-contain rounded-xl bg-popover text-popover-foreground shadow-xl",
