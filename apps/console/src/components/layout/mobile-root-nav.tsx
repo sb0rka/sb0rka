@@ -2,14 +2,13 @@ import { type ComponentType, useLayoutEffect, useRef, useState } from "react"
 import { Link, useLocation, useMatch, useSearchParams } from "react-router-dom"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import {
-  Blocks, Building, ChevronLeft, ChevronRight, DoorClosedLocked,
+  Blocks, Building, ChevronLeft, ChevronRight,
   Layers, LogOut, Mail, Menu, Moon, Sun, UserRound, Wallet,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
   Badge,
   Button,
-  buttonPressClass,
   cn,
   Dialog,
   DialogClose,
@@ -25,8 +24,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   MobileNavItem as MobileNavTab,
+  SborkaLogo,
   SborkaLogoMark,
-  SborkaLogoWordmarkText,
   useTheme,
 } from "@sb0rka/ui"
 import { ContactDialogContent } from "@/components/layout/contact-form-button"
@@ -221,7 +220,7 @@ function useMobileProjectHeader() {
             : backTab === "databases"
               ? t("databases.backToList")
               : t(projectTabLabelKeyById[backTab]),
-        title: t(projectTabLabelKeyById[activeTab]),
+        title: project?.name ?? t("projects.fallbackProject"),
       }
     }
   }
@@ -254,7 +253,7 @@ function useMobileNavItems(): MobileNavItem[] {
 
   return PROJECT_TABS.map((tab) => ({
     labelKey: tab === "databases" ? "tabs.databasesShort" : projectTabLabelKeyById[tab],
-    icon: tab === "members" ? DoorClosedLocked : projectTabIcon[tab],
+    icon: projectTabIcon[tab],
     href: tab === "data-explorer"
       ? `/projects/${projectId}/mobile-data-explorer`
       : `/projects/${projectId}?tab=${tab}`,
@@ -311,7 +310,6 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
     (a, b) => Number(isDisabled(a)) - Number(isDisabled(b)),
   )
   const title = organization?.name ?? projectHeader?.title
-  const SectionIcon = organization ? Building : Layers
   const navRef = useRef<HTMLDivElement>(null)
   const activeHref = mobileNavItems.find((item) => item.isActive)?.href
   const [canScrollLeft, setCanScrollLeft] = useState(false)
@@ -356,21 +354,21 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
               <Link
                 to={organization ? organizationsRoute : "/projects"}
                 aria-label={t(organization ? "nav.organizations" : "nav.projects")}
-                className={cn(
-                  "flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                  buttonPressClass,
-                )}
+                className="flex h-11 shrink-0 items-center"
               >
-                <SectionIcon className="size-5" />
+                <SborkaLogoMark />
               </Link>
               <p className="min-w-0 truncate text-sm font-semibold text-foreground">
                 {title}
               </p>
             </div>
           ) : (
-            <Link to="/projects" className="flex h-11 min-w-0 items-center gap-2">
-              <SborkaLogoMark />
-              <SborkaLogoWordmarkText />
+            <Link
+              to="/projects"
+              aria-label={t("nav.projects")}
+              className="flex h-11 min-w-0 items-center"
+            >
+              <SborkaLogo />
             </Link>
           )}
 
@@ -572,10 +570,10 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
           })}
         </div>
         {canScrollLeft && (
-          <ChevronLeft aria-hidden className={cn(scrollHintClass, "left-1 bg-gradient-to-r from-[var(--mobile-chrome-bg)]")} />
+          <ChevronLeft aria-hidden className={cn(scrollHintClass, "left-1")} />
         )}
         {canScrollRight && (
-          <ChevronRight aria-hidden className={cn(scrollHintClass, "right-1 bg-gradient-to-l from-[var(--mobile-chrome-bg)]")} />
+          <ChevronRight aria-hidden className={cn(scrollHintClass, "right-1")} />
         )}
       </nav>
     </>
