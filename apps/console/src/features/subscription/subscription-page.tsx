@@ -72,7 +72,7 @@ function SubscriptionContent() {
     const projectId = pendingScrollId.current
     pendingScrollId.current = null
     if (!isMdUp && projectId !== null && projectId === expandedProjectId) {
-      // Moving the usage card can shift the selected project before we scroll.
+      // Closing the previous card can shift the selected project before we scroll.
       scrollTo(`subscription-project-${projectId}`, "start")
     }
   }, [isMdUp, expandedProjectId])
@@ -188,23 +188,27 @@ function SubscriptionContent() {
                 aria-label={t("subscription.projectsTitle")}
                 className="grid w-full min-w-0 grid-cols-1 gap-3 md:w-[min(100%,32rem)] md:shrink-0"
               >
-                {ordered.map((view) => (
-                  <li
-                    key={view.project.public_id}
-                    role={isMdUp ? "presentation" : undefined}
-                    className="flex min-w-0 flex-col gap-3"
-                  >
-                    <ProjectQuotasCard
-                      view={view}
-                      selected={activeProjectId === view.project.public_id}
-                      isInline={!isMdUp}
-                      onSelect={() => selectProject(view.project.public_id)}
-                    />
-                    {!isMdUp && expandedProjectId === view.project.public_id ? (
-                      <ProjectPlanUsageCard view={view} isInline />
-                    ) : null}
-                  </li>
-                ))}
+                {ordered.map((view) => {
+                  const projectId = view.project.public_id
+                  const isSelected = activeProjectId === projectId
+                  return (
+                    <li
+                      key={projectId}
+                      role={isMdUp ? "presentation" : undefined}
+                      className="min-w-0"
+                    >
+                      <ProjectQuotasCard
+                        view={view}
+                        selected={isSelected}
+                        isInline={!isMdUp}
+                        inlineUsage={
+                          !isMdUp && isSelected ? <ProjectPlanUsageCard view={view} isInline /> : null
+                        }
+                        onSelect={() => selectProject(projectId)}
+                      />
+                    </li>
+                  )
+                })}
               </ul>
               {isMdUp && selected ? <ProjectPlanUsageCard view={selected} /> : null}
             </div>
