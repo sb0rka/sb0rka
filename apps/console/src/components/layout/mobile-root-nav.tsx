@@ -330,6 +330,7 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
   const logoutMutation = useLogout()
   const { resolvedAppearance, setTheme } = useTheme()
   const darkMode = resolvedAppearance === "dark"
+  const themeLabel = t(darkMode ? "header.darkMode" : "header.lightMode")
   const { currentLanguage, switchLanguage, switchLabel } = useLanguageSwitch()
   const reduceMotion = useReducedMotion()
   const languageExitY = currentLanguage === "en" ? -14 : 14
@@ -433,8 +434,7 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
                 <DropdownMenuSeparator style={profileSeparatorStyle} />
                 <DropdownMenuItem
                   className={profileMenuItemClass}
-                  role="menuitemcheckbox"
-                  aria-checked={darkMode}
+                  aria-label={`${themeLabel}. ${t("header.toggleTheme")}`}
                   onSelect={(event) => {
                     event.preventDefault()
                     setTheme(darkMode ? "light" : "dark")
@@ -460,19 +460,7 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
                       </motion.span>
                     </AnimatePresence>
                   </span>
-                  {t("header.darkMode")}
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "ml-auto flex h-5 w-9 shrink-0 rounded-full p-0.5",
-                      darkMode ? "bg-foreground" : "bg-slate-500",
-                    )}
-                  >
-                    <span className={cn(
-                      "size-4 rounded-full bg-background shadow-sm motion-safe:transition-transform motion-safe:duration-150",
-                      darkMode && "translate-x-4",
-                    )} />
-                  </span>
+                  {themeLabel}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className={profileMenuItemClass}
