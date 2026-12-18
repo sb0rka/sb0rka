@@ -50,6 +50,11 @@ type UserPasswordUpdateRequest struct {
 	NewPassword     string `json:"new_password"`
 }
 
+type UserSearchResponse struct {
+	ID       string `json:"id"`
+	Username string `json:"username"`
+}
+
 type UserResponse struct {
 	ID              string     `json:"id"`
 	Username        string     `json:"username"`
