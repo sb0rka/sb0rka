@@ -2,7 +2,7 @@ import { type ComponentType, useRef, useState, useSyncExternalStore } from "reac
 import { Link, useLocation, useMatch, useSearchParams } from "react-router-dom"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import {
-  BarChart3, Blocks, Building, Cpu, Database, KeyRound, Languages,
+  BarChart3, Blocks, Building, Cpu, Database, KeyRound,
   Layers, LogOut, Mail, Menu, Moon, Sun, UserRound, Users, Wallet,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
@@ -41,7 +41,10 @@ import { organizationsRoute } from "@/features/organizations/routes"
 import { databasesEnabled, isCommunityEdition, usePlatformInfo } from "@/features/system/info"
 
 const compactNavQuery = "(max-width: 379px)"
-const profileMenuItemClass = "min-h-11 gap-2.5 font-medium transition-none active:transform-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+const profileMenuItemClass = cn(
+  "grid min-h-11 grid-cols-[1.75rem_minmax(0,1fr)] items-center gap-2 font-medium [&>:first-child]:justify-self-center",
+  "transition-none active:transform-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+)
 // Override the inline HSL declaration in the published UI package until its next release.
 const profileSeparatorStyle = { backgroundColor: "var(--border)", opacity: 0.6 }
 const switchEase = [0.4, 0, 0.2, 1] as const
@@ -471,11 +474,9 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
                     switchLanguage()
                   }}
                 >
-                  <Languages className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  {t("language.label")}
                   <span
                     aria-hidden
-                    className="relative ml-auto h-5 w-9 shrink-0 overflow-hidden rounded-full border border-border text-xs"
+                    className="relative size-4 overflow-hidden text-[10px] font-semibold leading-none text-muted-foreground"
                   >
                     <AnimatePresence mode="wait" initial={false}>
                       <motion.span
@@ -496,6 +497,7 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
                       </motion.span>
                     </AnimatePresence>
                   </span>
+                  {t("language.label")}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator style={profileSeparatorStyle} />
                 <DropdownMenuItem
