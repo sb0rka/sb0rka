@@ -1,12 +1,9 @@
-import {
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from "react"
+import { useMemo, useState } from "react"
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import { Tabs } from "@sb0rka/ui"
 import { ApiError } from "@/lib/api-client"
+import { useMdUp } from "@/lib/use-md-up"
 import {
   useProject,
   useDatabases,
@@ -37,18 +34,6 @@ import { PageStagger } from "@/components/motion/page-entrance"
 import { databasesEnabled } from "@/features/system/info"
 import { isProjectTab, isProjectTabLocked, resolveProjectTab, type ProjectTab } from "./project-tabs"
 import { useToast } from "@sb0rka/ui"
-
-function useMdUp() {
-  return useSyncExternalStore(
-    (onStoreChange) => {
-      const mediaQueryList = window.matchMedia("(min-width: 768px)")
-      mediaQueryList.addEventListener("change", onStoreChange)
-      return () => mediaQueryList.removeEventListener("change", onStoreChange)
-    },
-    () => window.matchMedia("(min-width: 768px)").matches,
-    () => false,
-  )
-}
 
 export function ProjectDetailPage() {
   const { t } = useTranslation()

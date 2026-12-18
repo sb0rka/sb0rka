@@ -1,9 +1,10 @@
-import { useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import { Button } from "@sb0rka/ui"
 import { PageStagger, SlideIn } from "@/components/motion/page-entrance"
 import { useProjects } from "@/features/projects/hooks"
+import { useMdUp } from "@/lib/use-md-up"
 import { isNotFound } from "./api"
 import { ASSEMBLY_MIN_VISIBLE_MS, AssemblingLoader, useMinimumVisible } from "./components/assembling.tsx"
 import { AccountSummary } from "./components/plan-hero-card"
@@ -27,6 +28,11 @@ function PageTitle() {
   return <h1 className="text-2xl font-semibold text-foreground">{t("subscription.title")}</h1>
 }
 
+function scrollTo(id: string, block: ScrollLogicalPosition) {
+  const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
+  document.getElementById(id)?.scrollIntoView({ behavior, block })
+}
+
 export function SubscriptionPage() {
   return (
     <>
@@ -46,7 +52,10 @@ function SubscriptionContent() {
   const projects = projectsQuery.data?.projects ?? []
   const overview = useProjectsQuotaOverview(projects)
   const initialize = useInitializeAccount()
+  const isMdUp = useMdUp()
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [isMobileUsageOpen, setIsMobileUsageOpen] = useState(false)
+  const pendingScrollId = useRef<string | null>(null)
   const showPlanAssembling = useMinimumVisible(planQuery.isPending, ASSEMBLY_MIN_VISIBLE_MS)
   const showProjectsAssembling = useMinimumVisible(projectsQuery.isPending, ASSEMBLY_MIN_VISIBLE_MS)
 
@@ -56,11 +65,29 @@ function SubscriptionContent() {
   })
   const selected =
     ordered.find((view) => view.project.public_id === selectedId) ?? ordered[0] ?? null
+  const expandedProjectId = isMobileUsageOpen ? selectedId : null
+  const activeProjectId = isMdUp ? selected?.project.public_id : expandedProjectId
+
+  useLayoutEffect(() => {
+    const projectId = pendingScrollId.current
+    pendingScrollId.current = null
+    if (!isMdUp && projectId !== null && projectId === expandedProjectId) {
+      // Moving the usage card can shift the selected project before we scroll.
+      scrollTo(`subscription-project-${projectId}`, "start")
+    }
+  }, [isMdUp, expandedProjectId])
 
   function selectProject(projectId: string) {
+    if (isMdUp) {
+      scrollTo("project-plan-usage", "nearest")
+    } else if (projectId === expandedProjectId) {
+      setIsMobileUsageOpen(false)
+      return
+    } else {
+      pendingScrollId.current = projectId
+      setIsMobileUsageOpen(true)
+    }
     setSelectedId(projectId)
-    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
-    document.getElementById("project-plan-usage")?.scrollIntoView({ behavior, block: "nearest" })
   }
 
   if (showPlanAssembling) {
@@ -157,21 +184,29 @@ function SubscriptionContent() {
           ) : (
             <div className="flex w-full min-w-0 flex-col items-stretch gap-8 md:flex-row md:flex-wrap md:items-start">
               <ul
-                role="listbox"
+                role={isMdUp ? "listbox" : "list"}
                 aria-label={t("subscription.projectsTitle")}
                 className="grid w-full min-w-0 grid-cols-1 gap-3 md:w-[min(100%,32rem)] md:shrink-0"
               >
                 {ordered.map((view) => (
-                  <li key={view.project.public_id} role="presentation" className="min-w-0">
+                  <li
+                    key={view.project.public_id}
+                    role={isMdUp ? "presentation" : undefined}
+                    className="flex min-w-0 flex-col gap-3"
+                  >
                     <ProjectQuotasCard
                       view={view}
-                      selected={selected?.project.public_id === view.project.public_id}
+                      selected={activeProjectId === view.project.public_id}
+                      isInline={!isMdUp}
                       onSelect={() => selectProject(view.project.public_id)}
                     />
+                    {!isMdUp && expandedProjectId === view.project.public_id ? (
+                      <ProjectPlanUsageCard view={view} isInline />
+                    ) : null}
                   </li>
                 ))}
               </ul>
-              {selected ? <ProjectPlanUsageCard view={selected} /> : null}
+              {isMdUp && selected ? <ProjectPlanUsageCard view={selected} /> : null}
             </div>
           )}
         </section>

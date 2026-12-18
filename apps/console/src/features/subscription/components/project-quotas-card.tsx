@@ -75,10 +75,12 @@ function QuotaSummary({ rows }: { rows: QuotaRowView[] }) {
 export function ProjectQuotasCard({
   view,
   selected,
+  isInline,
   onSelect,
 }: {
   view: ProjectQuotaView
   selected: boolean
+  isInline: boolean
   onSelect: () => void
 }) {
   const { t, i18n } = useTranslation()
@@ -93,20 +95,19 @@ export function ProjectQuotasCard({
   return (
     <Card
       id={`subscription-project-${view.project.public_id}`}
-      className={cn("w-full scroll-mt-4", selected && "ring-2 ring-ring")}
+      className={cn(
+        "w-full scroll-mt-[var(--mobile-content-top)] md:scroll-mt-4",
+        selected && "ring-2 ring-ring",
+      )}
     >
-      <div
-        role="option"
-        aria-selected={selected}
-        aria-controls="project-plan-usage"
-        tabIndex={0}
+      <button
+        type="button"
+        role={isInline ? undefined : "option"}
+        aria-selected={isInline ? undefined : selected}
+        aria-expanded={isInline ? selected : undefined}
+        aria-controls={!isInline || selected ? "project-plan-usage" : undefined}
         className="flex w-full cursor-pointer flex-col gap-2 px-6 py-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={onSelect}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" && event.key !== " ") return
-          event.preventDefault()
-          onSelect()
-        }}
       >
         <span className="flex min-w-0 items-center justify-between gap-3">
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -120,7 +121,7 @@ export function ProjectQuotasCard({
           <span className="shrink-0 text-right text-sm text-muted-foreground">{planName}</span>
         </span>
         {!view.loading ? <QuotaSummary rows={toggleSummaryRows(view.rows)} /> : null}
-      </div>
+      </button>
       {view.planError && !view.loading ? (
         <div className="px-6 pb-5">
           <Button type="button" variant="outline" onClick={view.refetchPlan}>
