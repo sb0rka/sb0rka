@@ -1,40 +1,59 @@
-import { type ComponentType, useSyncExternalStore } from "react"
+import { type ComponentType, useLayoutEffect, useRef, useState } from "react"
 import { Link, useLocation, useMatch, useSearchParams } from "react-router-dom"
-import { BarChart3, Blocks, Building, Cpu, Database, KeyRound, Layers, User, Users, Wallet } from "lucide-react"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import {
+  Blocks, Building, ChevronLeft, ChevronRight,
+  Layers, LogOut, Mail, Menu, Moon, Sun, UserRound, Wallet,
+} from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
   Badge,
   Button,
-  buttonPressClass,
   cn,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   MobileNavItem as MobileNavTab,
+  SborkaLogo,
   SborkaLogoMark,
-  SborkaLogoWordmarkText,
+  useTheme,
 } from "@sb0rka/ui"
-import { ThemeToggle } from "@sb0rka/ui"
-import { ContactFormButton } from "@/components/layout/contact-form-button"
-import { LanguageSwitcher } from "@/components/language-switcher"
+import { ContactDialogContent } from "@/components/layout/contact-form-button"
+import { useLanguageSwitch } from "@/components/use-language-switch"
 import { useAuth } from "@/features/auth/auth-provider"
 import { useLogout } from "@/features/auth/hooks"
 import { useDatabase, useProject, useSecrets } from "@/features/projects/hooks"
-import { resolveProjectTab, type ProjectTab } from "@/features/projects/project-tabs"
+import {
+  isProjectTabLocked,
+  PROJECT_TABS,
+  projectTabIcon,
+  resolveProjectTab,
+  type ProjectTab,
+} from "@/features/projects/project-tabs"
 import { parseSecretFilter, secretsListHref } from "@/features/projects/secret-filters"
 import type { SectionNavItem } from "./section-sidebar"
 import { organizationsRoute } from "@/features/organizations/routes"
 import { databasesEnabled, isCommunityEdition, usePlatformInfo } from "@/features/system/info"
 
-const compactNavQuery = "(max-width: 379px)"
-
-function subscribeToCompactNav(onChange: () => void) {
-  const media = window.matchMedia(compactNavQuery)
-  media.addEventListener("change", onChange)
-  return () => media.removeEventListener("change", onChange)
-}
+const profileMenuItemClass = cn(
+  "grid min-h-11 grid-cols-[1.75rem_minmax(0,1fr)] items-center gap-2 font-medium [&>:first-child]:justify-self-center",
+  "transition-none active:transform-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+)
+// Override the inline HSL declaration in the published UI package until its next release.
+const profileSeparatorStyle = { backgroundColor: "var(--border)", opacity: 0.6 }
+const switchEase = [0.4, 0, 0.2, 1] as const
+const compactTabClass = "px-0.5 max-[359px]:text-[10px]"
+const scrollHintClass = "pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground opacity-70"
 
 const projectTabLabelKeyById: Record<ProjectTab, string> = {
   overview: "tabs.overview",
@@ -48,7 +67,6 @@ const projectTabLabelKeyById: Record<ProjectTab, string> = {
 
 type MobileNavItem = {
   labelKey?: string
-  compactLabelKey?: string
   label?: string
   icon?: ComponentType<{ className?: string }>
   href: string
@@ -62,10 +80,14 @@ type MobileNavItem = {
 
 const rootMobileNavItems = [
   { labelKey: "nav.projects", icon: Layers, href: "/projects" },
-  { labelKey: "nav.organizations", compactLabelKey: "nav.organizationsShort", icon: Building, href: organizationsRoute },
+  { labelKey: "nav.organizations", icon: Building, href: organizationsRoute },
   { labelKey: "nav.subscription", icon: Wallet, href: "/subscription" },
   { labelKey: "nav.integrations", icon: Blocks, href: "/integrations" },
 ] as const
+
+function isDisabled(item: MobileNavItem) {
+  return Boolean(item.locked || item.soonBadge)
+}
 
 function useMobileProjectContext() {
   const [searchParams] = useSearchParams()
@@ -198,7 +220,7 @@ function useMobileProjectHeader() {
             : backTab === "databases"
               ? t("databases.backToList")
               : t(projectTabLabelKeyById[backTab]),
-        title: t(projectTabLabelKeyById[activeTab]),
+        title: project?.name ?? t("projects.fallbackProject"),
       }
     }
   }
@@ -215,14 +237,7 @@ function useMobileNavItems(): MobileNavItem[] {
   const location = useLocation()
   const platformInfo = usePlatformInfo()
   const subscriptionLocked = isCommunityEdition(platformInfo.data)
-  const {
-    projectId,
-    isProjectView,
-    activeTab,
-    databaseQueryMatch,
-    databaseDetailsMatch,
-    metricDetailsMatch,
-  } = useMobileProjectContext()
+  const { projectId, isProjectView, activeTab } = useMobileProjectContext()
 
   if (!isProjectView || !projectId) {
     return rootMobileNavItems.map((item) => ({
@@ -236,123 +251,158 @@ function useMobileNavItems(): MobileNavItem[] {
     }))
   }
 
-  const isDatabasesActive =
-    activeTab === "databases" ||
-    activeTab === "data-explorer" ||
-    databaseDetailsMatch !== null ||
-    databaseQueryMatch !== null
+  return PROJECT_TABS.map((tab) => ({
+    labelKey: tab === "databases" ? "tabs.databasesShort" : projectTabLabelKeyById[tab],
+    icon: projectTabIcon[tab],
+    href: tab === "data-explorer"
+      ? `/projects/${projectId}/mobile-data-explorer`
+      : `/projects/${projectId}?tab=${tab}`,
+    isActive: activeTab === tab,
+    soonBadge: isProjectTabLocked(tab) ? t("nav.soonBadge") : undefined,
+  }))
+}
 
-  return [
-    {
-      labelKey: "tabs.overview",
-      icon: BarChart3,
-      href: `/projects/${projectId}?tab=overview`,
-      isActive:
-        activeTab === "overview" ||
-        activeTab === "settings" ||
-        metricDetailsMatch !== null,
-    },
-    {
-      labelKey: "tabs.models",
-      icon: Cpu,
-      href: `/projects/${projectId}?tab=models`,
-      isActive: activeTab === "models",
-    },
-    {
-      labelKey: "tabs.databasesShort",
-      icon: Database,
-      href: `/projects/${projectId}?tab=databases`,
-      isActive: databasesEnabled && isDatabasesActive,
-      soonBadge: databasesEnabled ? undefined : t("nav.soonBadge"),
-    },
-    {
-      labelKey: "tabs.secrets",
-      icon: KeyRound,
-      href: `/projects/${projectId}?tab=secrets`,
-      isActive: activeTab === "secrets",
-    },
-    {
-      labelKey: "tabs.members",
-      icon: Users,
-      href: `/projects/${projectId}?tab=members`,
-      isActive: activeTab === "members",
-    },
-  ]
+function MobileAlphaWarning() {
+  const { t } = useTranslation()
+
+  return (
+    <Dialog>
+      <DialogTrigger
+        className="flex h-11 min-w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label={t("app.alphaWarning")}
+      >
+        <span className="rounded-full bg-[var(--alpha-badge-bg)] px-2 py-0.5 text-[10px] font-semibold leading-4 text-[var(--alpha-badge-fg)]">
+          alpha
+        </span>
+      </DialogTrigger>
+      <DialogContent hideCloseButton className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="text-lg">{t("app.alphaWarning")}</DialogTitle>
+          <DialogDescription>{t("app.alphaToastDescription")}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button className="h-11 w-full">{t("app.alphaToastAction")}</Button>
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 export function MobileRootNav({ organization }: { organization?: { name: string; items: SectionNavItem[] } }) {
   const { t } = useTranslation()
   const { user } = useAuth()
   const logoutMutation = useLogout()
+  const { resolvedAppearance, setTheme } = useTheme()
+  const darkMode = resolvedAppearance === "dark"
+  const themeLabel = t(darkMode ? "header.darkMode" : "header.lightMode")
+  const { currentLanguage, switchLanguage, switchLabel } = useLanguageSwitch()
+  const reduceMotion = useReducedMotion()
+  const languageExitY = currentLanguage === "en" ? -14 : 14
+  const profileMenuTrigger = useRef<HTMLButtonElement>(null)
+  const openContactsAfterMenu = useRef(false)
+  const [contactsOpen, setContactsOpen] = useState(false)
   const projectHeader = useMobileProjectHeader()
   const defaultItems = useMobileNavItems()
-  const mobileNavItems: MobileNavItem[] = organization?.items ?? defaultItems
-  const title = organization?.name ?? projectHeader?.title
-  const SectionIcon = organization ? Building : Layers
-  const compactNav = useSyncExternalStore(
-    subscribeToCompactNav,
-    () => window.matchMedia(compactNavQuery).matches,
-    () => false,
+  const items = organization?.items ?? defaultItems
+  const mobileNavItems: MobileNavItem[] = [...items].sort(
+    (a, b) => Number(isDisabled(a)) - Number(isDisabled(b)),
   )
+  const title = organization?.name ?? projectHeader?.title
+  const navRef = useRef<HTMLDivElement>(null)
+  const activeHref = mobileNavItems.find((item) => item.isActive)?.href
+  const [canScrollLeft, setCanScrollLeft] = useState(false)
+  const [canScrollRight, setCanScrollRight] = useState(false)
+  const [compactSql, setCompactSql] = useState(false)
+
+  useLayoutEffect(() => {
+    const nav = navRef.current
+    if (!nav) return
+
+    const updateScrollHints = () => {
+      const maxScroll = nav.scrollWidth - nav.clientWidth
+      // Allow for fractional tab widths and Safari's elastic overscroll.
+      setCanScrollLeft(maxScroll > 1 && nav.scrollLeft > 1)
+      setCanScrollRight(maxScroll > 1 && maxScroll - nav.scrollLeft > 1)
+    }
+
+    const observer = new ResizeObserver(() => {
+      // All tabs have equal width. The Russian SQL label needs more room.
+      const tabWidth = nav.firstElementChild?.clientWidth ?? 0
+      setCompactSql(tabWidth < (currentLanguage === "ru" ? 90 : 76))
+      nav.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" })
+      updateScrollHints()
+    })
+    observer.observe(nav)
+    nav.addEventListener("scroll", updateScrollHints)
+    return () => {
+      observer.disconnect()
+      nav.removeEventListener("scroll", updateScrollHints)
+    }
+  }, [activeHref, currentLanguage, mobileNavItems.length])
 
   return (
     <>
       <header
         data-toast-anchor
-        className="fixed inset-x-0 top-0 z-40 border-b border-border bg-[var(--mobile-chrome-bg)] px-4 pt-[max(env(safe-area-inset-top),0.75rem)]"
+        className="fixed inset-x-0 top-0 z-40 bg-[var(--mobile-chrome-bg)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top,0px)] shadow-[inset_0_-1px_0_var(--border)]"
       >
-        <div className="flex h-12 items-center justify-between gap-3">
+        <div className="flex h-[var(--mobile-header-height)] items-center justify-between gap-3">
           {title ? (
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <Link
                 to={organization ? organizationsRoute : "/projects"}
                 aria-label={t(organization ? "nav.organizations" : "nav.projects")}
-                className={cn(
-                  "flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                  buttonPressClass,
-                )}
+                className="flex h-11 shrink-0 items-center"
               >
-                <SectionIcon className="size-5" />
+                <SborkaLogoMark />
               </Link>
               <p className="min-w-0 truncate text-sm font-semibold text-foreground">
                 {title}
               </p>
             </div>
           ) : (
-            <Link to="/projects" className="flex min-w-0 items-center gap-2">
-              <SborkaLogoMark />
-              <SborkaLogoWordmarkText />
+            <Link
+              to="/projects"
+              aria-label={t("nav.projects")}
+              className="flex h-11 min-w-0 items-center"
+            >
+              <SborkaLogo />
             </Link>
           )}
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <Badge
-              className="rounded-full border-0 bg-[var(--alpha-badge-bg)] px-2 py-0.5 text-[10px] font-semibold leading-4 text-[var(--alpha-badge-fg)]"
-              title={t("app.alphaWarning")}
-              aria-label={t("app.alphaWarning")}
-            >
-              alpha
-            </Badge>
-            <ContactFormButton />
-            <ThemeToggle />
-            <LanguageSwitcher />
+            <MobileAlphaWarning />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
-                  variant="outline"
+                  ref={profileMenuTrigger}
+                  variant="ghost"
                   size="icon"
-                  className="size-9 shrink-0 rounded-full"
+                  className="size-11 shrink-0 rounded-full hover:bg-transparent motion-reduce:transition-none motion-reduce:active:transform-none"
                   aria-label={t("header.openProfileMenu")}
                 >
-                  <User className="size-4" />
+                  <Menu className="size-5" aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                sideOffset={8}
-                className="w-56 rounded-md border border-border bg-popover p-1 shadow-md"
+                sideOffset={12}
+                collisionPadding={12}
+                className={cn(
+                  "mobile-profile-menu w-64 min-w-0 overflow-y-auto overscroll-contain rounded-xl bg-popover text-popover-foreground shadow-xl",
+                  "dark:bg-[var(--mobile-chrome-bg)] dark:shadow-[-3px_4px_10px_rgb(0_0_0/0.9),-10px_16px_36px_rgb(0_0_0/0.75)]",
+                )}
+                onCloseAutoFocus={(event) => {
+                  if (!openContactsAfterMenu.current) return
+                  openContactsAfterMenu.current = false
+                  // Let the dialog take focus after the menu releases it.
+                  event.preventDefault()
+                  setContactsOpen(true)
+                }}
               >
-                <div className="min-w-0 rounded-sm px-2 py-1.5 text-sm font-semibold text-popover-foreground">
+                <div className="min-w-0 space-y-0.5 px-2.5 py-2 text-base font-semibold">
                   <p className="truncate">{user?.username ?? t("header.account")}</p>
                   {user?.email ? (
                     <p className="truncate text-xs font-normal text-muted-foreground">
@@ -360,18 +410,93 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
                     </p>
                   ) : null}
                 </div>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild className="px-2 py-1.5">
-                  <Link to="/profile" className="w-full">
+                <DropdownMenuSeparator style={profileSeparatorStyle} />
+                <DropdownMenuItem asChild className={profileMenuItemClass}>
+                  <Link to="/profile">
+                    <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     {t("header.profileSettings")}
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  className="px-2 py-1.5 text-destructive focus:text-destructive"
+                  aria-haspopup="dialog"
+                  className={profileMenuItemClass}
+                  onSelect={() => { openContactsAfterMenu.current = true }}
+                >
+                  <Mail className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  {t("header.contactsTitle")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator style={profileSeparatorStyle} />
+                <DropdownMenuItem
+                  className={profileMenuItemClass}
+                  aria-label={`${themeLabel}. ${t("header.toggleTheme")}`}
+                  onSelect={(event) => {
+                    event.preventDefault()
+                    setTheme(darkMode ? "light" : "dark")
+                  }}
+                >
+                  <span className="relative size-4 shrink-0 text-muted-foreground" aria-hidden>
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={resolvedAppearance}
+                        className="absolute inset-0"
+                        initial={reduceMotion
+                          ? { opacity: 0 }
+                          : { rotate: 180, scale: 0.4, opacity: 0 }
+                        }
+                        animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                        exit={reduceMotion
+                          ? { opacity: 0 }
+                          : { rotate: -180, scale: 0.4, opacity: 0 }
+                        }
+                        transition={reduceMotion ? { duration: 0.15 } : { duration: 0.45, ease: switchEase }}
+                      >
+                        {darkMode ? <Moon className="size-4" /> : <Sun className="size-4" />}
+                      </motion.span>
+                    </AnimatePresence>
+                  </span>
+                  {themeLabel}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className={profileMenuItemClass}
+                  aria-label={`${t("language.label")}. ${switchLabel}`}
+                  textValue={t("language.label")}
+                  onSelect={(event) => {
+                    event.preventDefault()
+                    switchLanguage()
+                  }}
+                >
+                  <span
+                    aria-hidden
+                    className="relative size-4 overflow-hidden text-[10px] font-semibold leading-none text-muted-foreground"
+                  >
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={currentLanguage}
+                        className="absolute inset-0 flex items-center justify-center"
+                        initial={reduceMotion
+                          ? { opacity: 0 }
+                          : { y: -languageExitY, opacity: 0, scale: 0.82, filter: "blur(3px)" }
+                        }
+                        animate={{ y: 0, opacity: 1, scale: 1, filter: "blur(0px)" }}
+                        exit={reduceMotion
+                          ? { opacity: 0 }
+                          : { y: languageExitY, opacity: 0, scale: 0.82, filter: "blur(3px)" }
+                        }
+                        transition={reduceMotion ? { duration: 0.15 } : { duration: 0.32, ease: switchEase }}
+                      >
+                        {currentLanguage.toUpperCase()}
+                      </motion.span>
+                    </AnimatePresence>
+                  </span>
+                  {t("language.label")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator style={profileSeparatorStyle} />
+                <DropdownMenuItem
+                  className={cn(profileMenuItemClass, "text-red-700 dark:text-red-300")}
                   onSelect={() => logoutMutation.mutate()}
                   disabled={logoutMutation.isPending}
                 >
+                  <LogOut className="size-4 shrink-0" aria-hidden />
                   {t("header.logout")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -380,35 +505,44 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
         </div>
       </header>
 
-      <nav className="fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-40 rounded-2xl border border-border bg-[var(--mobile-chrome-bg)] p-1.5 shadow-lg">
-        <div className={cn(
-          "grid gap-1",
-          mobileNavItems.length === 5 && "grid-cols-5",
-          mobileNavItems.length === 4 && "grid-cols-4",
-          mobileNavItems.length === 3 && "grid-cols-3",
-        )}>
+      <Dialog open={contactsOpen} onOpenChange={setContactsOpen}>
+        <ContactDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            profileMenuTrigger.current?.focus()
+          }}
+        />
+      </Dialog>
+
+      <nav className="fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-40 rounded-2xl border border-border bg-[var(--mobile-chrome-bg)] shadow-lg">
+        <div
+          ref={navRef}
+          className="grid auto-cols-[minmax(min(6rem,calc((100%_-_0.75rem)/4)),1fr)] grid-flow-col gap-1 overflow-x-auto overscroll-x-contain scroll-px-1.5 rounded-[inherit] p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
           {mobileNavItems.map((item) => {
             const label = item.label ?? t(item.labelKey!)
-            const displayLabel = compactNav && item.compactLabelKey ? t(item.compactLabelKey) : label
+            const displayLabel = compactSql && item.labelKey === "tabs.dataExplorer"
+              ? t("dataExplorer.tabSql")
+              : label
             if (item.soonBadge) {
               const Icon = item.icon
               return (
-                <div key={item.href} className="relative min-w-0">
+                <div key={item.href} className="relative">
                   <div
                     className={cn(
-                      "flex min-h-12 w-full cursor-default flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-muted-foreground opacity-50",
-                      title ? undefined : "px-0.5 max-[399px]:text-[10px]",
+                      "flex min-h-12 w-full cursor-default flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium text-muted-foreground opacity-50",
+                      compactTabClass,
                     )}
                     aria-disabled="true"
                   >
                     {Icon ? <Icon className="size-4" /> : null}
-                    <span className="max-w-full truncate">{displayLabel}</span>
-                    <span className="sr-only">, {item.soonBadge}</span>
+                    <span aria-hidden className="max-w-full truncate">{displayLabel}</span>
+                    <span className="sr-only">{label}, {item.soonBadge}</span>
                   </div>
                   <Badge
                     variant="inactive"
                     aria-hidden
-                    className="pointer-events-none absolute -right-1 -top-2 px-1.5"
+                    className="pointer-events-none absolute right-0 -top-1.5 px-1 py-0 text-[10px] leading-3"
                   >
                     {item.soonBadge}
                   </Badge>
@@ -428,13 +562,19 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
                 }
                 upgradeLabel={item.upgradeLabel}
                 upgradeHref={item.upgradeHref}
-                className={!title || mobileNavItems.length === 5 ? "min-w-0 px-0.5 max-[399px]:text-[10px]" : undefined}
+                className={compactTabClass}
               >
                 <Link to={item.href} aria-label={label} aria-current={item.isActive ? "page" : undefined} />
               </MobileNavTab>
             )
           })}
         </div>
+        {canScrollLeft && (
+          <ChevronLeft aria-hidden className={cn(scrollHintClass, "left-1")} />
+        )}
+        {canScrollRight && (
+          <ChevronRight aria-hidden className={cn(scrollHintClass, "right-1")} />
+        )}
       </nav>
     </>
   )

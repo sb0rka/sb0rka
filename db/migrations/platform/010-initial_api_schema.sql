@@ -224,7 +224,8 @@ CREATE TABLE IF NOT EXISTS resource_usage_records (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     project_id UUID NOT NULL,
     resource_id UUID NOT NULL,
-    data JSONB DEFAULT '{}'::jsonb NOT NULL,
+    kind VARCHAR(16) NOT NULL
+        CHECK (kind IN ('request', 'reveal')),
     started_at TIMESTAMPTZ DEFAULT now() NOT NULL,
     finished_at TIMESTAMPTZ,
 

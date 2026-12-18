@@ -220,6 +220,8 @@ definitions:
       id:
         format: uuid
         type: string
+      is_visible:
+        type: boolean
       kind:
         enum:
         - snapshot
@@ -408,6 +410,8 @@ definitions:
         type: string
       id:
         type: string
+      is_visible:
+        type: boolean
       kind:
         enum:
         - snapshot
@@ -423,6 +427,37 @@ definitions:
       unit:
         type: string
       window:
+        type: string
+    type: object
+  contract.ResourceActivityDay:
+    properties:
+      count:
+        format: int64
+        type: integer
+      date:
+        format: date
+        type: string
+    type: object
+  contract.ResourceActivityGroup:
+    properties:
+      days:
+        items:
+          $ref: '#/definitions/contract.ResourceActivityDay'
+        type: array
+      kind:
+        type: string
+    type: object
+  contract.ResourceActivityResponse:
+    properties:
+      from:
+        format: date
+        type: string
+      groups:
+        items:
+          $ref: '#/definitions/contract.ResourceActivityGroup'
+        type: array
+      to:
+        format: date
         type: string
     type: object
   contract.ResourceListItem:
@@ -759,7 +794,7 @@ paths:
   /account/initialize:
     post:
       description: Назначает план аккаунта по умолчанию. Повторный вызов сохраняет
-        существующий план; перед созданием проекта инициализация обязательна.
+        существующий план, перед созданием проекта инициализация обязательна.
       responses:
         "204":
           description: No Content
@@ -2626,4 +2661,122 @@ paths:
       summary: Список тегов проекта
       tags:
       - tags
+  /projects/{project_id}/telemetry/{report}:
+    get:
+      description: Возвращает отчёт, зарегистрированный расширением. Неизвестное имя
+        отвечает 404. from и to — включительные даты UTC.
+      parameters:
+      - description: Public ID проекта (10 строчных hex-символов)
+        in: path
+        maxLength: 10
+        minLength: 10
+        name: project_id
+        required: true
+        type: string
+      - description: Имя отчёта
+        in: path
+        name: report
+        required: true
+        type: string
+      - description: Первый день UTC, YYYY-MM-DD
+        format: date
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: Последний день UTC, YYYY-MM-DD
+        format: date
+        in: query
+        name: to
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            type: string
+        "401":
+          description: Unauthorized
+          schema:
+            type: string
+        "403":
+          description: Forbidden
+          schema:
+            type: string
+        "404":
+          description: Not Found
+          schema:
+            type: string
+        "500":
+          description: Internal Server Error
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: Отчёт телеметрии проекта
+      tags:
+      - telemetry
+  /projects/{project_id}/telemetry/resources:
+    get:
+      description: Число использований по группам за 1–366 календарных дней UTC включительно.
+        Группа secret считает reveal секретов. Расширение может добавить свои группы.
+        Дни без использований отсутствуют.
+      parameters:
+      - description: Public ID проекта
+        in: path
+        maxLength: 10
+        minLength: 10
+        name: project_id
+        required: true
+        type: string
+      - description: Первый день UTC, YYYY-MM-DD
+        format: date
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: Последний день UTC, YYYY-MM-DD
+        format: date
+        in: query
+        name: to
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/contract.ResourceActivityResponse'
+        "400":
+          description: Bad Request
+          schema:
+            type: string
+        "401":
+          description: Unauthorized
+          schema:
+            type: string
+        "403":
+          description: Forbidden
+          schema:
+            type: string
+        "404":
+          description: Not Found
+          schema:
+            type: string
+        "500":
+          description: Internal Server Error
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: Активность групп ресурсов по дням
+      tags:
+      - telemetry
 swagger: "2.0"

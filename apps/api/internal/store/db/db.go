@@ -15,6 +15,12 @@ func CreateDatabase(uri string, maxConns int, connMaxLifetime int64) (Database, 
 	return NewPsqlDB(uri, maxConns, time.Duration(connMaxLifetime))
 }
 
+// UsageDay is one UTC day and how many usage rows started on it.
+type UsageDay struct {
+	Day   time.Time
+	Count int64
+}
+
 type Database interface {
 	TestConnection(ctx context.Context) error
 
@@ -94,6 +100,8 @@ type Database interface {
 	CreateSecretVersion(ctx context.Context, params CreateSecretVersionParams) (model.SecretVersion, error)
 	DisableSecretVersion(ctx context.Context, projectID uuid.UUID, secretPublicID string, versionNo int32) (model.SecretVersion, error)
 	GetSecretMaterialForReveal(ctx context.Context, projectID uuid.UUID, secretID uuid.UUID, versionNo int32) (model.Secret, model.SecretVersion, model.SecretMaterial, error)
+	RecordSecretReveal(ctx context.Context, projectID, secretID uuid.UUID) error
+	CountSecretRevealsByDay(ctx context.Context, projectID uuid.UUID, from, to time.Time) ([]UsageDay, error)
 	GetSecretMaterialForRevealByPublicID(ctx context.Context, projectID uuid.UUID, resourcePublicID string, versionNo int32) (model.Secret, model.SecretVersion, model.SecretMaterial, error)
 	GetActiveEncryptionKey(ctx context.Context, keyRef string) (model.EncryptionKey, error)
 	GetDatabasePasswordSecretMaterial(ctx context.Context, projectID uuid.UUID, dbPublicID string) (model.DBInstance, model.Secret, model.SecretVersion, model.SecretMaterial, error)

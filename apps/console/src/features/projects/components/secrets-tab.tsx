@@ -150,15 +150,15 @@ export function SecretsTab({
     <TabsContent
       value="secrets"
       className={cn(
-        "flex flex-col gap-6 data-[state=inactive]:hidden",
+        "mx-auto flex w-full min-w-0 max-w-[1280px] flex-col gap-6 data-[state=inactive]:hidden",
         isListView &&
-          "h-[calc(100dvh-14.25rem-env(safe-area-inset-top,0px)-max(env(safe-area-inset-bottom),0.75rem))] min-h-0 overflow-hidden md:h-[calc(100dvh-7.25rem)]",
+          "max-h-[calc(100dvh-var(--mobile-content-top)-9.5rem-max(env(safe-area-inset-bottom),0.75rem))] min-h-0 overflow-hidden md:max-h-[calc(100dvh-7.25rem)]",
       )}
     >
       <PageStagger
         className={cn(
           "flex flex-col gap-6",
-          isListView && "min-h-0 flex-1 overflow-hidden",
+          isListView && "min-h-0 overflow-hidden",
         )}
       >
         {openedSecret ? null : (
@@ -182,15 +182,15 @@ export function SecretsTab({
           </SlideIn>
         )}
 
-        <SlideIn className={cn(isListView && "flex h-0 min-h-0 flex-1 flex-col")}>
+        <SlideIn className={cn(isListView && "flex min-h-0 flex-col")}>
           <Card
             className={cn(
               openedSecret
                 ? "overflow-visible border-0 shadow-none"
-                : "flex h-0 min-h-0 flex-1 flex-col overflow-hidden max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none",
+                : "flex min-h-0 flex-col overflow-hidden max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none",
             )}
           >
-            <CardContent className={cn("p-0", isListView && "flex h-0 min-h-0 flex-1 flex-col")}>
+            <CardContent className={cn("p-0", isListView && "flex min-h-0 flex-col")}>
               {openedSecret ? (
                 <SecretDetails
                   projectId={projectId}

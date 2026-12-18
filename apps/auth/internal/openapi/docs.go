@@ -34,6 +34,49 @@ const docTemplate = `{
                 }
             }
         },
+        "/auth/integrations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Active sessions are included only for available integrations.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "List the current user's integration access and active OIDC session counts",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/contract.IntegrationsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/login": {
             "post": {
                 "description": "JSON body is limited to 16 KiB. PostgreSQL-backed account and peer quotas return 429 with Retry-After; unavailable quota storage returns 503. Responses are not cacheable.",
@@ -150,6 +193,67 @@ const docTemplate = `{
                     },
                     "415": {
                         "description": "Unsupported Media Type",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/identity/users": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json",
+                    "text/plain"
+                ],
+                "summary": "Register a user",
+                "parameters": [
+                    {
+                        "description": "captcha_token is required when DG_CAPTCHA_ENABLED is true",
+                        "name": "registration",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contract.RegisterUserRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/contract.UserResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid fields, captcha_required or captcha_invalid",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "409": {
+                        "description": "User already exists",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "413": {
+                        "description": "Request body too large",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "503": {
+                        "description": "Authentication unavailable or captcha_unavailable",
                         "schema": {
                             "type": "string"
                         }
@@ -1213,6 +1317,28 @@ const docTemplate = `{
                 }
             }
         },
+        "contract.IntegrationStatusResponse": {
+            "type": "object",
+            "properties": {
+                "active_sessions": {
+                    "type": "integer"
+                },
+                "available": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "contract.IntegrationsResponse": {
+            "type": "object",
+            "properties": {
+                "ir": {
+                    "$ref": "#/definitions/contract.IntegrationStatusResponse"
+                },
+                "som": {
+                    "$ref": "#/definitions/contract.IntegrationStatusResponse"
+                }
+            }
+        },
         "contract.OAuthErrorResponse": {
             "type": "object",
             "properties": {
@@ -1381,6 +1507,26 @@ const docTemplate = `{
                 }
             }
         },
+        "contract.RegisterUserRequest": {
+            "type": "object",
+            "properties": {
+                "captcha_token": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
         "contract.ReserveAgentRequest": {
             "type": "object",
             "properties": {
@@ -1396,6 +1542,35 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "agent_subject_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "contract.UserResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "email_verified_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "phone_verified_at": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "username": {
                     "type": "string"
                 }
             }

@@ -1,40 +1,24 @@
 import { useTranslation } from "react-i18next"
 import { LanguageSwitcher as LanguageSwitcherButton } from "@sb0rka/ui"
-import {
-  getResolvedLanguage,
-  languageStorageKey,
-  type SupportedLanguage,
-} from "@/lib/i18n"
+import type { SupportedLanguage } from "@/lib/i18n"
+import { useLanguageSwitch } from "./use-language-switch"
 
 const LANG_INDEX: Record<SupportedLanguage, number> = {
   en: 0,
   ru: 1,
 }
 
-function alternateLanguage(current: SupportedLanguage): SupportedLanguage {
-  return current === "ru" ? "en" : "ru"
-}
-
 export function LanguageSwitcher() {
-  const { i18n, t } = useTranslation()
-  const currentLanguage = getResolvedLanguage()
-  const nextLanguage = alternateLanguage(currentLanguage)
-
-  function handleToggle() {
-    window.localStorage.setItem(languageStorageKey, nextLanguage)
-    void i18n.changeLanguage(nextLanguage)
-  }
-
+  const { t } = useTranslation()
+  const { currentLanguage, nextLanguage, switchLanguage, switchLabel } = useLanguageSwitch()
 
   return (
-    <LanguageSwitcherButton 
+    <LanguageSwitcherButton
       language={currentLanguage}
       nextLanguage={nextLanguage}
       languageOrder={LANG_INDEX}
-      onToggle={handleToggle}
-      ariaLabel={
-        nextLanguage === "en" ? t("language.switchToEn") : t("language.switchToRu")
-      }
+      onToggle={switchLanguage}
+      ariaLabel={switchLabel}
       title={`${t("language.label")}: ${t(`language.${nextLanguage}`)}`}
     />
   )

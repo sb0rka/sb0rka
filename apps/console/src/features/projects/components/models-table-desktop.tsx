@@ -12,6 +12,7 @@ import {
   type ModelSort,
   type ModelSortColumn,
 } from "../models-utils"
+import { ModelsTableHeader } from "./models-table-frame"
 import { DatasheetDetails } from "./models-table-details"
 import {
   CapabilityIcons,
@@ -162,7 +163,7 @@ export function ModelsTableDesktop({
 
   return (
     <div className={cn("hidden min-w-0 flex-col md:flex", layout === "fill" && "h-0 min-h-0 flex-1")}>
-      <div className="shrink-0 overflow-hidden">
+      <ModelsTableHeader>
         <div ref={headerRef} className={cn(grid, minWidth, "border-b border-border bg-card")}>
           {selection ? (
             <div className="flex h-12 items-center justify-center">
@@ -204,7 +205,7 @@ export function ModelsTableDesktop({
           />
           <div className="h-12" />
         </div>
-      </div>
+      </ModelsTableHeader>
       <DesktopScroller
         scrollable={scrollable}
         layout={layout}

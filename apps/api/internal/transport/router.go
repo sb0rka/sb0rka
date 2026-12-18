@@ -116,6 +116,7 @@ func (s *Server) BuildCommonHandler() *http.Handler {
 
 	// Telemetry
 	mux.Handle("GET /projects/{project_id}/resources/{resource_id}/observability/metrics/timeseries", authOnly(s.telemetry.GetResourceMetricTimeseries))
+	mux.Handle("GET /projects/{project_id}/telemetry/{report}", authOnly(s.telemetry.GetProjectReport))
 
 	// Secrets
 	mux.Handle("POST /projects/{project_id}/secret", authOrAgent(anyOfScopes{coreauth.ScopeSecretsCreate}, true, s.secrets.CreateSecret))

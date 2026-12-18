@@ -11,13 +11,14 @@ import (
 	_ "github.com/sb0rka/sb0rka/apps/api/internal/openapi"
 	"github.com/sb0rka/sb0rka/apps/api/internal/service"
 	"github.com/sb0rka/sb0rka/apps/api/internal/store"
-	"github.com/sb0rka/sb0rka/apps/api/internal/telemetry"
+	"github.com/sb0rka/sb0rka/apps/api/internal/telemetry/prometheus"
 	"github.com/sb0rka/sb0rka/apps/api/internal/transport"
 	"github.com/sb0rka/sb0rka/apps/api/pkg/account"
 	"github.com/sb0rka/sb0rka/apps/api/pkg/membership"
 	"github.com/sb0rka/sb0rka/apps/api/pkg/quota"
 	"github.com/sb0rka/sb0rka/apps/api/pkg/route"
 	"github.com/sb0rka/sb0rka/apps/api/pkg/secret"
+	"github.com/sb0rka/sb0rka/apps/api/pkg/telemetry"
 	"github.com/sb0rka/sb0rka/packages/contract"
 	"github.com/sb0rka/sb0rka/packages/core/buildinfo"
 	coretransport "github.com/sb0rka/sb0rka/packages/core/transport"
@@ -77,7 +78,7 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	log.Info("platform database connection established successfully")
 
-	telemetryAdapter, err := telemetry.NewPrometheusInfraAdapter(platformDatabase, telemetry.AdapterConfig{
+	telemetryAdapter, err := prometheus.NewPrometheusInfraAdapter(platformDatabase, prometheus.AdapterConfig{
 		PrometheusURI:          cfg.Server.Telemetry.PrometheusURI,
 		PrometheusQueryTimeout: cfg.Server.Telemetry.PrometheusQueryTimeout,
 		PrometheusUsername:     cfg.Server.Telemetry.PrometheusUsername,
@@ -87,7 +88,7 @@ func (a *App) Run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("failed to initialize telemetry adapter: %w", err)
 	}
-	telemetryService := telemetry.NewService(platformDatabase, telemetryAdapter)
+	telemetryService := prometheus.NewService(platformDatabase, telemetryAdapter)
 
 	secretKeyResolver, err := service.NewTinkKeysetResolverFromJSON(
 		cfg.Server.AuthConfig.SecretKeyRef,
@@ -122,6 +123,12 @@ func (a *App) Run(ctx context.Context) error {
 		secretHook = a.opts.SecretHookFactory(repo)
 	}
 
+	telemetryHook := telemetry.Noop()
+	if a.opts.TelemetryRepositoryFactory != nil && a.opts.TelemetryHookFactory != nil {
+		repo := a.opts.TelemetryRepositoryFactory(platformDatabase.PgxPool())
+		telemetryHook = a.opts.TelemetryHookFactory(repo)
+	}
+
 	var additionalRoutes []route.Route
 	// Extension handlers live outside this module and cannot import internal/authz.
 	// They share this audited authorizer through callbacks for fixed actions.
@@ -144,11 +151,12 @@ func (a *App) Run(ctx context.Context) error {
 		PlatformDatabase: platformDatabase,
 		Authorizer:       authorizer,
 		SecretCrypto:     secretCrypto,
-		Telemetry:        telemetryService,
+		Prometheus:       telemetryService,
 		AccountHook:      accountHook,
 		QuotaHook:        quotaHook,
 		MembershipHook:   membershipHook,
 		SecretHook:       secretHook,
+		TelemetryHook:    telemetryHook,
 		AdditionalRoutes: additionalRoutes,
 		DefaultPlans:     a.opts.DefaultPlans.WithDefaults(),
 		Cfg:              cfg.Server,

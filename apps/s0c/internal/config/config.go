@@ -14,8 +14,9 @@ const (
 
 // Config holds CLI defaults stored next to the auth file (~/.s0c/config.json).
 type Config struct {
-	DatabaseID string `json:"database_id,omitempty"`
-	ProjectID  string `json:"project_id,omitempty"`
+	DatabaseID     string `json:"database_id,omitempty"`
+	OrganizationID string `json:"organization_id,omitempty"`
+	ProjectID      string `json:"project_id,omitempty"`
 }
 
 func ConfigDir() (string, error) {
@@ -33,6 +34,17 @@ func Path() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, configFileName), nil
+}
+
+func Unset() error {
+	path, err := Path()
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("remove config: %w", err)
+	}
+	return nil
 }
 
 func Load() (Config, error) {

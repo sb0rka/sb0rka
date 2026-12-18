@@ -1,24 +1,37 @@
 ---
-title: "Projects organization"
-description: "Projects are the top-level namespace in Sb0rka. Every database and secret lives inside a project, isolated from resources in your other projects."
+title: "Projects"
+description: "A project is a top-level namespace in Sb0rka. Its databases, secrets, and micro-VMs are isolated from resources in other projects."
 ---
 
-A project is the root container for all your work on Sb0rka. When you provision a database or store a secret, you do so inside a specific project. Projects are scoped to environment, so resources in one project are never visible or accessible from another project.
-
-Every database and secret you create is associated with exactly one project via its `project_id`. Resources from one project cannot be referenced or accessed from another project. You can create multiple projects to separate environments (for example, production and staging), teams, or applications.
+In Sb0rka, you create databases, micro-VMs, and secrets such as LLM gateway keys within a project. Each project's resources are isolated from those in other projects. You can create separate projects for different environments, teams, or applications.
 
 ## Project fields
 
-| Field         | Type           | Description                                           |
-| ------------- | -------------- | ----------------------------------------------------- |
-| `id`          | hex-string     | Unique identifier for the project.                    |
-| `user_id`     | string (UUID)  | The ID of the user who owns the project.              |
-| `name`        | string         | Human-readable name.                                  |
-| `description` | string \| null | Optional description for the project.                 |
-| `is_active`   | boolean        | Whether the project is active or queued for deletion. |
-| `created_at`  | timestamp      | When the project was created.                         |
-| `updated_at`  | timestamp      | When the project was last updated.                    |
+| Field                | Type           | Description |
+| -------------------- | -------------- | ----------- |
+| `public_id`          | hex-string     | Public ID (10 lowercase hexadecimal characters). Use it in API request paths. |
+| `id`                 | UUID           | Internal ID. |
+| `owner_subject_id`   | UUID           | ID of the user or organization that owns the project. |
+| `billing_subject_id` | UUID           | ID of the account whose limits apply. For an organization project, this is the organization owner's account. |
+| `plan_id`            | UUID           | The project's plan. |
+| `name`               | string         | Project name. Must be unique for a given `owner_subject_id`. |
+| `description`        | string \| null | Description. |
+| `is_active`          | boolean        | Whether the project is active. |
+| `created_at`         | timestamp      | Creation time. |
+| `updated_at`         | timestamp      | Last update time. |
 
-## Project limits
+## Organization projects
 
-Your plan controls how many projects you can create at a time. If you reach the `project_limit` on your plan, the API returns a `403 Forbidden` response when you attempt to create a new project. Upgrade your plan to increase this limit or initiate deletion process.
+To create a project owned by an organization, pass the organization's ID as `owner_subject_id`. Only an owner of the organization can create the project. Sb0rka sets `billing_subject_id` to that owner's account ID. The organization owns the project without being listed as a project member.
+
+You can add only existing organization members to the project. When you add a member, assign them the `owner`, `admin`, `editor`, or `viewer` role. Their role determines what they can do with the project's resources.
+
+`POST /projects/{project_id}/members`
+
+```json
+{ "subject_id": "<uuid>", "role": "editor" }
+```
+
+## Limits
+
+The `projects.count` quota in the plan for the account identified by `billing_subject_id` limits how many projects that account can have. The project's plan (`plan_id`) sets per-project resource limits, including `dbis.count` and `secrets.count`. The account quotas `total.dbis.count` and `total.secrets.count` cap the total number of databases and secrets across all projects on the account.

@@ -2,7 +2,13 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/sb0rka/sb0rka/apps/s0c/internal/app"
 
 	"github.com/spf13/cobra"
 )
@@ -25,9 +31,15 @@ func NewCmdRoot() *cobra.Command {
 	}
 
 	cmd.AddCommand(
-		NewCmdAuth(),
+		NewCmdLogin(),
+		NewCmdLogout(),
 		NewCmdConfig(),
-		NewCmdAPI(),
+		NewCmdDatabases(),
+		NewCmdLLM(),
+		NewCmdOrganizations(),
+		NewCmdPlan(),
+		NewCmdProjects(),
+		NewCmdSecrets(),
 		NewCmdPsql(),
 		NewCmdVersion(),
 	)
@@ -36,5 +48,27 @@ func NewCmdRoot() *cobra.Command {
 }
 
 func RunCmd(ctx context.Context) error {
-	return NewCmdRoot().ExecuteContext(ctx)
+	cmd, err := NewCmdRoot().ExecuteContextC(ctx)
+	var response *app.HTTPError
+	if !errors.As(err, &response) || response.StatusCode < http.StatusBadRequest || response.StatusCode >= http.StatusInternalServerError {
+		return err
+	}
+	body := json.RawMessage(response.Body)
+	if !json.Valid(body) {
+		message := strings.TrimSpace(string(body))
+		if message == "" {
+			message = http.StatusText(response.StatusCode)
+		}
+		body, err = json.Marshal(struct {
+			Status int    `json:"status"`
+			Error  string `json:"error"`
+		}{response.StatusCode, message})
+		if err != nil {
+			return err
+		}
+	}
+	if writeErr := printJSON(cmd, body); writeErr != nil {
+		return writeErr
+	}
+	return &ExitCodeError{Code: 1}
 }

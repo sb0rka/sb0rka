@@ -1,47 +1,81 @@
 ---
-title: "Encrypted secrets storage"
-description: "Secrets store sensitive values like API keys and passwords, encrypted at rest in your project. Only the reveal endpoint returns a plaintext secret value."
+title: "Encrypted secret storage"
+description: "Store sensitive project data as encrypted, versioned secrets. An llm_key secret holds an API key for the LLM API Gateway."
 ---
 
-Secrets are encrypted key-value pairs scoped to a project. You use them to store sensitive configuration—API keys, tokens, environment variables, database passwords—alongside your other resources without exposing values in list responses or logs. Sb0rka encrypts every secret value before writing it to storage and only decrypts it when you explicitly call the **reveal** endpoint.
+Use project secrets to store API keys, tokens, environment variables, and database passwords. Sb0rka encrypts each value when you save it and stores it in its own version.
 
 <Note>
-  The secret value itself is **never** included in list or create responses. Only the `revealed_at` timestamp tells you when the value was last accessed. To read the actual value, call the reveal endpoint.
+
+You can retrieve a secret's plaintext value only through `reveal`. Responses to create and list requests, as well as secret metadata, omit the value.
+
 </Note>
 
 ## Secret fields
 
-| Field         | Type              | Description                                                                           |
-| ------------- | ----------------- | ------------------------------------------------------------------------------------- |
-| `public_id`   | hex-string        | Public identifier for the secret (12 lowercase hex characters). API paths use this value. |
-| `name`        | string            | A descriptive name for the secret (for example, `LLM_API_KEY`).                       |
-| `description` | string \| null    | Optional description of what the secret is used for.                                  |
-| `revealed_at` | timestamp \| null | The last time the secret value was revealed. `null` if the value has never been read. |
+| Field                | Type           | Description                                                                                                        |
+| -------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `public_id`          | hex-string     | Public resource ID (12 lowercase hexadecimal characters). Use it in place of `{resource_id}` in API request URLs. |
+| `name`               | string         | Secret name.                                                                                                       |
+| `description`        | string \| null | Optional description.                                                                                              |
+| `current_version_no` | integer        | Number of the current version. A `reveal` request without a version number returns this version's value.            |
+
+## Versions
+
+When you create a secret, Sb0rka saves its first value as version `1`. To update the value, create a new version.
+
+`POST /projects/{project_id}/resources/{resource_id}/secret/versions`
+
+```json
+{ "secret_value": "..." }
+```
+
+Sb0rka assigns the new version the number `current_version_no + 1` and makes it the current version.
+
+| Method | Path                                                                                 | What it does                                      |
+| ------ | ------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| GET    | `/projects/{project_id}/resources/{resource_id}/secret/versions`                     | Lists versions.                                   |
+| GET    | `/projects/{project_id}/resources/{resource_id}/secret/versions/{version_no}`        | Returns version metadata without the secret value. |
+| POST   | `/projects/{project_id}/resources/{resource_id}/secret/versions/{version_no}/disable` | Sets the version's `state` to `disabled`.         |
+
+An active version has its `state` set to `active`.
 
 ## Revealing a secret
 
-To retrieve the plaintext value, send a request to the reveal endpoint for the secret's `public_id`:
+To retrieve the current version's plaintext value, replace `{resource_id}` with the secret's `public_id` in this request.
+
+`POST /projects/{project_id}/resources/{resource_id}/secret/reveal`
+
+To retrieve a specific version, substitute its number for `{version_no}`. This works for disabled versions as well.
+
+`POST /projects/{project_id}/resources/{resource_id}/secret/versions/{version_no}/reveal`
 
 ```json
 {
-  "secret_value": "sk_live_abc123..."
+  "version_no": 1,
+  "payload_kind": "text",
+  "value": "sk_live_abc123..."
 }
 ```
 
-Calling the reveal endpoint also updates `revealed_at` to the current timestamp, giving you an audit trail of when values were last read.
+## Keys for model access
+
+A secret with `purpose` set to `llm_key` holds an API key for accessing models through the LLM API Gateway. Send it as `Authorization: Bearer <key>` in gateway requests. Sb0rka generates the key on the server when you create the secret and again for every new version. It ignores `secret_value` in requests to create the secret.
 
 ## System secrets
 
-Sb0rka creates some secrets automatically on your behalf. When you provision a database, the platform generates a password and stores it as a secret named `DATABASE_<public_id>_PASSWORD`. These system-managed secrets:
+Sb0rka creates some secrets on your behalf. For example, when you create a database, Sb0rka generates a password and saves it as a system secret named `DATABASE_<public_id>_PASSWORD`.
 
-- Are created with a descriptive name and description linking them to their database.
-- Are tagged with `database_resource_id = <resource_id>` (a system tag) to tie the secret to its database.
-- Can be revealed and used exactly like any other secret.
+- The secret's name and description identify the database it belongs to.
+- The system tag `database_resource_id = <resource_id>` links the secret to its database.
+- You can retrieve and use its value just like any other secret value.
 
 <Warning>
-  System secrets prefixed with DATABASE_ are bound to specific database resources and cannot be deleted or renamed.
+
+System secrets with the `DATABASE_` prefix are tied to their databases. You can't delete or rename them.
+
 </Warning>
 
 ## Secret limits
 
-Your plan's `secret_limit` controls the total number of secrets you can store across all projects. Creating a secret when you have already reached the limit will return an error. Upgrade your plan or remove unused secrets to free up capacity.
+Your plan's `secret_limit` sets the total number of secrets you can store across all your projects. Once you reach the limit, attempts to create a secret fail. To create another, delete an unused secret or switch to a plan with a higher limit.

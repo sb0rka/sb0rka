@@ -59,7 +59,7 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request, callerID uui
 
 // InitializeAccount godoc
 // @Summary  Инициализировать аккаунт
-// @Description Назначает план аккаунта по умолчанию. Повторный вызов сохраняет существующий план; перед созданием проекта инициализация обязательна.
+// @Description Назначает план аккаунта по умолчанию. Повторный вызов сохраняет существующий план, перед созданием проекта инициализация обязательна.
 // @Tags     iam
 // @Success  204
 // @Failure  401  {string}  string

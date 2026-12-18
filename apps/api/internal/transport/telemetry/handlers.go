@@ -7,8 +7,9 @@ import (
 	"strings"
 
 	"github.com/sb0rka/sb0rka/apps/api/internal/authz"
-	tel "github.com/sb0rka/sb0rka/apps/api/internal/telemetry"
+	tel "github.com/sb0rka/sb0rka/apps/api/internal/telemetry/prometheus"
 	"github.com/sb0rka/sb0rka/apps/api/internal/transport/runtime"
+	"github.com/sb0rka/sb0rka/apps/api/pkg/telemetry"
 	"github.com/sb0rka/sb0rka/packages/contract"
 	"github.com/sb0rka/sb0rka/packages/core/transport/authctx"
 
@@ -16,11 +17,21 @@ import (
 )
 
 type Handler struct {
-	deps runtime.Dependencies
+	deps    runtime.Dependencies
+	reports map[string]telemetry.ProjectReport
 }
 
 func NewHandler(deps runtime.Dependencies) *Handler {
-	return &Handler{deps: deps}
+	h := &Handler{deps: deps, reports: projectReports(deps.TelemetryHook)}
+	if h.reports == nil {
+		h.reports = map[string]telemetry.ProjectReport{}
+	}
+	h.reports["resources"] = telemetry.ProjectReport{
+		Name:    "resources",
+		MaxDays: 366,
+		Query:   h.resourceActivity,
+	}
+	return h
 }
 
 func parseSubjectID(r *http.Request) (uuid.UUID, bool) {
@@ -100,7 +111,7 @@ func (h *Handler) GetResourceMetricTimeseries(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	timeseries, err := h.deps.Telemetry.QueryResourceTimeseries(r.Context(), tel.QueryRequest{
+	timeseries, err := h.deps.Prometheus.QueryResourceTimeseries(r.Context(), tel.QueryRequest{
 		SubjectID:        subjectID,
 		ProjectID:        projectID,
 		ResourcePublicID: resourcePublicID,

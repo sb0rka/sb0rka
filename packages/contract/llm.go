@@ -53,3 +53,35 @@ type LLMModelPricingResponse struct {
 type LLMModelListResponse struct {
 	Models []LLMModelResponse `json:"models"`
 }
+
+type LLMGatewayResponse struct {
+	BaseURL string `json:"base_url"`
+}
+
+// LLMUsageResponse is the token usage of a project grouped by model.
+type LLMUsageResponse struct {
+	From   string                  `json:"from" format:"date"`
+	To     string                  `json:"to" format:"date"`
+	Models []LLMModelUsageResponse `json:"models"`
+}
+
+type LLMModelUsageResponse struct {
+	ModelID string                `json:"model_id" format:"uuid"`
+	Slug    string                `json:"slug"`
+	Name    string                `json:"name"`
+	Total   LLMUsageCounts        `json:"total"`
+	Days    []LLMDayUsageResponse `json:"days"`
+}
+
+type LLMDayUsageResponse struct {
+	Date string `json:"date" format:"date"`
+	LLMUsageCounts
+}
+
+type LLMUsageCounts struct {
+	RequestCount int64 `json:"request_count" format:"int64"`
+	InputTokens  int64 `json:"input_tokens" format:"int64"`
+	CachedTokens int64 `json:"cached_tokens" format:"int64"`
+	OutputTokens int64 `json:"output_tokens" format:"int64"`
+	TotalTokens  int64 `json:"total_tokens" format:"int64"`
+}

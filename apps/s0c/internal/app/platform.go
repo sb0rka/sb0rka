@@ -1,69 +1,38 @@
 package app
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/sb0rka/sb0rka/apps/s0c/internal/auth"
 	"github.com/sb0rka/sb0rka/apps/s0c/internal/client"
 	"github.com/sb0rka/sb0rka/packages/contract"
-	"golang.org/x/term"
 )
 
+type HTTPError = client.HTTPError
+
+var ErrNoCredentials = auth.ErrNoCredentials
+
 type PlatformService struct {
-	getenv            func(string) string
-	version           string
-	newClient         func(baseURL string, userAgent string, opts ...client.ClientOption) *client.Client
-	promptCredentials func() (string, string, error)
+	getenv    func(string) string
+	version   string
+	newClient func(baseURL string, userAgent string, opts ...client.ClientOption) *client.Client
 }
 
 func NewPlatformService(version string) *PlatformService {
 	return &PlatformService{
-		getenv:            nil,
-		version:           version,
-		newClient:         client.NewClient,
-		promptCredentials: promptLoginCredentials,
+		getenv:    nil,
+		version:   version,
+		newClient: client.NewClient,
 	}
 }
 
-func (s *PlatformService) GetUserPlan(ctx context.Context) (contract.PlanResponse, error) {
-	return runAuthorized(s, ctx, func(ctx context.Context, apiClient *client.Client, bearer string) (contract.PlanResponse, error) {
-		payload, err := client.GetUserPlan(ctx, apiClient, bearer)
-		if err != nil {
-			return contract.PlanResponse{}, fmt.Errorf("get plan: %w", err)
-		}
-		return payload, nil
-	})
-}
-
-func (s *PlatformService) ListProjects(ctx context.Context) (contract.ProjectListResponse, error) {
-	return runAuthorized(s, ctx, func(ctx context.Context, apiClient *client.Client, bearer string) (contract.ProjectListResponse, error) {
-		payload, err := client.ListProjects(ctx, apiClient, bearer)
-		if err != nil {
-			return contract.ProjectListResponse{}, fmt.Errorf("list projects: %w", err)
-		}
-		return payload, nil
-	})
-}
-
-func (s *PlatformService) CreateProject(ctx context.Context, name string, description string) (contract.ProjectResponse, error) {
-	return runAuthorized(s, ctx, func(ctx context.Context, apiClient *client.Client, bearer string) (contract.ProjectResponse, error) {
-		payload, err := client.CreateProject(ctx, apiClient, bearer, name, description)
-		if err != nil {
-			return contract.ProjectResponse{}, fmt.Errorf("create project: %w", err)
-		}
-		return payload, nil
-	})
-}
-
 func (s *PlatformService) GetProject(ctx context.Context, projectID string) (contract.ProjectResponse, error) {
-	return runAuthorized(s, ctx, func(ctx context.Context, apiClient *client.Client, bearer string) (contract.ProjectResponse, error) {
-		payload, err := client.GetProject(ctx, apiClient, bearer, projectID)
+	return runAuthorized(s, ctx, func(ctx context.Context, c *client.Client, bearer string) (contract.ProjectResponse, error) {
+		var payload contract.ProjectResponse
+		err := c.DoJSON(ctx, http.MethodGet, Path(RouteProject, PathArgs{ID: projectID}), bearer, nil, &payload)
 		if err != nil {
 			return contract.ProjectResponse{}, fmt.Errorf("get project: %w", err)
 		}
@@ -71,19 +40,10 @@ func (s *PlatformService) GetProject(ctx context.Context, projectID string) (con
 	})
 }
 
-func (s *PlatformService) ListDatabases(ctx context.Context, projectID string) (contract.DBInstanceListResponse, error) {
-	return runAuthorized(s, ctx, func(ctx context.Context, apiClient *client.Client, bearer string) (contract.DBInstanceListResponse, error) {
-		payload, err := client.ListDatabases(ctx, apiClient, bearer, projectID)
-		if err != nil {
-			return contract.DBInstanceListResponse{}, fmt.Errorf("list databases: %w", err)
-		}
-		return payload, nil
-	})
-}
-
 func (s *PlatformService) GetDatabase(ctx context.Context, projectID string, databaseID string) (contract.DBInstanceResponse, error) {
-	return runAuthorized(s, ctx, func(ctx context.Context, apiClient *client.Client, bearer string) (contract.DBInstanceResponse, error) {
-		payload, err := client.GetDatabase(ctx, apiClient, bearer, projectID, databaseID)
+	return runAuthorized(s, ctx, func(ctx context.Context, c *client.Client, bearer string) (contract.DBInstanceResponse, error) {
+		var payload contract.DBInstanceResponse
+		err := c.DoJSON(ctx, http.MethodGet, Path(RouteDatabaseGet, PathArgs{Project: projectID, ID: databaseID}), bearer, nil, &payload)
 		if err != nil {
 			return contract.DBInstanceResponse{}, fmt.Errorf("get database: %w", err)
 		}
@@ -91,19 +51,9 @@ func (s *PlatformService) GetDatabase(ctx context.Context, projectID string, dat
 	})
 }
 
-func (s *PlatformService) CreateDatabase(ctx context.Context, projectID string, name string, description string) (contract.DatabaseWithSecretResponse, error) {
-	return runAuthorized(s, ctx, func(ctx context.Context, apiClient *client.Client, bearer string) (contract.DatabaseWithSecretResponse, error) {
-		payload, err := client.CreateDatabase(ctx, apiClient, bearer, projectID, name, description)
-		if err != nil {
-			return contract.DatabaseWithSecretResponse{}, fmt.Errorf("create database: %w", err)
-		}
-		return payload, nil
-	})
-}
-
 func (s *PlatformService) GetDatabaseURI(ctx context.Context, projectID string, databaseID string) (string, error) {
-	return runAuthorized(s, ctx, func(ctx context.Context, apiClient *client.Client, bearer string) (string, error) {
-		uri, err := client.GetDatabaseURI(ctx, apiClient, bearer, projectID, databaseID)
+	return runAuthorized(s, ctx, func(ctx context.Context, c *client.Client, bearer string) (string, error) {
+		uri, err := c.DoText(ctx, http.MethodPost, Path(RouteDatabaseURI, PathArgs{Project: projectID, ID: databaseID}), bearer)
 		if err != nil {
 			return "", fmt.Errorf("get database URI: %w", err)
 		}
@@ -114,107 +64,64 @@ func (s *PlatformService) GetDatabaseURI(ctx context.Context, projectID string, 
 func runAuthorized[T any](
 	s *PlatformService,
 	ctx context.Context,
-	do func(ctx context.Context, apiClient *client.Client, bearer string) (T, error),
+	do func(ctx context.Context, c *client.Client, bearer string) (T, error),
 ) (T, error) {
-	var zero T
-
-	apiBaseURL, authBaseURL := ResolveBaseURLs(s.getenv)
-	refreshCookieName := ResolveRefreshTokenCookieName(s.getenv)
-
-	userAgent := fmt.Sprintf("s0c/%s", s.version)
-	apiClient := s.newClient(apiBaseURL, userAgent)
-	authClient := s.newClient(authBaseURL, userAgent, client.WithRefreshTokenCookieName(refreshCookieName))
-
-	bearer, err := getOrLoginAccessToken(ctx, s, authClient)
-	if err != nil {
-		return zero, err
-	}
-
-	v, err := do(ctx, apiClient, bearer)
-	if err != nil {
-		var httpErr *client.HTTPError
-		if errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusUnauthorized {
-			bearer, refreshErr := auth.ForceRefreshAccessToken(ctx, authClient)
-			if refreshErr != nil {
-				return zero, refreshErr
-			}
-			v, err = do(ctx, apiClient, bearer)
-		}
-	}
-	if err != nil {
-		return zero, err
-	}
-
-	return v, nil
+	var result T
+	err := s.withClient(ctx, Platform, func(ctx context.Context, c *client.Client, bearer string) error {
+		var err error
+		result, err = do(ctx, c, bearer)
+		return err
+	})
+	return result, err
 }
 
-func getOrLoginAccessToken(ctx context.Context, s *PlatformService, authClient *client.Client) (string, error) {
-	bearer, err := auth.GetValidAccessToken(ctx, authClient)
-	if err == nil {
-		return bearer, nil
-	}
-	if !errors.Is(err, auth.ErrAuthNotConfigured) && !errors.Is(err, auth.ErrRefreshTokenMissing) {
-		return "", err
-	}
+type Endpoint int
 
-	usernameOrEmail, password, promptErr := s.promptCredentials()
-	if promptErr != nil {
-		return "", promptErr
-	}
+const (
+	Platform Endpoint = iota
+	Identity
+	Public
+)
 
-	accessToken, refreshToken, expiresAt, loginErr := authClient.Login(ctx, usernameOrEmail, password)
-	if loginErr != nil {
-		return "", fmt.Errorf("login failed: %w", loginErr)
-	}
-
-	state := auth.AuthState{
-		RefreshToken: refreshToken,
-		AccessToken:  accessToken,
-	}
-	if expiresAt != nil && !expiresAt.IsZero() {
-		normalized := expiresAt.UTC()
-		state.AccessTokenExpiresAt = &normalized
-	}
-	if err := auth.SaveState(state); err != nil {
-		return "", fmt.Errorf("save auth state: %w", err)
-	}
-
-	return accessToken, nil
+func (s *PlatformService) Request(ctx context.Context, endpoint Endpoint, method, path string, body, out any) error {
+	return s.withClient(ctx, endpoint, func(ctx context.Context, c *client.Client, bearer string) error {
+		return c.DoJSON(ctx, method, path, bearer, body, out)
+	})
 }
 
-func promptLoginCredentials() (string, string, error) {
-	if !term.IsTerminal(int(os.Stdin.Fd())) {
-		return "", "", fmt.Errorf("auth is not configured, run 's0c auth login' in an interactive terminal")
+func (s *PlatformService) withClient(ctx context.Context, endpoint Endpoint, do func(context.Context, *client.Client, string) error) error {
+	apiURL, authURL := ResolveBaseURLs(s.getenv)
+	userAgent := "s0c/" + s.version
+	if endpoint == Public {
+		return do(ctx, s.newClient(apiURL, userAgent), "")
+	}
+	authClient := s.newClient(authURL, userAgent, client.WithRefreshTokenCookieName(ResolveRefreshTokenCookieName(s.getenv)))
+	var target *client.Client
+	switch endpoint {
+	case Platform:
+		target = s.newClient(apiURL, userAgent)
+	case Identity:
+		target = authClient
+	default:
+		return fmt.Errorf("unknown API endpoint %d", endpoint)
 	}
 
-	_, err := fmt.Fprint(os.Stderr, "Username or email: ")
+	store, err := auth.NewStore(auth.Origins{Auth: authURL, API: apiURL})
 	if err != nil {
-		return "", "", err
+		return err
 	}
-	reader := bufio.NewReader(os.Stdin)
-	usernameOrEmailRaw, err := reader.ReadString('\n')
+	access, err := store.Token(ctx, authClient, auth.Access{})
 	if err != nil {
-		return "", "", fmt.Errorf("read username or email: %w", err)
+		return err
 	}
-	usernameOrEmail := strings.TrimSpace(usernameOrEmailRaw)
-	if usernameOrEmail == "" {
-		return "", "", fmt.Errorf("username or email cannot be empty")
+	err = do(ctx, target, access.Value)
+	var httpErr *client.HTTPError
+	if !errors.As(err, &httpErr) || httpErr.StatusCode != http.StatusUnauthorized {
+		return err
 	}
-
-	_, err = fmt.Fprint(os.Stderr, "Password: ")
+	access, err = store.Token(ctx, authClient, access)
 	if err != nil {
-		return "", "", err
+		return err
 	}
-	passwordBytes, err := term.ReadPassword(int(os.Stdin.Fd()))
-	if err != nil {
-		return "", "", fmt.Errorf("read password: %w", err)
-	}
-	_, _ = fmt.Fprintln(os.Stderr)
-
-	password := strings.TrimSpace(string(passwordBytes))
-	if password == "" {
-		return "", "", fmt.Errorf("password cannot be empty")
-	}
-
-	return usernameOrEmail, password, nil
+	return do(ctx, target, access.Value)
 }

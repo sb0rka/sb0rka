@@ -9,13 +9,30 @@ import (
 )
 
 func NewCmdConfig() *cobra.Command {
+	cmd := commandGroup("config", "Manage local project, database, and organization defaults")
+	cmd.AddCommand(newCmdConfigSet(), &cobra.Command{
+		Use:   "unset",
+		Short: "Remove all local config defaults",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := config.Unset(); err != nil {
+				return err
+			}
+			_, err := fmt.Fprintln(cmd.OutOrStdout(), "Local defaults cleared.")
+			return err
+		},
+	})
+	return cmd
+}
+
+func newCmdConfigSet() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "config",
+		Use:   "set",
 		Short: "Save defaults in local config",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !cmd.Flags().Changed("project-id") && !cmd.Flags().Changed("database-id") {
-				return fmt.Errorf("provide at least one of --project-id or --database-id")
+			if !cmd.Flags().Changed("project-id") && !cmd.Flags().Changed("dbi-id") && !cmd.Flags().Changed("organization-id") {
+				return fmt.Errorf("provide at least one of --project-id, --dbi-id, or --organization-id")
 			}
 
 			cfg, err := config.Load()
@@ -29,8 +46,14 @@ func NewCmdConfig() *cobra.Command {
 					return err
 				}
 			}
-			if cmd.Flags().Changed("database-id") {
-				cfg.DatabaseID, err = cmd.Flags().GetString("database-id")
+			if cmd.Flags().Changed("dbi-id") {
+				cfg.DatabaseID, err = cmd.Flags().GetString("dbi-id")
+				if err != nil {
+					return err
+				}
+			}
+			if cmd.Flags().Changed("organization-id") {
+				cfg.OrganizationID, err = cmd.Flags().GetString("organization-id")
 				if err != nil {
 					return err
 				}
@@ -50,7 +73,8 @@ func NewCmdConfig() *cobra.Command {
 	}
 
 	cmd.Flags().StringP("project-id", "p", "", "Default project ID")
-	cmd.Flags().StringP("database-id", "d", "", "Default database resource ID")
+	cmd.Flags().StringP("dbi-id", "d", "", "Default database resource ID")
+	cmd.Flags().StringP("organization-id", "o", "", "Default organization UUID")
 
 	return cmd
 }

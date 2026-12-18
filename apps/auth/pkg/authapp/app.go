@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/sb0rka/sb0rka/apps/auth/internal/captcha"
 	"github.com/sb0rka/sb0rka/apps/auth/internal/config"
 	"github.com/sb0rka/sb0rka/apps/auth/internal/domain/model"
 	"github.com/sb0rka/sb0rka/apps/auth/internal/logger"
@@ -61,6 +62,13 @@ func (a *App) Run(ctx context.Context) error {
 		return fmt.Errorf("failed to test database connection: %w", err)
 	}
 	log.Info("database connection established successfully")
+
+	// Used oidcaccess.Noop() with both factories unset. An incomplete pair fails startup
+	// so a misconfigured extension cannot silently bypass integration quotas.
+	oidcAccessHook, err := a.opts.buildOIDCAccessHook(database.PgxPool())
+	if err != nil {
+		return err
+	}
 
 	inviteHook := invite.Noop()
 	if a.opts.InviteRepositoryFactory != nil && a.opts.InviteHookFactory != nil {
@@ -120,11 +128,17 @@ func (a *App) Run(ctx context.Context) error {
 		}
 	}
 
+	var verifier *captcha.Client
+	if cfg.Captcha.Enabled {
+		verifier = captcha.New(cfg.Captcha)
+	}
 	newSrv := transport.NewServer(transport.Dependencies{
+		Captcha:              verifier,
 		Database:             database,
 		Cfg:                  cfg.Server,
 		Log:                  log,
 		InviteHook:           inviteHook,
+		OIDCAccessHook:       oidcAccessHook,
 		VerificationHook:     verificationHook,
 		TrustEmailOnRegister: trustEmailOnRegister,
 		AdditionalRoutes:     additionalRoutes,
