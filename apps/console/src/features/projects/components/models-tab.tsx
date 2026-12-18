@@ -257,11 +257,9 @@ export function ModelsTab({ projectId }: { projectId: string }) {
       value="models"
       className={cn(
         "mx-auto flex w-full min-w-0 max-w-[1280px] flex-col gap-6 data-[state=inactive]:hidden",
-        // 11rem cleared the header and the tab pill. The extra 3.25rem is how
-        // far the action bar hangs into that box; max(safe-area, 0.75rem)
-        // matches the pill's bottom offset.
+        // Reserve 6.25rem for bottom navigation and 3.25rem for the action bar.
         !keyId &&
-          "h-[calc(100dvh-14.25rem-env(safe-area-inset-top,0px)-max(env(safe-area-inset-bottom),0.75rem))] min-h-0 overflow-hidden md:h-[calc(100dvh-7.25rem)]",
+          "h-[calc(100dvh-var(--mobile-content-top)-9.5rem-max(env(safe-area-inset-bottom),0.75rem))] min-h-0 overflow-hidden md:h-[calc(100dvh-7.25rem)]",
       )}
     >
       {keyId ? (

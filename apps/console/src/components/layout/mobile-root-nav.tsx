@@ -355,16 +355,16 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
     <>
       <header
         data-toast-anchor
-        className="fixed inset-x-0 top-0 z-40 border-b border-border bg-[var(--mobile-chrome-bg)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top,0px)]"
+        className="fixed inset-x-0 top-0 z-40 bg-[var(--mobile-chrome-bg)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top,0px)] shadow-[inset_0_-1px_0_var(--border)]"
       >
-        <div className="flex h-[3.75rem] items-center justify-between gap-3">
+        <div className="flex h-[var(--mobile-header-height)] items-center justify-between gap-3">
           {title ? (
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <Link
                 to={organization ? organizationsRoute : "/projects"}
                 aria-label={t(organization ? "nav.organizations" : "nav.projects")}
                 className={cn(
-                  "flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                  "flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                   buttonPressClass,
                 )}
               >
@@ -375,7 +375,7 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
               </p>
             </div>
           ) : (
-            <Link to="/projects" className="flex min-w-0 items-center gap-2">
+            <Link to="/projects" className="flex h-11 min-w-0 items-center gap-2">
               <SborkaLogoMark />
               <SborkaLogoWordmarkText />
             </Link>
@@ -389,15 +389,15 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
                   ref={profileMenuTrigger}
                   variant="ghost"
                   size="icon"
-                  className="shrink-0 rounded-full hover:bg-transparent motion-reduce:transition-none motion-reduce:active:transform-none"
+                  className="size-11 shrink-0 rounded-full hover:bg-transparent motion-reduce:transition-none motion-reduce:active:transform-none"
                   aria-label={t("header.openProfileMenu")}
                 >
-                  <Menu className="size-4" aria-hidden />
+                  <Menu className="size-5" aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                sideOffset={19}
+                sideOffset={12}
                 collisionPadding={12}
                 className={cn(
                   "mobile-profile-menu w-64 min-w-0 overflow-y-auto overscroll-contain rounded-xl bg-popover text-popover-foreground shadow-xl",
