@@ -167,7 +167,10 @@ function SearchFieldInline({
         aria-label={labels.label}
         autoComplete="off"
         spellCheck={false}
-        className={cn("h-9 w-full pl-9 pr-10 shadow-none", inputClassName)}
+        className={cn(
+          "h-9 w-full pl-9 pr-10 shadow-none focus-visible:border-ring focus-visible:ring-0",
+          inputClassName,
+        )}
       />
       {query ? (
         <CloseButton
