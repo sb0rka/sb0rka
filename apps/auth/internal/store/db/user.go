@@ -136,6 +136,24 @@ func (p *PsqlDB) GetUser(ctx context.Context, userID, username, email string) (m
 	return user, nil
 }
 
+func (p *PsqlDB) SearchUserByID(ctx context.Context, userID uuid.UUID) (model.User, error) {
+	const query = `
+		SELECT id, username
+		FROM user_principals
+		WHERE id = $1
+	`
+
+	var user model.User
+	err := p.pool.QueryRow(ctx, query, userID).Scan(&user.ID, &user.Username)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.User{}, ErrUserNotFound
+		}
+		return model.User{}, err
+	}
+	return user, nil
+}
+
 func (p *PsqlDB) UpdateUser(ctx context.Context, userID uuid.UUID, username, email, phone string) (model.User, error) {
 	phoneNumber := 0
 	if strings.TrimSpace(phone) != "" {

@@ -287,6 +287,13 @@ definitions:
       username:
         type: string
     type: object
+  contract.UserSearchResponse:
+    properties:
+      id:
+        type: string
+      username:
+        type: string
+    type: object
 info:
   contact: {}
   description: Platform OIDC issuer, client registry policies, explicit delegation
@@ -458,6 +465,38 @@ paths:
           schema:
             type: string
       summary: Register a user
+  /identity/users/search:
+    get:
+      parameters:
+      - description: User UUID
+        in: query
+        name: user_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/contract.UserSearchResponse'
+        "400":
+          description: Bad Request
+          schema:
+            type: string
+        "401":
+          description: Unauthorized
+          schema:
+            type: string
+        "404":
+          description: Not Found
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: Find a user by id
+      tags:
+      - identity
   /oauth2/agents:
     post:
       consumes:

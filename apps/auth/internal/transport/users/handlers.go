@@ -167,6 +167,52 @@ func (h *Handler) verifyRegistrationCaptcha(w http.ResponseWriter, r *http.Reque
 	return false
 }
 
+// SearchUser godoc
+// @Summary Find a user by id
+// @Tags identity
+// @Produce json
+// @Param user_id query string true "User UUID"
+// @Success 200 {object} contract.UserSearchResponse
+// @Failure 400 {string} string
+// @Failure 401 {string} string
+// @Failure 404 {string} string
+// @Security BearerAuth
+// @Router /identity/users/search [get]
+func (h *Handler) SearchUser(w http.ResponseWriter, r *http.Request) {
+	if _, ok := authctx.RequireUserSubject(r.Context()); !ok {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	raw := strings.TrimSpace(r.URL.Query().Get("user_id"))
+	if raw == "" {
+		http.Error(w, "user_id is required", http.StatusBadRequest)
+		return
+	}
+	userID, err := uuid.Parse(raw)
+	if err != nil {
+		http.Error(w, "Invalid user_id", http.StatusBadRequest)
+		return
+	}
+
+	user, err := h.deps.Database.SearchUserByID(r.Context(), userID)
+	if err != nil {
+		if errors.Is(err, db.ErrUserNotFound) {
+			http.Error(w, "User not found", http.StatusNotFound)
+			return
+		}
+		h.deps.Log.Error("search_user_failed", "user_id", userID.String(), "error", err)
+		http.Error(w, "Failed to search user", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(contract.UserSearchResponse{
+		ID:       user.ID.String(),
+		Username: user.Username,
+	})
+}
+
 func (h *Handler) GetUser(w http.ResponseWriter, r *http.Request) {
 	subjectID, ok := authctx.RequireUserSubject(r.Context())
 	if !ok {

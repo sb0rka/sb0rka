@@ -33,6 +33,7 @@ Build: `go build -o bin/auth ./apps/auth/cmd/auth`. Local stack — `docker-comp
 | `GET /auth/subject` | Current subject from the token |
 | `GET /auth/sessions`, `DELETE /auth/sessions[/{id}]` | List/revoke sessions |
 | `GET/PATCH/DELETE /identity/users/current` | Current user profile |
+| `GET /identity/users/search?user_id=` | Look up a user by id; the response contains only id and username |
 | `GET/POST/PATCH /identity/organizations[...]` | Organizations |
 | `GET /.well-known/openid-configuration`, `GET /oauth2/jwks` | OIDC discovery/JWKS when the full OIDC configuration is present |
 | `GET /oauth2/authorize`, `POST /oauth2/token`, `POST /oauth2/revoke` | OIDC authorization code + PKCE, refresh rotation, and revoke for registered clients |
