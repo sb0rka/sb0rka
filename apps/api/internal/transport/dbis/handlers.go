@@ -74,6 +74,10 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request, callerID uui
 // @Security BearerAuth
 // @Router   /projects/{project_id}/dbi [post]
 func (h *Handler) CreateDBInstance(w http.ResponseWriter, r *http.Request) {
+	if true {
+		http.Error(w, "not implemented", http.StatusNotImplemented)
+		return
+	}
 	subjectID, ok := parseSubjectID(r)
 	if !ok {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
@@ -303,6 +307,10 @@ func (h *Handler) GetDBInstance(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Router   /projects/{project_id}/resources/{resource_id}/dbi [patch]
 func (h *Handler) UpdateDBInstance(w http.ResponseWriter, r *http.Request) {
+	if true {
+		http.Error(w, "not implemented", http.StatusNotImplemented)
+		return
+	}
 	subjectID, ok := parseSubjectID(r)
 	if !ok {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
@@ -381,6 +389,10 @@ func (h *Handler) UpdateDBInstance(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Router   /projects/{project_id}/resources/{resource_id}/dbi/state/start [post]
 func (h *Handler) StartDBInstance(w http.ResponseWriter, r *http.Request) {
+	if true {
+		http.Error(w, "not implemented", http.StatusNotImplemented)
+		return
+	}
 	h.setDBInstanceDesiredRuntimeState(w, r, authz.ActionDBStart, model.DBDesiredRuntimeStateRunning)
 }
 
@@ -397,6 +409,10 @@ func (h *Handler) StartDBInstance(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Router   /projects/{project_id}/resources/{resource_id}/dbi/state/stop [post]
 func (h *Handler) StopDBInstance(w http.ResponseWriter, r *http.Request) {
+	if true {
+		http.Error(w, "not implemented", http.StatusNotImplemented)
+		return
+	}
 	h.setDBInstanceDesiredRuntimeState(w, r, authz.ActionDBStop, model.DBDesiredRuntimeStateSuspended)
 }
 
@@ -512,6 +528,10 @@ func (h *Handler) GetDBInstanceConnection(w http.ResponseWriter, r *http.Request
 // @Security BearerAuth
 // @Router   /projects/{project_id}/resources/{resource_id}/dbi/uri/direct/reveal [post]
 func (h *Handler) RevealDBInstanceURI(w http.ResponseWriter, r *http.Request) {
+	if true {
+		http.Error(w, "not implemented", http.StatusNotImplemented)
+		return
+	}
 	subjectID, ok := parseSubjectID(r)
 	if !ok {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
@@ -592,6 +612,10 @@ func (h *Handler) RevealDBInstanceURI(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Router   /projects/{project_id}/resources/{resource_id}/dbi [delete]
 func (h *Handler) DeleteDBInstance(w http.ResponseWriter, r *http.Request) {
+	if true {
+		http.Error(w, "not implemented", http.StatusNotImplemented)
+		return
+	}
 	subjectID, ok := parseSubjectID(r)
 	if !ok {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
