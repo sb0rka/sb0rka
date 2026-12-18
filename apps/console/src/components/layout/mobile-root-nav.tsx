@@ -387,9 +387,9 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
               <DropdownMenuTrigger asChild>
                 <Button
                   ref={profileMenuTrigger}
-                  variant="outline"
+                  variant="ghost"
                   size="icon"
-                  className="shrink-0 rounded-full data-[state=open]:border-slate-400 data-[state=open]:bg-accent dark:data-[state=open]:border-zinc-600 motion-reduce:transition-none motion-reduce:active:transform-none"
+                  className="shrink-0 rounded-full hover:bg-transparent motion-reduce:transition-none motion-reduce:active:transform-none"
                   aria-label={t("header.openProfileMenu")}
                 >
                   <Menu className="size-4" aria-hidden />
