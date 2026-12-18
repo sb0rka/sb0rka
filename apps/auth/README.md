@@ -33,6 +33,7 @@ go run ./apps/auth/cmd/auth server
 | `GET /auth/subject` | Текущий субъект из токена |
 | `GET /auth/sessions`, `DELETE /auth/sessions[/{id}]` | Список/отзыв сессий |
 | `GET/PATCH/DELETE /identity/users/current` | Профиль текущего пользователя |
+| `GET /identity/users/search?user_id=` | Поиск пользователя по id: в ответе только id и username |
 | `GET/POST/PATCH /identity/organizations[...]` | Организации |
 | `GET /.well-known/openid-configuration`, `GET /oauth2/jwks` | OIDC discovery/JWKS, если задана полная OIDC-конфигурация |
 | `GET /oauth2/authorize`, `POST /oauth2/token`, `POST /oauth2/revoke` | OIDC authorization code + PKCE, refresh rotation и revoke для зарегистрированных клиентов |

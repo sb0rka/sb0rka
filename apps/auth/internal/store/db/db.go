@@ -56,6 +56,7 @@ type Database interface {
 	CreateUser(ctx context.Context, userID uuid.UUID, isActive bool, username, email, passwordHash string, phone int, postInsert func(ctx context.Context, tx pgx.Tx) error) (model.User, error)
 	StampEmailVerified(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error
 	GetUser(ctx context.Context, userID, username, email string) (model.User, error)
+	SearchUserByID(ctx context.Context, userID uuid.UUID) (model.User, error)
 	UpdateUser(ctx context.Context, userID uuid.UUID, username, email, phone string) (model.User, error)
 	UpdateUserPassword(ctx context.Context, userID, sessionID uuid.UUID, expectedHash, passwordHash string) error
 	DeactivateUser(ctx context.Context, userID uuid.UUID) error

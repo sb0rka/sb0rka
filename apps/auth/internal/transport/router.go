@@ -51,6 +51,7 @@ func (s *Server) BuildCommonHandler() (*http.Handler, error) {
 	// User identity endpoints
 	mux.HandleFunc("POST /identity/users", s.users.RegisterUser)
 	mux.Handle("GET /identity/users/current", s.authMiddleware(http.HandlerFunc(s.users.GetUser)))
+	mux.Handle("GET /identity/users/search", s.authMiddleware(http.HandlerFunc(s.users.SearchUser)))
 	mux.Handle("PATCH /identity/users/current", s.authMiddleware(s.requireLiveSessionMiddleware(s.requireEmailVerificationMiddleware(http.HandlerFunc(s.users.UserPatch)))))
 	mux.Handle("PUT /identity/users/current/password", s.authMiddleware(s.requireLiveSessionMiddleware(s.requireEmailVerificationMiddleware(http.HandlerFunc(s.users.UserPasswordUpdate)))))
 	mux.Handle("DELETE /identity/users/current", s.authMiddleware(s.requireLiveSessionMiddleware(s.requireEmailVerificationMiddleware(http.HandlerFunc(s.users.UserDelete)))))
