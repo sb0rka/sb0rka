@@ -16,6 +16,7 @@ import {
 import { useCapabilityLabels } from "./models-table-capabilities"
 import { type ModelsTableSelection } from "./models-table-cells"
 import { ModelsTableDesktop } from "./models-table-desktop"
+import { ModelsTableFrame, ModelsTableHeader } from "./models-table-frame"
 import { ModelsTableMobile } from "./models-table-mobile"
 import { ModelsTableToolbar, type ModelsTableScope } from "./models-table-toolbar"
 
@@ -173,31 +174,33 @@ export function ModelsTable({
   }
 
   return (
-    <div className={cn(layout === "fill" ? "flex h-0 min-h-0 flex-1 flex-col" : "flex min-w-0 flex-col", className)}>
+    <ModelsTableFrame layout={layout} className={className}>
       {filterable || selection || searchable || scopeFilter ? (
-        <ModelsTableToolbar
-          filterable={filterable}
-          selection={selection}
-          capabilities={capabilities}
-          onToggleCapability={toggleCapability}
-          sort={sort}
-          onSort={handleSort}
-          onSelectAll={selectAll}
-          total={models.length}
-          selectedCount={selectedCount}
-          labels={labels}
-          searchable={searchable}
-          pageSearch={pageSearch}
-          scopeFilter={scopeFilter}
-          scope={currentScope}
-          onScopeChange={setScope}
-          scopeCounts={{
-            all: models.length,
-            selected: allowedCount,
-            notAllowed: models.length - allowedCount,
-          }}
-          flush={flush}
-        />
+        <ModelsTableHeader>
+          <ModelsTableToolbar
+            filterable={filterable}
+            selection={selection}
+            capabilities={capabilities}
+            onToggleCapability={toggleCapability}
+            sort={sort}
+            onSort={handleSort}
+            onSelectAll={selectAll}
+            total={models.length}
+            selectedCount={selectedCount}
+            labels={labels}
+            searchable={searchable}
+            pageSearch={pageSearch}
+            scopeFilter={scopeFilter}
+            scope={currentScope}
+            onScopeChange={setScope}
+            scopeCounts={{
+              all: models.length,
+              selected: allowedCount,
+              notAllowed: models.length - allowedCount,
+            }}
+            flush={flush}
+          />
+        </ModelsTableHeader>
       ) : null}
       <div
         className={cn(
@@ -230,6 +233,6 @@ export function ModelsTable({
           maxHeightClassName={maxHeightClassName}
         />
       </div>
-    </div>
+    </ModelsTableFrame>
   )
 }

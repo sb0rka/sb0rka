@@ -299,7 +299,7 @@ export function SecretDetailsTable({
   const SortDirectionIcon = sort.direction === "asc" ? ArrowUp : ArrowDown
 
   return (
-    <div className="flex h-0 min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-col">
       <div className="flex shrink-0 flex-col gap-2 pb-3 md:p-6 md:pb-4">
         <SearchField variant="inline" className="md:hidden" inputClassName="h-11 text-base" />
         <div className="hidden md:contents">
@@ -357,9 +357,9 @@ export function SecretDetailsTable({
         </div>
       </div>
 
-      <div className="flex h-0 min-h-0 flex-1 flex-col overflow-hidden md:px-6 md:pb-6">
-        <div className="flex h-0 min-h-0 flex-1 flex-col overflow-hidden md:hidden">
-          <ScrollArea className="h-0 min-h-0 flex-1">
+      <div className="flex min-h-0 flex-col overflow-hidden md:px-6 md:pb-6">
+        <div className="flex min-h-0 flex-col overflow-hidden md:hidden">
+          <ScrollArea className="flex min-h-0 flex-col">
             {isFilterError ? (
               <div role="alert" className="flex flex-col items-start gap-3 py-8">
                 <p className="text-xs text-destructive">{t("secrets.filterLoadError")}</p>
@@ -382,7 +382,7 @@ export function SecretDetailsTable({
           </ScrollArea>
         </div>
 
-        <div className="hidden h-0 min-h-0 flex-1 flex-col md:flex">
+        <div className="hidden min-h-0 flex-col md:flex">
           <div className="shrink-0 overflow-hidden">
             <div
               ref={headerRef}
@@ -427,7 +427,7 @@ export function SecretDetailsTable({
           <ScrollArea
             type="always"
             viewportRef={viewportRef}
-            className="h-0 min-h-0 flex-1"
+            className="flex min-h-0 flex-col"
           >
             <div className="w-full min-w-[860px]">
               {isFilterError ? (
