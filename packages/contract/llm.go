@@ -6,6 +6,7 @@ type LLMModelResponse struct {
 	ID             string                   `json:"id" format:"uuid"`
 	Slug           string                   `json:"slug"`
 	Name           string                   `json:"name"`
+	DataResidency  string                   `json:"data_residency" enums:"unknown,foreign,ru"`
 	DescriptionEN  *string                  `json:"description_en" extensions:"x-nullable"`
 	DescriptionRU  *string                  `json:"description_ru" extensions:"x-nullable"`
 	Pricing        *LLMModelPricingResponse `json:"pricing" extensions:"x-nullable"`
