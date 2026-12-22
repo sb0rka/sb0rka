@@ -29,10 +29,11 @@ export interface ProjectMember {
 
 const projectMembersPath = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/members`
 
-export function listProjectMembers(projectId: string) {
+export function listProjectMembers(projectId: string, signal?: AbortSignal) {
   return apiRequest<{ members: ProjectMember[] }>({
     path: projectMembersPath(projectId),
     base: "resource",
+    signal,
   })
 }
 

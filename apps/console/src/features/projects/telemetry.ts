@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { useAuth } from "@/features/auth/auth-provider"
-import { ApiError, apiRequest } from "@/lib/api-client"
+import { apiRequest } from "@/lib/api-client"
 
 interface TelemetryRange {
   from: string
@@ -46,10 +46,6 @@ function getTelemetryReport<T extends TelemetryRange>(
   })
 }
 
-function retryTelemetry(failureCount: number, error: Error) {
-  return failureCount < 1 && (!(error instanceof ApiError) || error.status >= 500)
-}
-
 export function useResourceActivity(projectId: string, range: TelemetryRange) {
   const { isAuthenticated } = useAuth()
   return useQuery({
@@ -58,7 +54,6 @@ export function useResourceActivity(projectId: string, range: TelemetryRange) {
     enabled: isAuthenticated && !!projectId,
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
-    retry: retryTelemetry,
   })
 }
 
@@ -70,6 +65,5 @@ export function useDailyLlmUsage(projectId: string, date: string, resourceId?: s
     enabled: isAuthenticated && !!projectId && !!date,
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
-    retry: retryTelemetry,
   })
 }

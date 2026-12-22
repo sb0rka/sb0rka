@@ -1,5 +1,4 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ApiError } from "@/lib/api-client"
 import {
   organizationApi,
   type AssignableOrganizationRole,
@@ -18,8 +17,6 @@ const organizationKeys = {
 const queryOptions = {
   staleTime: 0,
   refetchOnWindowFocus: true,
-  retry: (failureCount: number, error: Error) =>
-    failureCount === 0 && (!(error instanceof ApiError) || error.status >= 500),
 }
 
 export function useOrganizations(enabled = true) {

@@ -1,11 +1,11 @@
 import { QueryClient } from "@tanstack/react-query"
+import { defaultQueryPolicy, retryQuery } from "./query-policy"
 
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 5 * 60 * 1000,
-      retry: 1,
-      refetchOnWindowFocus: false,
+      ...defaultQueryPolicy,
+      retry: retryQuery,
     },
     mutations: {
       retry: 0,

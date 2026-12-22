@@ -5,7 +5,6 @@ import { useAuth } from "@/features/auth/auth-provider"
 import { databasesEnabled } from "@/features/system/info"
 import {
   listProjects,
-  listProjectMembers,
   addProjectMember,
   updateProjectMemberRole,
   removeProjectMember,
@@ -77,8 +76,9 @@ import {
   isLlmKeySecret,
 } from "./llm-keys-utils"
 import { classifySecret, type SecretCategory } from "./secret-filters"
+import { projectKeys, projectMembersOptions } from "./queries"
 
-const PROJECTS_KEY = ["projects"] as const
+const PROJECTS_KEY = projectKeys.all
 const DATABASE_HEALTH_CHECK_INTERVAL_MS = 30_000
 const PROJECT_TIMESERIES_METRICS = [
   "active_connections",
@@ -107,18 +107,6 @@ export function useProjects() {
     queryFn: listProjects,
     enabled: isAuthenticated,
   })
-}
-
-const projectMembersKey = (id: string) => ["projects", id, "members"] as const
-
-function projectMembersOptions(projectId: string) {
-  return {
-    queryKey: projectMembersKey(projectId),
-    queryFn: () => listProjectMembers(projectId),
-    enabled: Boolean(projectId),
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-  }
 }
 
 export function useProjectMembers(projectId: string) {
@@ -159,7 +147,7 @@ export function useUpdateProjectMemberRole(projectId: string) {
     mutationKey: [...projectMemberActionsKey, projectId],
     mutationFn: ({ subjectId, role }: { subjectId: string; role: AssignableProjectRole }) =>
       updateProjectMemberRole(projectId, subjectId, role),
-    onSettled: () => client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
+    onSettled: () => client.invalidateQueries({ queryKey: projectKeys.members(projectId), exact: true }),
   })
 }
 
@@ -168,7 +156,7 @@ export function useRemoveProjectMember(projectId: string) {
   return useMutation({
     mutationKey: [...projectMemberActionsKey, projectId],
     mutationFn: (subjectId: string) => removeProjectMember(projectId, subjectId),
-    onSettled: () => client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
+    onSettled: () => client.invalidateQueries({ queryKey: projectKeys.members(projectId), exact: true }),
   })
 }
 
@@ -178,7 +166,8 @@ export function useGrantProjectAccess() {
     mutationKey: projectMemberActionsKey,
     mutationFn: ({ projectId, subjectId, role }: GrantProjectAccess) =>
       addProjectMember(projectId, subjectId, role),
-    onSettled: (_data, _error, { projectId }) => client.invalidateQueries({ queryKey: projectMembersKey(projectId) }),
+    onSettled: (_data, _error, { projectId }) =>
+      client.invalidateQueries({ queryKey: projectKeys.members(projectId), exact: true }),
   })
 }
 

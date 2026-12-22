@@ -47,6 +47,7 @@ interface RequestOptions {
   json?: unknown
   auth?: boolean
   base?: "auth" | "resource" | "queryRunner"
+  signal?: AbortSignal
 }
 
 let refreshPromise: Promise<void> | null = null
@@ -58,7 +59,9 @@ window.addEventListener("auth-cleared", () => {
   refreshOperation = null
   refreshPromise = null
 })
-function requireCurrentAuth(generation: number): void {
+
+function requireActiveRequest(generation: number, signal?: AbortSignal): void {
+  signal?.throwIfAborted()
   if (generation !== getAuthGeneration()) throw new ApiError(401, "Session ended")
 }
 
@@ -75,7 +78,7 @@ async function refreshToken(): Promise<void> {
     signal: controller.signal,
   })
 
-  requireCurrentAuth(generation)
+  requireActiveRequest(generation)
   if (!res.ok) {
     authLog("refreshToken failed", { status: res.status })
     if (res.status === 401) refreshOperation = null
@@ -83,7 +86,7 @@ async function refreshToken(): Promise<void> {
   }
 
   const data = await res.json()
-  requireCurrentAuth(generation)
+  requireActiveRequest(generation)
   refreshOperation = null
   setToken(data.access_token)
   authLog("refreshToken success")
@@ -106,7 +109,7 @@ function deduplicatedRefresh(): Promise<void> {
 registerRefreshHandler(deduplicatedRefresh)
 
 function buildFetchInit(opts: RequestOptions): RequestInit {
-  const init: RequestInit = { method: opts.method ?? "GET" }
+  const init: RequestInit = { method: opts.method ?? "GET", signal: opts.signal }
   const headers: Record<string, string> = {}
 
   if (COOKIE_PATHS.some((p) => opts.path.startsWith(p))) {
@@ -134,18 +137,19 @@ export async function apiRequest<T = unknown>(
 ): Promise<T> {
   const generation = getAuthGeneration()
   const res = await performRequest(opts)
-  requireCurrentAuth(generation)
+  requireActiveRequest(generation, opts.signal)
   if (res.status === 204) return undefined as T
   const data = await res.json()
-  requireCurrentAuth(generation)
+  requireActiveRequest(generation, opts.signal)
   return data as T
 }
 
 export async function apiRequestText(opts: RequestOptions): Promise<string> {
   const generation = getAuthGeneration()
   const res = await performRequest(opts)
+  requireActiveRequest(generation, opts.signal)
   const data = await res.text()
-  requireCurrentAuth(generation)
+  requireActiveRequest(generation, opts.signal)
   return data
 }
 
@@ -160,32 +164,39 @@ async function performRequest(opts: RequestOptions): Promise<Response> {
   const url = `${baseUrl}${opts.path}`
   let res = await fetch(url, buildFetchInit(opts))
 
-  requireCurrentAuth(generation)
+  requireActiveRequest(generation, opts.signal)
   if (res.status === 401 && opts.auth !== false && opts.path !== "/auth/refresh") {
     authLog("protected request returned 401; attempting refresh", { path: opts.path })
     try {
       await deduplicatedRefresh()
-      res = await fetch(url, buildFetchInit(opts))
-      authLog("request retried after refresh", { path: opts.path, status: res.status })
     } catch (err) {
       // Force logout only when refresh is explicitly unauthorized.
       // Transient network/CORS failures should not wipe local auth state.
       if (err instanceof ApiError && err.status === 401) {
         authLog("refresh unauthorized; clearing token", { path: opts.path })
         clearToken()
+        opts.signal?.throwIfAborted()
         throw new ApiError(401, "Session expired")
       }
+      opts.signal?.throwIfAborted()
       authLog("refresh failed with non-401 error", {
         path: opts.path,
         errorType: err instanceof Error ? err.name : "unknown",
       })
       throw err
     }
+
+    // The caller may have cancelled while other requests were waiting for refresh.
+    requireActiveRequest(generation, opts.signal)
+    res = await fetch(url, buildFetchInit(opts))
+    requireActiveRequest(generation, opts.signal)
+    authLog("request retried after refresh", { path: opts.path, status: res.status })
   }
 
-  requireCurrentAuth(generation)
   if (!res.ok) {
-    throw new ApiError(res.status, await res.text())
+    const message = await res.text()
+    requireActiveRequest(generation, opts.signal)
+    throw new ApiError(res.status, message)
   }
   return res
 }
