@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/api-client"
+import { apiRequest, requestSessionEnd } from "@/lib/api-client"
 import type { User } from "@/features/auth/api"
 
 export type { User }
@@ -28,7 +28,7 @@ export async function updateProfile(fields: ProfileUpdate): Promise<User> {
 }
 
 export async function changePassword(data: PasswordChange): Promise<void> {
-  return apiRequest<void>({
+  return requestSessionEnd({
     method: "PUT",
     path: "/identity/users/current/password",
     json: {
@@ -39,7 +39,7 @@ export async function changePassword(data: PasswordChange): Promise<void> {
 }
 
 export async function deactivateAccount(): Promise<void> {
-  return apiRequest<void>({
+  return requestSessionEnd({
     method: "DELETE",
     path: "/identity/users/current",
   })

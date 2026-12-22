@@ -1,16 +1,6 @@
 import { userIdentifier } from "./user-identifier"
-import { apiRequest, ApiError, getAuthBaseUrl, refresh } from "@/lib/api-client"
-import { getToken, setToken, clearToken } from "@/lib/auth-store"
-const AUTH_DEBUG = false
-
-function authLog(message: string, meta?: Record<string, unknown>): void {
-  if (!AUTH_DEBUG) return
-  if (meta) {
-    console.log(`[auth-api] ${message}`, meta)
-    return
-  }
-  console.log(`[auth-api] ${message}`)
-}
+import { apiRequest, getAuthBaseUrl, refresh, requestLogin, requestSessionEnd } from "@/lib/api-client"
+import { getToken } from "@/lib/auth-store"
 
 interface VerifyEmailCheckResponse {
   email: string
@@ -129,16 +119,8 @@ export async function login(credentials: LoginCredentials): Promise<User> {
     ...userIdentifier(credentials.login),
   }
 
-  const data = await apiRequest<{ access_token: string }>({
-    method: "POST",
-    path: "/auth/login",
-    json,
-    auth: false,
-  })
-  authLog("login success; received access token")
-  setToken(data.access_token)
-
-  return apiRequest<User>({ path: "/identity/users/current" })
+  const generation = await requestLogin(json)
+  return apiRequest<User>({ path: "/identity/users/current" }, generation)
 }
 
 export async function signup(data: SignupData): Promise<User> {
@@ -159,31 +141,10 @@ export async function signup(data: SignupData): Promise<User> {
 }
 
 export async function bootstrapAuth(): Promise<User> {
-  authLog("bootstrapAuth start", { hasToken: Boolean(getToken()) })
-  if (getToken()) {
-    try {
-      const user = await apiRequest<User>({ path: "/identity/users/current" })
-      authLog("bootstrapAuth: token still valid")
-      return user
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        authLog("bootstrapAuth: /identity/users/current 401 with token; clearing token")
-        clearToken()
-      } else {
-        authLog("bootstrapAuth: /identity/users/current failed with non-401 error", {
-          errorType: err instanceof Error ? err.name : "unknown",
-        })
-        throw err
-      }
-    }
-  }
-  authLog("bootstrapAuth: trying refresh")
-  await refresh()
-  authLog("bootstrapAuth: refresh success, requesting /identity/users/current")
-  return apiRequest<User>({ path: "/identity/users/current" })
+  if (!getToken()) await refresh()
+  return apiRequest<User>({ path: "/identity/users/current", clearOnUnauthorized: true })
 }
 
 export async function logout(): Promise<void> {
-  await apiRequest<void>({ method: "POST", path: "/auth/logout" })
-  clearToken()
+  await requestSessionEnd({ method: "POST", path: "/auth/logout" }, true)
 }

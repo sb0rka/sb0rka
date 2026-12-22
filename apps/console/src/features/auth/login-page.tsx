@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import {
   Button,
@@ -26,8 +26,12 @@ import { PageStagger, SlideIn } from "@/components/motion/page-entrance"
 export function LoginPage({ onLoginSuccess }: { onLoginSuccess?: () => void | Promise<void> } = {}) {
   const { t } = useTranslation()
   const [searchParams] = useSearchParams()
-  const { isAuthenticated, isLoading } = useAuth()
+  const { isAuthenticated, isLoading, redirectAfterSignIn, consumeLoginRedirect } = useAuth()
+  const { state } = useLocation()
+  const navigate = useNavigate()
   const authRequestId = onLoginSuccess ? null : getOidcAuthRequestId(searchParams.get("return_to"))
+  const redirectToProjects = !onLoginSuccess && !authRequestId && isAuthenticated &&
+    (redirectAfterSignIn || state?.sessionRequired === true)
   const [login, setLogin] = useState("")
   const [password, setPassword] = useState("")
   const [continuationError, setContinuationError] = useState<unknown>(null)
@@ -67,10 +71,18 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess?: () => void | Pr
     void continueOidcAuthorization()
   }, [authRequestId, continueOidcAuthorization, isAuthenticated, isLoading])
 
+  useEffect(() => {
+    if (!redirectToProjects) return
+    consumeLoginRedirect()
+    navigate("/projects", { replace: true })
+  }, [consumeLoginRedirect, navigate, redirectToProjects])
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     loginMutation.mutate({ login, password })
   }
+
+  if (redirectToProjects) return null
 
   if (authRequestId && (isLoading || isAuthenticated)) {
     return (

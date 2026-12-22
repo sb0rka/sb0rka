@@ -1,93 +1,128 @@
 const STORAGE_KEY = "access_token"
 const REFRESH_MARGIN_MS = 30_000
 
-let authGeneration = 0
-
-export function getAuthGeneration(): number { return authGeneration }
-
-let accessToken: string | null = localStorage.getItem(STORAGE_KEY)
-let refreshTimer: ReturnType<typeof setTimeout> | null = null
-let onRefresh: (() => Promise<void>) | null = null
-const AUTH_DEBUG = false
-
-function authLog(message: string, meta?: Record<string, unknown>): void {
-  if (!AUTH_DEBUG) return
-  if (meta) {
-    console.log(`[auth-store] ${message}`, meta)
-    return
-  }
-  console.log(`[auth-store] ${message}`)
+export interface AuthSnapshot {
+  token: string | null
+  generation: number
 }
 
-export function registerRefreshHandler(handler: () => Promise<void>): void {
-  onRefresh = handler
-  authLog("registerRefreshHandler", { hasToken: Boolean(accessToken) })
-  if (accessToken) scheduleRefresh(accessToken)
+export interface AuthClearedDetail {
+  sessionStarting: boolean
 }
 
-function decodeJwtExp(token: string): number | null {
+let generation = 0
+let accessToken = localStorage.getItem(STORAGE_KEY)
+let allowCookieRecovery = true
+let refreshTimer: ReturnType<typeof setTimeout> | undefined
+let onRefresh: ((snapshot: AuthSnapshot) => Promise<void>) | undefined
+
+export function tokenClaims(token: string | null): { sid?: string; sub?: string; jti?: string; exp?: number } {
   try {
-    const payload = token.split(".")[1]
-    if (!payload) return null
-    const json = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")))
-    return typeof json.exp === "number" ? json.exp : null
+    const payload = token?.split(".")[1]
+    if (!payload) return {}
+    return JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))) ?? {}
   } catch {
-    return null
+    return {}
   }
 }
 
-function scheduleRefresh(token: string): void {
-  if (refreshTimer) {
-    clearTimeout(refreshTimer)
-    refreshTimer = null
+export function refreshTokenId(token: string | null): string | null {
+  if (!token) return null
+  const { jti, sub, exp } = tokenClaims(token)
+  return jti ?? JSON.stringify([sub, exp])
+}
+
+export function sessionId(token: string | null): string | null {
+  if (!token) return null
+  const { sid, sub } = tokenClaims(token)
+  return sid ?? sub ?? token
+}
+
+export function isTokenFresh(token: string | null, margin = REFRESH_MARGIN_MS): boolean {
+  const { exp } = tokenClaims(token)
+  return typeof exp === "number" && exp * 1000 > Date.now() + margin
+}
+
+function scheduleRefresh(): void {
+  clearTimeout(refreshTimer)
+  const { exp } = tokenClaims(accessToken)
+  if (typeof exp !== "number" || !onRefresh) return
+  const delay = exp * 1000 - Date.now() - REFRESH_MARGIN_MS
+  if (delay <= 0) return
+
+  const snapshot = { token: accessToken, generation }
+  refreshTimer = setTimeout(() => {
+    void onRefresh?.(snapshot).catch(() => {
+      // The coordinator schedules recovery for transient failures.
+    })
+  }, delay)
+}
+
+function applyToken(token: string | null, source: "external" | "login" | "refresh" | "clear"): void {
+  const previous = accessToken
+  if (token === previous && source !== "clear" && source !== "login") return
+
+  const replaced = previous !== null && token !== null && sessionId(previous) !== sessionId(token)
+  const invalidated = token === null || replaced || source === "login" || (source === "external" && previous === null)
+  accessToken = token
+  allowCookieRecovery = token !== null
+  if (invalidated) generation++
+  scheduleRefresh()
+  if (invalidated) {
+    window.dispatchEvent(new CustomEvent<AuthClearedDetail>("auth-cleared", {
+      detail: { sessionStarting: token !== null && source !== "login" },
+    }))
   }
-
-  const exp = decodeJwtExp(token)
-  if (!exp) {
-    authLog("scheduleRefresh skipped: no exp claim")
-    return
+  if (token && source !== "login" && (previous === null || replaced)) {
+    window.dispatchEvent(new CustomEvent("auth-session-started", {
+      detail: { external: source === "external", replaced },
+    }))
   }
+}
 
-  const delayMs = exp * 1000 - Date.now() - REFRESH_MARGIN_MS
-  if (delayMs <= 0) {
-    authLog("scheduleRefresh skipped: token too close to expiry", { delayMs })
-    return
-  }
+export function getAuthSnapshot(): AuthSnapshot {
+  applyToken(localStorage.getItem(STORAGE_KEY), "external")
+  return { token: accessToken, generation }
+}
 
-  authLog("scheduleRefresh armed", { delayMs, refreshMarginMs: REFRESH_MARGIN_MS })
-
-  refreshTimer = setTimeout(async () => {
-    refreshTimer = null
-    authLog("refresh timer fired")
-    try {
-      await onRefresh?.()
-      authLog("refresh timer completed")
-    } catch {
-      authLog("refresh timer failed")
-      /* 401 interceptor will handle it on the next request */
-    }
-  }, delayMs)
+export function getAuthGeneration(): number {
+  return getAuthSnapshot().generation
 }
 
 export function getToken(): string | null {
-  return accessToken
+  return getAuthSnapshot().token
 }
 
-export function setToken(token: string): void {
-  accessToken = token
+export function canRecoverSession(): boolean {
+  getAuthSnapshot()
+  return allowCookieRecovery
+}
+
+export function registerRefreshHandler(handler: (snapshot: AuthSnapshot) => Promise<void>): void {
+  onRefresh = handler
+  scheduleRefresh()
+}
+
+export function setToken(token: string, source: "login" | "refresh"): number {
   localStorage.setItem(STORAGE_KEY, token)
-  authLog("setToken", { hasToken: true })
-  scheduleRefresh(token)
+  applyToken(token, source)
+  return generation
 }
 
-export function clearToken(): void {
-  authGeneration += 1
-  if (refreshTimer) {
-    clearTimeout(refreshTimer)
-    refreshTimer = null
-  }
-  accessToken = null
+export function clearToken(expected: AuthSnapshot): boolean {
+  const current = getAuthSnapshot()
+  if (expected.generation !== current.generation || expected.token !== current.token) return false
+  if (!current.token && !allowCookieRecovery) return false
   localStorage.removeItem(STORAGE_KEY)
-  window.dispatchEvent(new Event("auth-cleared"))
-  authLog("clearToken", { hasToken: false })
+  applyToken(null, "clear")
+  return true
 }
+
+window.addEventListener("storage", (event) => {
+  if (event.storageArea === localStorage && (event.key === STORAGE_KEY || event.key === null)) {
+    const current = getAuthSnapshot()
+    if (event.newValue === null && current.token === null && allowCookieRecovery) {
+      applyToken(null, "clear")
+    }
+  }
+})

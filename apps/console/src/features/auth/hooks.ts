@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
-import { clearToken } from "@/lib/auth-store"
+import { getToken } from "@/lib/auth-store"
 import { login, signup, logout } from "./api"
 import type { LoginCredentials, SignupData, User } from "./api"
 
@@ -44,15 +44,12 @@ export function useSignup() {
 }
 
 export function useLogout() {
-  const qc = useQueryClient()
   const navigate = useNavigate()
 
   return useMutation({
     mutationFn: logout,
     onSettled: () => {
-      clearToken()
-      qc.clear()
-      navigate("/login", { replace: true })
+      if (!getToken()) navigate("/login", { replace: true })
     },
   })
 }

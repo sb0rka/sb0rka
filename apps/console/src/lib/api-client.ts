@@ -1,4 +1,8 @@
-import { getToken, setToken, clearToken, registerRefreshHandler, getAuthGeneration } from "./auth-store"
+import { ApiError } from "./api-error"
+import { createAuthCoordinator, requireSession, withAuthLock, withAuthTimeout } from "./auth-coordinator"
+import { clearToken, getAuthSnapshot, setToken } from "./auth-store"
+
+export { ApiError } from "./api-error"
 
 const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API === "true"
 const AUTH_BASE_URL = USE_MOCK_API
@@ -8,8 +12,7 @@ const RESOURCE_BASE_URL = USE_MOCK_API
   ? ""
   : (import.meta.env.VITE_API_BASE_URL ?? "https://api.sb0rka.ru")
 const QUERY_RUNNER_BASE_URL =
-import.meta.env.VITE_QUERY_RUNNER_BASE_URL ?? "https://psql-executor.proxy.sb0rka.ru"
-
+  import.meta.env.VITE_QUERY_RUNNER_BASE_URL ?? "https://psql-executor.proxy.sb0rka.ru"
 
 const COOKIE_PATHS = ["/auth/login", "/auth/refresh", "/auth/logout", "/identity/users/current/password"]
 
@@ -19,26 +22,7 @@ const FORM_PATHS = [
   "/identity/users/current",
   "/identity/users/current/password",
 ]
-const AUTH_DEBUG = false
-
-function authLog(message: string, meta?: Record<string, unknown>): void {
-  if (!AUTH_DEBUG) return
-  if (meta) {
-    console.log(`[api-client] ${message}`, meta)
-    return
-  }
-  console.log(`[api-client] ${message}`)
-}
-
-export class ApiError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message)
-    this.name = "ApiError"
-  }
-}
+const AUTH_REQUEST_TIMEOUT_MS = 30_000
 
 interface RequestOptions {
   method?: string
@@ -48,67 +32,20 @@ interface RequestOptions {
   auth?: boolean
   base?: "auth" | "resource" | "queryRunner"
   signal?: AbortSignal
+  clearOnUnauthorized?: boolean
 }
 
-let refreshPromise: Promise<void> | null = null
-let refreshOperation: string | null = null
-let refreshController: AbortController | null = null
-window.addEventListener("auth-cleared", () => {
-  refreshController?.abort()
-  refreshController = null
-  refreshOperation = null
-  refreshPromise = null
-})
+const auth = createAuthCoordinator(AUTH_BASE_URL)
 
-function requireActiveRequest(generation: number, signal?: AbortSignal): void {
-  signal?.throwIfAborted()
-  if (generation !== getAuthGeneration()) throw new ApiError(401, "Session ended")
+export const refresh = auth.refresh
+
+function baseUrlFor(base: RequestOptions["base"]): string {
+  if (base === "resource") return RESOURCE_BASE_URL
+  if (base === "queryRunner") return QUERY_RUNNER_BASE_URL
+  return AUTH_BASE_URL
 }
 
-async function refreshToken(): Promise<void> {
-  const generation = getAuthGeneration()
-  const controller = new AbortController()
-  refreshController = controller
-  authLog("refreshToken start", { url: `${AUTH_BASE_URL}/auth/refresh` })
-  const res = await fetch(`${AUTH_BASE_URL}/auth/refresh`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json", "Idempotency-Key": refreshOperation ??= crypto.randomUUID() },
-    body: "{}",
-    signal: controller.signal,
-  })
-
-  requireActiveRequest(generation)
-  if (!res.ok) {
-    authLog("refreshToken failed", { status: res.status })
-    if (res.status === 401) refreshOperation = null
-    throw new ApiError(res.status, await res.text())
-  }
-
-  const data = await res.json()
-  requireActiveRequest(generation)
-  refreshOperation = null
-  setToken(data.access_token)
-  authLog("refreshToken success")
-}
-
-function deduplicatedRefresh(): Promise<void> {
-  if (!refreshPromise) {
-    authLog("deduplicatedRefresh: create new promise")
-    const pending = refreshToken().finally(() => {
-      authLog("deduplicatedRefresh: clear promise")
-      if (refreshPromise === pending) refreshPromise = null
-    })
-    refreshPromise = pending
-  } else {
-    authLog("deduplicatedRefresh: reuse in-flight promise")
-  }
-  return refreshPromise
-}
-
-registerRefreshHandler(deduplicatedRefresh)
-
-function buildFetchInit(opts: RequestOptions): RequestInit {
+function buildFetchInit(opts: RequestOptions, token: string | null): RequestInit {
   const init: RequestInit = { method: opts.method ?? "GET", signal: opts.signal }
   const headers: Record<string, string> = {}
 
@@ -116,8 +53,8 @@ function buildFetchInit(opts: RequestOptions): RequestInit {
     init.credentials = "include"
   }
 
-  if (opts.auth !== false && getToken()) {
-    headers["Authorization"] = `Bearer ${getToken()}`
+  if (opts.auth !== false && token) {
+    headers["Authorization"] = `Bearer ${token}`
   }
 
   if (opts.json !== undefined) {
@@ -134,74 +71,115 @@ function buildFetchInit(opts: RequestOptions): RequestInit {
 
 export async function apiRequest<T = unknown>(
   opts: RequestOptions,
+  generation = getAuthSnapshot().generation,
 ): Promise<T> {
-  const generation = getAuthGeneration()
-  const res = await performRequest(opts)
-  requireActiveRequest(generation, opts.signal)
+  const res = await performRequest(opts, generation)
+  requireSession(generation, opts.signal)
   if (res.status === 204) return undefined as T
   const data = await res.json()
-  requireActiveRequest(generation, opts.signal)
+  requireSession(generation, opts.signal)
   return data as T
 }
 
 export async function apiRequestText(opts: RequestOptions): Promise<string> {
-  const generation = getAuthGeneration()
-  const res = await performRequest(opts)
-  requireActiveRequest(generation, opts.signal)
+  const { generation } = getAuthSnapshot()
+  const res = await performRequest(opts, generation)
   const data = await res.text()
-  requireActiveRequest(generation, opts.signal)
+  requireSession(generation, opts.signal)
   return data
 }
 
-async function performRequest(opts: RequestOptions): Promise<Response> {
-  const generation = getAuthGeneration()
-  const baseUrl =
-    opts.base === "resource"
-      ? RESOURCE_BASE_URL
-      : opts.base === "queryRunner"
-        ? QUERY_RUNNER_BASE_URL
-          : AUTH_BASE_URL
-  const url = `${baseUrl}${opts.path}`
-  let res = await fetch(url, buildFetchInit(opts))
+async function performRequest(
+  opts: RequestOptions,
+  generation: number,
+  sessionOperation?: "logout" | "end",
+): Promise<Response> {
+  const url = `${baseUrlFor(opts.base)}${opts.path}`
+  let sent = requireSession(generation, opts.signal)
+  let res = await fetch(url, buildFetchInit(opts, sent.token))
 
-  requireActiveRequest(generation, opts.signal)
+  requireSession(generation, opts.signal)
   if (res.status === 401 && opts.auth !== false && opts.path !== "/auth/refresh") {
-    authLog("protected request returned 401; attempting refresh", { path: opts.path })
     try {
-      await deduplicatedRefresh()
-    } catch (err) {
-      // Force logout only when refresh is explicitly unauthorized.
-      // Transient network/CORS failures should not wipe local auth state.
-      if (err instanceof ApiError && err.status === 401) {
-        authLog("refresh unauthorized; clearing token", { path: opts.path })
-        clearToken()
-        opts.signal?.throwIfAborted()
-        throw new ApiError(401, "Session expired")
+      if (sessionOperation) {
+        await auth.refreshWhileLocked(sent, opts.signal, sessionOperation === "logout")
+      } else {
+        await auth.refresh(sent, "unauthorized")
       }
+    } catch (error) {
       opts.signal?.throwIfAborted()
-      authLog("refresh failed with non-401 error", {
-        path: opts.path,
-        errorType: err instanceof Error ? err.name : "unknown",
-      })
-      throw err
+      throw error
     }
-
-    // The caller may have cancelled while other requests were waiting for refresh.
-    requireActiveRequest(generation, opts.signal)
-    res = await fetch(url, buildFetchInit(opts))
-    requireActiveRequest(generation, opts.signal)
-    authLog("request retried after refresh", { path: opts.path, status: res.status })
+    sent = requireSession(generation, opts.signal)
+    res = await fetch(url, buildFetchInit(opts, sent.token))
+    requireSession(generation, opts.signal)
   }
 
   if (!res.ok) {
     const message = await res.text()
-    requireActiveRequest(generation, opts.signal)
+    requireSession(generation, opts.signal)
+    if (res.status === 401 && opts.clearOnUnauthorized && !sessionOperation) {
+      const cleared = await withAuthLock(async () => {
+        opts.signal?.throwIfAborted()
+        if (!clearToken(sent)) return false
+        auth.forgetOperation(sent.token)
+        return true
+      }, opts.signal)
+      if (!cleared) {
+        requireSession(generation, opts.signal)
+        throw new ApiError(503, "Session refreshed while checking credentials")
+      }
+    }
     throw new ApiError(res.status, message)
   }
   return res
 }
 
-export { deduplicatedRefresh as refresh }
+export async function requestLogin(json: Record<string, string>): Promise<number> {
+  return withAuthLock(async () => {
+    const previousToken = getAuthSnapshot().token
+    const token = await withAuthTimeout(AUTH_REQUEST_TIMEOUT_MS, async (signal) => {
+      const path = "/auth/login"
+      const response = await fetch(`${AUTH_BASE_URL}${path}`, buildFetchInit({
+        method: "POST", path, auth: false, json, signal,
+      }, null))
+      if (!response.ok) throw new ApiError(response.status, await response.text())
+      const data: { access_token?: unknown } | null = await response.json()
+      if (typeof data?.access_token !== "string" || !data.access_token) {
+        throw new SyntaxError("Login response did not include an access token")
+      }
+      return data.access_token
+    })
+    // The login response established a new session independently of the previous one.
+    const generation = setToken(token, "login")
+    auth.forgetOperation(previousToken)
+    return generation
+  })
+}
+
+export async function requestSessionEnd(opts: RequestOptions, logout = false): Promise<void> {
+  const started = getAuthSnapshot()
+  const finishLogout = logout ? auth.beginLogout(started) : undefined
+  try {
+    await withAuthLock(async () => {
+      requireSession(started.generation, opts.signal)
+      let succeeded = false
+      try {
+        await withAuthTimeout(AUTH_REQUEST_TIMEOUT_MS, async (signal) => {
+          await performRequest({ ...opts, signal }, started.generation, logout ? "logout" : "end")
+        }, opts.signal)
+        succeeded = true
+      } finally {
+        const current = getAuthSnapshot()
+        if ((succeeded || logout) && current.generation === started.generation && clearToken(current)) {
+          auth.forgetOperation(current.token)
+        }
+      }
+    }, opts.signal)
+  } finally {
+    finishLogout?.()
+  }
+}
 
 export function getAuthBaseUrl(): string {
   return AUTH_BASE_URL || window.location.origin
