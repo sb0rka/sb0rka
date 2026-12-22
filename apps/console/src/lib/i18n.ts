@@ -269,8 +269,13 @@ const resources = {
         alphaWarning: "Альфа-версия: не храните критичные данные",
         alphaToastTitle: "Продукт находится на альфа-стадии",
         alphaToastDescription:
-          "Некоторые функции могут работать нестабильно. Пожалуйста, делайте резервные копии важных данных.",
+          "Некоторые функции могут работать нестабильно. В альфа-версии действуют лимиты оплаты.",
         alphaToastAction: "Ок, понятно",
+        alphaToastInfo: "Подробнее об ограничениях",
+        alphaToastDetailsTitle: "Ограничения альфа-версии",
+        alphaToastDetails:
+          "В этой версии могут действовать ограничения на оплату и использование платных функций. Состав услуг и актуальные условия описаны в документации.",
+        alphaToastDocs: "Документация по услугам",
       },
       nav: {
         home: "На главную",
@@ -1472,8 +1477,13 @@ const resources = {
         alphaWarning: "Alpha version: do not store critical data",
         alphaToastTitle: "This product is in alpha stage",
         alphaToastDescription:
-          "Some features may be unstable. Please back up any important data.",
+          "Some features may be unstable. Payment limits apply in the alpha version.",
         alphaToastAction: "OK, got it",
+        alphaToastInfo: "More about limitations",
+        alphaToastDetailsTitle: "Alpha version limitations",
+        alphaToastDetails:
+          "This version may limit payments and paid features. The current services and terms are described in the documentation.",
+        alphaToastDocs: "Services documentation",
       },
       nav: {
         home: "Home",

@@ -11,13 +11,6 @@ import {
   Button,
   cn,
   Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -262,35 +255,30 @@ function useMobileNavItems(): MobileNavItem[] {
   }))
 }
 
-function MobileAlphaWarning() {
+function MobileAlphaWarning({ onClick }: { onClick: () => void }) {
   const { t } = useTranslation()
 
   return (
-    <Dialog>
-      <DialogTrigger
-        className="flex h-11 min-w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={t("app.alphaWarning")}
-      >
-        <span className="rounded-full bg-[var(--alpha-badge-bg)] px-2 py-0.5 text-[10px] font-semibold leading-4 text-[var(--alpha-badge-fg)]">
-          alpha
-        </span>
-      </DialogTrigger>
-      <DialogContent hideCloseButton className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="text-lg">{t("app.alphaWarning")}</DialogTitle>
-          <DialogDescription>{t("app.alphaToastDescription")}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button className="h-11 w-full">{t("app.alphaToastAction")}</Button>
-          </DialogClose>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <button
+      type="button"
+      className="flex h-11 min-w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label={t("app.alphaWarning")}
+      onClick={onClick}
+    >
+      <span className="rounded-full bg-[var(--alpha-badge-bg)] px-2 py-0.5 text-[10px] font-semibold leading-4 text-[var(--alpha-badge-fg)]">
+        alpha
+      </span>
+    </button>
   )
 }
 
-export function MobileRootNav({ organization }: { organization?: { name: string; items: SectionNavItem[] } }) {
+export function MobileRootNav({
+  organization,
+  onAlphaBadgeClick,
+}: {
+  organization?: { name: string; items: SectionNavItem[] }
+  onAlphaBadgeClick: () => void
+}) {
   const { t } = useTranslation()
   const { user } = useAuth()
   const logoutMutation = useLogout()
@@ -344,10 +332,7 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
 
   return (
     <>
-      <header
-        data-toast-anchor
-        className="fixed inset-x-0 top-0 z-40 bg-[var(--mobile-chrome-bg)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top,0px)] shadow-[inset_0_-1px_0_var(--border)]"
-      >
+      <header className="fixed inset-x-0 top-0 z-40 bg-[var(--mobile-chrome-bg)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top,0px)] shadow-[inset_0_-1px_0_var(--border)]">
         <div className="flex h-[var(--mobile-header-height)] items-center justify-between gap-3">
           {title ? (
             <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -373,7 +358,7 @@ export function MobileRootNav({ organization }: { organization?: { name: string;
           )}
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <MobileAlphaWarning />
+            <MobileAlphaWarning onClick={onAlphaBadgeClick} />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
