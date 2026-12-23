@@ -100,7 +100,7 @@ function AlphaToast({
             </div>
           </div>
         </div>
-        <DialogContent className="max-w-md">
+        <DialogContent className="z-[110] max-w-md" overlayClassName="z-[110]">
           <DialogHeader>
             <DialogTitle className="pr-10 text-lg">{detailsTitle}</DialogTitle>
             <DialogDescription>
