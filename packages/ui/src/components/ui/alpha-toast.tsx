@@ -16,31 +16,25 @@ export interface AlphaToastProps extends Omit<React.HTMLAttributes<HTMLDivElemen
   description: React.ReactNode
   actionLabel: React.ReactNode
   onAction: () => void
-  infoLabel: string
+  detailsLabel: React.ReactNode
   detailsTitle: React.ReactNode
   details: React.ReactNode
   docsHref?: string
   docsLabel?: React.ReactNode
 }
 
-function AlphaInfoButton({ infoLabel, className }: { infoLabel: string; className?: string }) {
-  return (
-    <DialogTrigger asChild>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label={infoLabel}
-        title={infoLabel}
-        className={cn(
-          "shrink-0 rounded-full text-[var(--alpha-toast-foreground)] hover:bg-black/10 hover:text-[var(--alpha-toast-foreground)] dark:hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-ring",
-          className,
-        )}
-      >
-        <Info className="size-4" aria-hidden />
-      </Button>
-    </DialogTrigger>
-  )
+function DetailsText({ details }: { details: React.ReactNode }) {
+  if (typeof details !== "string") return details
+  const paragraphs = details
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean)
+  if (paragraphs.length < 2) return details
+  return paragraphs.map((paragraph, index) => (
+    <span key={index} className={index === 0 ? "block" : "mt-3 block"}>
+      {paragraph}
+    </span>
+  ))
 }
 
 function AlphaToast({
@@ -48,7 +42,7 @@ function AlphaToast({
   description,
   actionLabel,
   onAction,
-  infoLabel,
+  detailsLabel,
   detailsTitle,
   details,
   docsHref,
@@ -66,40 +60,52 @@ function AlphaToast({
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       className={cn(
-        "flex gap-[6px] items-center justify-between overflow-hidden rounded-lg border border-[var(--alpha-toast-border)] bg-[var(--alpha-toast-bg)] p-4 shadow-lg max-md:flex-col max-md:items-stretch max-md:gap-2 max-md:px-3 max-md:py-2",
+        "flex flex-col gap-1.5 overflow-hidden rounded-lg border border-[var(--alpha-toast-border)] bg-[var(--alpha-toast-bg)] p-4 shadow-lg max-md:px-3 max-md:py-2",
         className,
       )}
       {...props}
     >
       <Dialog>
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-[13px] text-[var(--alpha-toast-foreground)] max-md:[overflow-wrap:anywhere]">
+        <div className="flex min-w-0 flex-col gap-1.5 text-[13px] text-[var(--alpha-toast-foreground)] max-md:[overflow-wrap:anywhere]">
           <div className="flex min-w-0 items-center gap-1.5">
-            <AlphaInfoButton infoLabel={infoLabel} className="size-6 max-md:hidden" />
+            <span className="inline-flex size-6 shrink-0 items-center justify-center" aria-hidden>
+              <Info className="size-4" />
+            </span>
             <p id={titleId} className="min-w-0 font-medium leading-4">
               {title}
             </p>
           </div>
-          <p id={descriptionId} className="font-normal leading-5 opacity-90 md:pl-[30px]">
-            {description}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center justify-between gap-2 md:justify-end">
-          <AlphaInfoButton infoLabel={infoLabel} className="size-6 md:hidden" />
-          <Button
-            type="button"
-            onClick={onAction}
-            className={cn(
-              "h-6 shrink-0 items-center justify-center whitespace-nowrap rounded-sm bg-primary px-2 text-xs font-normal text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-              "max-md:ml-auto max-md:h-9",
-            )}
-          >
-            {actionLabel}
-          </Button>
+          <div className="flex pl-[30px]">
+            <div className="w-full min-w-0 leading-5">
+              <div className="pointer-events-none relative z-10 float-right ml-2 flex h-full items-end [shape-outside:inset(calc(100%-1.5rem)_0_0)] max-md:[shape-outside:inset(calc(100%-2.25rem)_0_0)]">
+                <Button
+                  type="button"
+                  onClick={onAction}
+                  className="pointer-events-auto h-6 w-auto rounded-sm px-2 text-xs font-normal shadow max-md:h-9"
+                >
+                  {actionLabel}
+                </Button>
+              </div>
+              <p id={descriptionId} className="pointer-events-none font-normal leading-5 opacity-90">
+                {description}{" "}
+                <DialogTrigger asChild>
+                  <button
+                    type="button"
+                    className="pointer-events-auto inline font-normal underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {detailsLabel}
+                  </button>
+                </DialogTrigger>
+              </p>
+            </div>
+          </div>
         </div>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="pr-10 text-lg">{detailsTitle}</DialogTitle>
-            <DialogDescription>{details}</DialogDescription>
+            <DialogDescription>
+              <DetailsText details={details} />
+            </DialogDescription>
           </DialogHeader>
           {docsHref && docsLabel && (
             <div className="px-6 pb-6">
