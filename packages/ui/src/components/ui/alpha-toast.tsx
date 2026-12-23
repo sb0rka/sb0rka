@@ -37,6 +37,120 @@ function DetailsText({ details }: { details: React.ReactNode }) {
   ))
 }
 
+function ToastDescriptionWithAction({
+  descriptionId,
+  description,
+  detailsLabel,
+  actionLabel,
+  onAction,
+}: {
+  descriptionId: string
+  description: React.ReactNode
+  detailsLabel: React.ReactNode
+  actionLabel: React.ReactNode
+  onAction: () => void
+}) {
+  const wrapRef = React.useRef<HTMLDivElement>(null)
+  const strutRef = React.useRef<HTMLDivElement>(null)
+  const actionRef = React.useRef<HTMLDivElement>(null)
+  const textRef = React.useRef<HTMLParagraphElement>(null)
+
+  React.useLayoutEffect(() => {
+    const wrap = wrapRef.current
+    const strut = strutRef.current
+    const action = actionRef.current
+    const text = textRef.current
+    if (!wrap || !strut || !action || !text) return
+
+    let syncing = false
+
+    const sync = () => {
+      if (syncing) return
+      syncing = true
+      try {
+        const buttonHeight = action.getBoundingClientRect().height
+        // Measure the copy at full width first: a short strut would wrap early
+        // lines around the button and could oscillate between two heights.
+        strut.style.height = "10000px"
+        let textHeight = text.getBoundingClientRect().height
+
+        for (let i = 0; i < 6; i += 1) {
+          strut.style.height = `${Math.max(0, textHeight - buttonHeight)}px`
+          const wrappedHeight = text.getBoundingClientRect().height
+          if (wrappedHeight <= textHeight + 0.5) {
+            strut.style.height = `${Math.max(0, wrappedHeight - buttonHeight)}px`
+            break
+          }
+          textHeight = wrappedHeight
+        }
+      } finally {
+        syncing = false
+      }
+    }
+
+    sync()
+
+    const observer = new ResizeObserver(() => {
+      sync()
+    })
+    observer.observe(wrap)
+    observer.observe(action)
+
+    let cancelled = false
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) sync()
+    })
+
+    return () => {
+      cancelled = true
+      observer.disconnect()
+    }
+  }, [actionLabel, description, detailsLabel])
+
+  return (
+    <div
+      ref={wrapRef}
+      className="w-full min-w-0 leading-5"
+      style={{ display: "flow-root" }}
+    >
+      <div
+        ref={strutRef}
+        aria-hidden
+        className="pointer-events-none"
+        style={{ float: "right", width: 0 }}
+      />
+      <div
+        ref={actionRef}
+        className="pointer-events-none relative z-10 ml-2"
+        style={{ float: "right", clear: "right" }}
+      >
+        <Button
+          type="button"
+          onClick={onAction}
+          className="pointer-events-auto h-6 w-auto rounded-sm px-2 text-xs font-normal shadow max-md:h-9"
+        >
+          {actionLabel}
+        </Button>
+      </div>
+      <p
+        ref={textRef}
+        id={descriptionId}
+        className="pointer-events-none font-normal leading-5 opacity-90"
+      >
+        {description}{" "}
+        <DialogTrigger asChild>
+          <button
+            type="button"
+            className="pointer-events-auto inline font-normal underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {detailsLabel}
+          </button>
+        </DialogTrigger>
+      </p>
+    </div>
+  )
+}
+
 function AlphaToast({
   title,
   description,
@@ -76,28 +190,13 @@ function AlphaToast({
             </p>
           </div>
           <div className="flex pl-[30px]">
-            <div className="w-full min-w-0 leading-5">
-              <div className="pointer-events-none relative z-10 float-right ml-2 flex h-full items-end [shape-outside:inset(calc(100%-1.5rem)_0_0)] max-md:[shape-outside:inset(calc(100%-2.25rem)_0_0)]">
-                <Button
-                  type="button"
-                  onClick={onAction}
-                  className="pointer-events-auto h-6 w-auto rounded-sm px-2 text-xs font-normal shadow max-md:h-9"
-                >
-                  {actionLabel}
-                </Button>
-              </div>
-              <p id={descriptionId} className="pointer-events-none font-normal leading-5 opacity-90">
-                {description}{" "}
-                <DialogTrigger asChild>
-                  <button
-                    type="button"
-                    className="pointer-events-auto inline font-normal underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {detailsLabel}
-                  </button>
-                </DialogTrigger>
-              </p>
-            </div>
+            <ToastDescriptionWithAction
+              descriptionId={descriptionId}
+              description={description}
+              detailsLabel={detailsLabel}
+              actionLabel={actionLabel}
+              onAction={onAction}
+            />
           </div>
         </div>
         <DialogContent className="z-[110] max-w-md" overlayClassName="z-[110]">
