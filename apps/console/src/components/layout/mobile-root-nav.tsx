@@ -262,7 +262,7 @@ function MobileAlphaWarning({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       className="flex h-11 min-w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      aria-label={t("app.alphaWarning")}
+      aria-label={t("app.alphaToastTitle")}
       onClick={onClick}
     >
       <span className="rounded-full bg-[var(--alpha-badge-bg)] px-2 py-0.5 text-[10px] font-semibold leading-4 text-[var(--alpha-badge-fg)]">

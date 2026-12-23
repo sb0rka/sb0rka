@@ -121,8 +121,8 @@ export function Header({ breadcrumbs, onAlphaBadgeClick }: HeaderProps) {
         <button
           type="button"
           className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          title={t("app.alphaWarning")}
-          aria-label={t("app.alphaWarning")}
+          title={t("app.alphaToastTitle")}
+          aria-label={t("app.alphaToastTitle")}
           onClick={onAlphaBadgeClick}
         >
           <Badge className="rounded-full border-0 bg-[var(--alpha-badge-bg)] px-2.5 py-0.5 text-xs font-semibold leading-4 text-[var(--alpha-badge-fg)]">

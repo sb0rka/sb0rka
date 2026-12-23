@@ -266,15 +266,14 @@ const resources = {
         switchToRu: "Переключить на русский",
       },
       app: {
-        alphaWarning: "Альфа-версия: не храните критичные данные",
-        alphaToastTitle: "Продукт находится на альфа-стадии",
+        alphaToastTitle: "Платформа находится в активной разработке",
         alphaToastDescription:
-          "Некоторые функции могут работать нестабильно. В альфа-версии действуют лимиты оплаты.",
-        alphaToastAction: "Ок, понятно",
-        alphaToastInfo: "Подробнее об ограничениях",
-        alphaToastDetailsTitle: "Ограничения альфа-версии",
+          "Действуют лимиты на пополнение баланса и использование отдельных сервисов. Рекомендуем регулярно создавать резервные копии важных данных.",
+        alphaToastAction: "Понятно",
+        alphaToastInfo: "Подробнее",
+        alphaToastDetailsTitle: "Текущие ограничения и рекомендации",
         alphaToastDetails:
-          "В этой версии могут действовать ограничения на оплату и использование платных функций. Состав услуг и актуальные условия описаны в документации.",
+          "Платформа Sb0rka находится в активной разработке. На текущем этапе действуют ограничения на пополнение баланса и использование ресурсов платформы. Возможны изменения функциональности и кратковременные перебои в работе отдельных сервисов.\n\nРекомендуем учитывать эти особенности при размещении рабочих проектов, регулярно создавать резервные копии важных данных и хранить их за пределами платформы.\n\nЕсли вы столкнулись с ошибкой или хотите предложить улучшение, будем рады вашей обратной связи.",
         alphaToastDocs: "Документация по услугам",
       },
       nav: {
@@ -1474,15 +1473,14 @@ const resources = {
         switchToRu: "Switch to Russian",
       },
       app: {
-        alphaWarning: "Alpha version: do not store critical data",
-        alphaToastTitle: "This product is in alpha stage",
+        alphaToastTitle: "The platform is under active development",
         alphaToastDescription:
-          "Some features may be unstable. Payment limits apply in the alpha version.",
-        alphaToastAction: "OK, got it",
-        alphaToastInfo: "More about limitations",
-        alphaToastDetailsTitle: "Alpha version limitations",
+          "Limits apply to balance top-ups and the use of some services. We recommend regularly backing up important data.",
+        alphaToastAction: "Got it",
+        alphaToastInfo: "More",
+        alphaToastDetailsTitle: "Current limitations and recommendations",
         alphaToastDetails:
-          "This version may limit payments and paid features. The current services and terms are described in the documentation.",
+          "The Sb0rka platform is under active development. At this stage, limits apply to balance top-ups and the use of platform resources. Functionality may change, and some services may have brief interruptions.\n\nWe recommend taking these limitations into account when hosting working projects, regularly backing up important data, and keeping those copies outside the platform.\n\nIf you run into an error or want to suggest an improvement, we welcome your feedback.",
         alphaToastDocs: "Services documentation",
       },
       nav: {
