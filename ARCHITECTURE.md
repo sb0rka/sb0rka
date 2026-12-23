@@ -8,7 +8,7 @@
 | [apps/auth/docs/architecture.md](apps/auth/docs/architecture.md) | Внутреннее устройство Auth API |
 | [db/SCHEMA.md](db/SCHEMA.md) | Схема БД (ER-диаграмма, таблицы api+auth) |
 | [apps/console/ARCHITECTURE.md](apps/console/ARCHITECTURE.md) | Устройство веб-консоли |
-| [apps/drones/README.md](apps/drones/README.md), [apps/s0c/README.md](apps/s0c/README.md), [apps/proxy-ql-executor/README.md](apps/proxy-ql-executor/README.md) | Отдельные сервисы |
+| [apps/drones/README.md](apps/drones/README.md), [apps/runners/README.md](apps/runners/README.md), [apps/s0c/README.md](apps/s0c/README.md), [apps/proxy-ql-executor/README.md](apps/proxy-ql-executor/README.md) | Отдельные сервисы |
 | Swagger UI (`/swagger`) | Контракт Platform API (генерируется из кода) |
 
 ## Что это
@@ -24,6 +24,7 @@
 | `apps/console` | Веб-консоль (React) | ✅ |
 | `apps/s0c` | CLI (Go, cobra) | ✅ |
 | `apps/drones` | Фоновые задачи | ✅ |
+| `apps/runners` | Автономное управление ресурсами | ✅ |
 | `apps/proxy-ql-executor` | Serverless-исполнитель read-only SQL | ✅ |
 | `packages/contract` | Общие DTO (api ↔ s0c) | ✅ |
 | **Оркестратор инстансов** | Физически поднимает PostgreSQL по desired-state | ❌ не в репо |

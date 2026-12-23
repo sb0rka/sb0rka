@@ -6,6 +6,7 @@ use (
 	./apps/api
 	./apps/auth
 	./apps/drones
+	./apps/runners
 	./apps/s0c
 	./packages/contract
 	./packages/core
