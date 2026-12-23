@@ -12,6 +12,7 @@ Go-монорепо (`go.work`) + React-консоль. Публичная до�
 | `apps/console` | веб-консоль | React 18, Vite, TS, Tailwind |
 | `apps/s0c` | CLI | Go, cobra |
 | `apps/drones` | фоновые задачи | Go |
+| `apps/runners` | автономное управление ресурсами | Go, cobra |
 | `apps/proxy-ql-executor` | serverless-исполнитель SQL | Go |
 | `packages/contract` | общие DTO для api и s0c | Go |
 | `db/migrations/platform` | миграции БД | SQL (psql) |
