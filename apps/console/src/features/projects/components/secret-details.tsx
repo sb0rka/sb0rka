@@ -61,7 +61,40 @@ function SecretTitleRow({ secret }: { secret: SecretRow }) {
       >
         {secret.name}
       </h3>
-      <SecretShareButton />
+      <div className="flex min-w-0 shrink-0 items-center gap-3">
+        <SecretPublicId publicId={secret.id} />
+        <SecretShareButton />
+      </div>
+    </div>
+  )
+}
+
+function SecretPublicId({ publicId }: { publicId: string }) {
+  const { t } = useTranslation()
+  const { message, copy } = useCopyHint()
+  const copyIdLabel = t("secrets.copyPublicId")
+
+  return (
+    <div className="relative flex min-w-0 shrink-0 items-center gap-2">
+      <button
+        type="button"
+        onClick={() => void copy(publicId)}
+        className={cn(
+          "inline-flex shrink-0 items-center justify-center text-muted-foreground",
+          buttonPressClass,
+        )}
+        aria-label={copyIdLabel}
+        title={copyIdLabel}
+      >
+        <Copy className="size-4 shrink-0" aria-hidden="true" />
+      </button>
+      <span
+        className="max-w-[14rem] truncate text-left text-sm leading-5 text-muted-foreground sm:max-w-[22rem]"
+        title={publicId}
+      >
+        {publicId}
+      </span>
+      <FloatingHint message={message} placement="bottom" align="end" />
     </div>
   )
 }
