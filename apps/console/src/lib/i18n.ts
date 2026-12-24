@@ -266,11 +266,15 @@ const resources = {
         switchToRu: "Переключить на русский",
       },
       app: {
-        alphaWarning: "Альфа-версия: не храните критичные данные",
-        alphaToastTitle: "Продукт находится на альфа-стадии",
+        alphaToastTitle: "Платформа находится в активной разработке",
         alphaToastDescription:
-          "Некоторые функции могут работать нестабильно. Пожалуйста, делайте резервные копии важных данных.",
-        alphaToastAction: "Ок, понятно",
+          "Действуют лимиты на пополнение баланса и использование отдельных сервисов. Рекомендуем регулярно создавать резервные копии важных данных.",
+        alphaToastAction: "Понятно",
+        alphaToastInfo: "Подробнее",
+        alphaToastDetailsTitle: "Текущие ограничения и рекомендации",
+        alphaToastDetails:
+          "Платформа Sb0rka находится в активной разработке. На текущем этапе действуют ограничения на пополнение баланса и использование ресурсов платформы. Возможны изменения функциональности и кратковременные перебои в работе отдельных сервисов.\n\nРекомендуем учитывать эти особенности при размещении рабочих проектов, регулярно создавать резервные копии важных данных и хранить их за пределами платформы.\n\nЕсли вы столкнулись с ошибкой или хотите предложить улучшение, будем рады вашей обратной связи.",
+        alphaToastDocs: "Документация по услугам",
       },
       nav: {
         home: "На главную",
@@ -905,6 +909,7 @@ const resources = {
         revealError: "Не удалось получить значение секрета",
         copied: "Секрет скопирован",
         copySecret: "Скопировать секрет",
+        copyPublicId: "Скопировать ID секрета",
         copyLink: "Скопировать ссылку на секрет",
         urlCopied: "Ссылка скопирована",
         deleteTitle: "Удалить секрет?",
@@ -1469,11 +1474,15 @@ const resources = {
         switchToRu: "Switch to Russian",
       },
       app: {
-        alphaWarning: "Alpha version: do not store critical data",
-        alphaToastTitle: "This product is in alpha stage",
+        alphaToastTitle: "The platform is under active development",
         alphaToastDescription:
-          "Some features may be unstable. Please back up any important data.",
-        alphaToastAction: "OK, got it",
+          "Limits apply to balance top-ups and the use of some services. We recommend regularly backing up important data.",
+        alphaToastAction: "Got it",
+        alphaToastInfo: "More",
+        alphaToastDetailsTitle: "Current limitations and recommendations",
+        alphaToastDetails:
+          "The Sb0rka platform is under active development. At this stage, limits apply to balance top-ups and the use of platform resources. Functionality may change, and some services may have brief interruptions.\n\nWe recommend taking these limitations into account when hosting working projects, regularly backing up important data, and keeping those copies outside the platform.\n\nIf you run into an error or want to suggest an improvement, we welcome your feedback.",
+        alphaToastDocs: "Services documentation",
       },
       nav: {
         home: "Home",
@@ -2102,6 +2111,7 @@ const resources = {
         revealError: "Unable to reveal secret value",
         copied: "Secret copied",
         copySecret: "Copy secret",
+        copyPublicId: "Copy secret ID",
         copyLink: "Copy link to secret",
         urlCopied: "url copied",
         deleteTitle: "Delete secret?",

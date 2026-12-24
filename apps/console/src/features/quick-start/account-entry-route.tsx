@@ -1,45 +1,11 @@
-import { useState } from "react"
 import { Link, Navigate, Outlet } from "react-router-dom"
 import { useTranslation } from "react-i18next"
-import { AlphaToast, Button, ToastPinned } from "@sb0rka/ui"
+import { Button } from "@sb0rka/ui"
 import { useAuth } from "@/features/auth/auth-provider"
 import { EmailVerificationDialog } from "@/features/auth/email-verification-dialog"
 import { useQuickStartProgress } from "./progress"
 import { useAccountEntry } from "./use-account-entry"
 
-const ALPHA_UNDERSTOOD_KEY = "alpha-understood"
-
-function AlphaNotice() {
-  const { t } = useTranslation()
-  const [open, setOpen] = useState(() => {
-    try {
-      return !localStorage.getItem(ALPHA_UNDERSTOOD_KEY)
-    } catch {
-      return true
-    }
-  })
-
-  if (!open) return null
-
-  return (
-    <ToastPinned>
-      <AlphaToast
-        className="w-full"
-        title={t("app.alphaToastTitle")}
-        description={t("app.alphaToastDescription")}
-        actionLabel={t("app.alphaToastAction")}
-        onAction={() => {
-          try {
-            localStorage.setItem(ALPHA_UNDERSTOOD_KEY, "1")
-          } catch {
-            /* ignore quota / private mode */
-          }
-          setOpen(false)
-        }}
-      />
-    </ToastPinned>
-  )
-}
 
 export function AccountEntryRoute() {
   const { t } = useTranslation()
@@ -77,14 +43,13 @@ export function AccountEntryRoute() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <Outlet />
-      {entry.cloud && (stage === "project" || stage === "key" || stage === "ready") && (
-        <Button asChild variant="outline" className="self-start">
-          <Link to="/quick-start">{t("quickStart.resume")}</Link>
-        </Button>
-      )}
-      {!progress && <AlphaNotice />}
-    </div>
-  )
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <Outlet />
+        {entry.cloud && (stage === "project" || stage === "key" || stage === "ready") && (
+          <Button asChild variant="outline" className="self-start">
+            <Link to="/quick-start">{t("quickStart.resume")}</Link>
+          </Button>
+        )}
+      </div>
+    )
 }

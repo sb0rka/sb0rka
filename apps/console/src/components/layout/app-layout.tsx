@@ -13,9 +13,10 @@ import { useDatabase, useProject, useSecrets } from "@/features/projects/hooks"
 import { parseSecretFilter, secretsListHref } from "@/features/projects/secret-filters"
 import { projectTabIcon, resolveProjectTab, type ProjectTab } from "@/features/projects/project-tabs"
 import { databasesEnabled } from "@/features/system/info"
-import { ScrollArea, SearchProvider } from "@sb0rka/ui"
+import { ScrollArea, SearchProvider, ToastPinned, AlphaToast } from "@sb0rka/ui"
 
 const DATA_EXPLORER_NARROW_MAX_WIDTH = 1439
+const ALPHA_UNDERSTOOD_KEY = "alpha-understood"
 
 function useDataExplorerNarrowViewport() {
   return useSyncExternalStore(
@@ -40,6 +41,37 @@ const projectTabLabelKeyById: Record<ProjectTab, string> = {
   secrets: "tabs.secrets",
   members: "tabs.members",
   settings: "tabs.settings",
+}
+
+function readAlphaNoticeOpen() {
+  try {
+    return !localStorage.getItem(ALPHA_UNDERSTOOD_KEY)
+  } catch {
+    return true
+  }
+}
+
+function AlphaNotice({ open, onDismiss }: { open: boolean; onDismiss: () => void }) {
+  const { t } = useTranslation()
+
+  if (!open) return null
+
+  return (
+    <ToastPinned>
+      <AlphaToast
+        className="w-full"
+        title={t("app.alphaToastTitle")}
+        description={t("app.alphaToastDescription")}
+        actionLabel={t("app.alphaToastAction")}
+        detailsLabel={t("app.alphaToastInfo")}
+        detailsTitle={t("app.alphaToastDetailsTitle")}
+        details={t("app.alphaToastDetails")}
+        // docsHref={t("nav.docsHref")}
+        // docsLabel={t("app.alphaToastDocs")}
+        onAction={onDismiss}
+      />
+    </ToastPinned>
+  )
 }
 
 export function AppLayout() {
@@ -183,6 +215,7 @@ function AppLayoutContent() {
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [sectionSidebarCollapsed, setSectionSidebarCollapsed] = useState(false)
+  const [alphaNoticeOpen, setAlphaNoticeOpen] = useState(readAlphaNoticeOpen)
   const autoCollapseProjectSidebar =
     databasesEnabled &&
     activeTab === "data-explorer" &&
@@ -192,48 +225,66 @@ function AppLayoutContent() {
   return (
     <SearchProvider>
       <div className="flex min-h-dvh w-full md:h-screen">
-      {!isProjectOpen && !organization && (
-        <div className="hidden h-full md:block">
-          <Sidebar
-            collapsed={sidebarCollapsed}
-            onToggleCollapsed={() => setSidebarCollapsed((c) => !c)}
+        {!isProjectOpen && !organization && (
+          <div className="hidden h-full md:block">
+            <Sidebar
+              collapsed={sidebarCollapsed}
+              onToggleCollapsed={() => setSidebarCollapsed((c) => !c)}
+            />
+          </div>
+        )}
+        {organization && (
+          <div className="hidden h-full min-h-0 md:block">
+            <SectionSidebar
+              items={organization.items}
+              collapsed={sectionSidebarCollapsed}
+              onToggleCollapsed={() => setSectionSidebarCollapsed((c) => !c)}
+            />
+          </div>
+        )}
+        {isProjectOpen && (
+          <div className="hidden h-full min-h-0 md:block">
+            <ProjectSidebar
+              collapsed={sectionSidebarCollapsed || autoCollapseProjectSidebar}
+              onToggleCollapsed={() => setSectionSidebarCollapsed((c) => !c)}
+            />
+          </div>
+        )}
+        <div className="md:hidden">
+          <MobileRootNav
+            organization={organization}
+            onAlphaBadgeClick={() => setAlphaNoticeOpen(true)}
           />
         </div>
-      )}
-      {organization && (
-        <div className="hidden h-full min-h-0 md:block">
-          <SectionSidebar
-            items={organization.items}
-            collapsed={sectionSidebarCollapsed}
-            onToggleCollapsed={() => setSectionSidebarCollapsed((c) => !c)}
-          />
+        <div className="flex min-w-0 flex-1 flex-col md:min-h-0">
+          <div className="hidden md:block">
+            <Header
+              breadcrumbs={breadcrumbs}
+              onAlphaBadgeClick={() => setAlphaNoticeOpen(true)}
+            />
+          </div>
+          <main className="flex min-h-0 flex-1 flex-col bg-background">
+            <ScrollArea
+              type="always"
+              className="min-h-0 min-w-0 flex-1 [&_[data-radix-scroll-area-viewport]]:overflow-x-hidden [&_[data-radix-scroll-area-viewport]>div]:!flex [&_[data-radix-scroll-area-viewport]>div]:min-h-full"
+            >
+              <div className="flex min-h-full w-full flex-1 flex-col px-4 md:p-6 pb-[calc(5.75rem+env(safe-area-inset-bottom))] pt-[var(--mobile-content-top)]">
+                <Outlet />
+                <AlphaNotice
+                  open={alphaNoticeOpen}
+                  onDismiss={() => {
+                    try {
+                      localStorage.setItem(ALPHA_UNDERSTOOD_KEY, "1")
+                    } catch {
+                      /* ignore quota / private mode */
+                    }
+                    setAlphaNoticeOpen(false)
+                  }}
+                />
+              </div>
+            </ScrollArea>
+          </main>
         </div>
-      )}
-      {isProjectOpen && (
-        <div className="hidden h-full min-h-0 md:block">
-          <ProjectSidebar
-            collapsed={sectionSidebarCollapsed || autoCollapseProjectSidebar}
-            onToggleCollapsed={() => setSectionSidebarCollapsed((c) => !c)}
-          />
-        </div>
-      )}
-      <div className="md:hidden">
-        <MobileRootNav organization={organization} />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col md:min-h-0">
-        <div className="hidden md:block">
-          <Header breadcrumbs={breadcrumbs} />
-        </div>
-        <main className="flex min-h-0 flex-1 flex-col bg-background">
-          <ScrollArea type="always" 
-            className="min-h-0 min-w-0 flex-1 [&_[data-radix-scroll-area-viewport]]:overflow-x-hidden [&_[data-radix-scroll-area-viewport]>div]:!flex [&_[data-radix-scroll-area-viewport]>div]:min-h-full"
-          >
-            <div className="flex min-h-full w-full flex-1 flex-col px-4 md:p-6 pb-[calc(5.75rem+env(safe-area-inset-bottom))] pt-[var(--mobile-content-top)]">
-              <Outlet />
-            </div>
-          </ScrollArea>
-        </main>
-      </div>
       </div>
     </SearchProvider>
   )
