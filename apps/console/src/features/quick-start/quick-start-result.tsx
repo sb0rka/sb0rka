@@ -1,20 +1,24 @@
-import { useEffect, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useEffect, useRef, useState } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import { ArrowUpRight, Copy, Eye, EyeOff, KeyRound } from "lucide-react"
 import { Button, cn, useToast } from "@sb0rka/ui"
-import { activeModelsQuery, getGateway, getSecretModels, revealSecretValue, type LLMModel } from "@/features/projects/api"
+import { activeModelsQuery, getGateway, getSecretModels, type LLMModel } from "@/features/projects/api"
 import { useSecret } from "@/features/projects/hooks"
+import { projectKeys } from "@/features/projects/queries"
 import { CorporateBillingContact, TopUpButton } from "@/features/subscription/components/billing-actions"
 import { ApiError } from "@/lib/api-client"
+import { copyPlainText, credentialCopyErrorKey, isAbortError } from "@/lib/clipboard"
+import { hasQueryLostAccess } from "@/lib/query-client"
+import { useSecretReveal } from "@/features/projects/secret-credentials"
 import { saveProgress } from "./progress"
 
-function CommandBlock({ text, label, dir, getText }: {
+function CommandBlock({ text, label, dir, copyText }: {
   text: string
   label: string
   dir?: "ltr"
-  getText?: () => string | Promise<string>
+  copyText?: () => Promise<void>
 }) {
   return (
     <div className="flex rounded-md bg-muted">
@@ -22,23 +26,32 @@ function CommandBlock({ text, label, dir, getText }: {
         <code>{text}</code>
       </pre>
       <div className="shrink-0 bg-muted p-1.5">
-        <CopyButton label={label} getText={getText ?? (() => text)} className="bg-muted" />
+        <CopyButton
+          label={label}
+          copyText={copyText ?? (() => copyPlainText(text))}
+          className="bg-muted"
+        />
       </div>
     </div>
   )
 }
 
-function CopyButton({ label, getText, className }: { label: string; getText: () => string | Promise<string>; className?: string }) {
+function CopyButton({ label, copyText, className }: {
+  label: string
+  copyText: () => Promise<void>
+  className?: string
+}) {
   const { t } = useTranslation()
   const { showSuccess, showError } = useToast()
   async function copy() {
     try {
-      await navigator.clipboard.writeText(await getText())
+      await copyText()
       showSuccess(t("common.messages.copied"))
-    } catch {
-      showError(t("common.messages.copyFailed"))
+    } catch (error) {
+      if (!isAbortError(error)) showError(t(credentialCopyErrorKey(error)))
     }
   }
+
   return (
     <Button type="button" variant="ghost" size="icon" className={cn("size-8 shrink-0", className)} aria-label={label} title={label} onClick={copy}>
       <Copy className="size-4" aria-hidden />
@@ -46,36 +59,16 @@ function CopyButton({ label, getText, className }: { label: string; getText: () 
   )
 }
 
-function useSecretReveal(projectId: string, secretId: string, autoReveal: boolean) {
-  const [visibility, setVisibility] = useState<boolean | null>(null)
-  const show = visibility ?? autoReveal
-  const [value, setValue] = useState<string | null>(null)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    if (!show) return
-    let current = true
-    revealSecretValue(projectId, secretId).then(
-      result => { if (current) setValue(result.value) },
-      () => { if (current) { setFailed(true); setVisibility(false) } },
-    )
-    return () => { current = false }
-  }, [projectId, secretId, show])
-  function toggle() {
-    setFailed(false)
-    setValue(null)
-    setVisibility(!show)
-  }
-  return { show, value, failed, toggle }
-}
-
-function SecretField({ projectId, secretId, reveal }: {
+function SecretField({ projectId, secretId, name, reveal, failed, toggle }: {
   projectId: string
   secretId: string
+  name?: string
   reveal: ReturnType<typeof useSecretReveal>
+  failed: boolean
+  toggle: () => void
 }) {
   const { t } = useTranslation()
-  const { data: secret } = useSecret(projectId, secretId)
-  const { show, value, failed, toggle } = reveal
+  const show = reveal.value !== null || reveal.isPending
   const toggleLabel = t(show ? "common.actions.hide" : "common.actions.show")
   return (
     <section className="space-y-3">
@@ -84,7 +77,7 @@ function SecretField({ projectId, secretId, reveal }: {
         {t("quickStart.apiKeySecret")}
       </h3>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        {secret && <p className="min-w-0 break-all font-mono text-sm">{secret.name}</p>}
+        {name && <p className="min-w-0 break-all font-mono text-sm">{name}</p>}
         <Link className="ml-auto inline-flex shrink-0 items-center gap-1 text-sm underline-offset-4 hover:underline"
           to={`/projects/${projectId}?tab=secrets&secret=${encodeURIComponent(secretId)}`}>
           {t("quickStart.openSecret")}<ArrowUpRight className="size-3.5" aria-hidden />
@@ -92,13 +85,16 @@ function SecretField({ projectId, secretId, reveal }: {
       </div>
       <div className="flex min-w-0 items-center gap-1 rounded-md border border-input px-2 py-1">
         <input type="text" readOnly aria-label={t("secrets.key")} autoComplete="off" spellCheck={false}
-          value={show ? value ?? t("common.loading") : "••••••••••••••••"}
+          value={show ? reveal.value ?? t("common.loading") : "••••••••••••••••"}
           className="h-8 min-w-0 flex-1 cursor-text border-0 bg-transparent px-1 font-mono text-sm outline-none" />
         <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0" aria-label={toggleLabel} title={toggleLabel}
           onClick={toggle}>
           {show ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
         </Button>
-        <CopyButton label={t("secrets.copySecret")} getText={async () => value ?? (await revealSecretValue(projectId, secretId)).value} />
+        <CopyButton
+          label={t("secrets.copySecret")}
+          copyText={() => reveal.copy()}
+        />
       </div>
       {failed && <p role="alert" className="text-sm text-destructive">{t("secrets.revealError")}</p>}
     </section>
@@ -147,19 +143,63 @@ export function QuickStartResult({ userId, projectId, secretId, autoReveal }: {
   userId: string; projectId: string; secretId: string; autoReveal: boolean
 }) {
   const { t } = useTranslation()
-  const reveal = useSecretReveal(projectId, secretId, autoReveal)
+  const queryClient = useQueryClient()
   const gateway = useQuery({ queryKey: ["llm", "gateway"], queryFn: getGateway, retry: false })
   const catalog = useQuery(activeModelsQuery)
+  const boundKey = projectKeys.secretModels(projectId, secretId)
   const bound = useQuery({
-    queryKey: ["projects", projectId, "secrets", secretId, "models"],
+    queryKey: boundKey,
     queryFn: () => getSecretModels(projectId, secretId), staleTime: 0, retry: false,
   })
+  const keyMetadata = useSecret(projectId, secretId, { activeDetail: true })
+  const bindingsAccessLost = hasQueryLostAccess(queryClient, boundKey)
+  const metadata = bindingsAccessLost ? undefined : keyMetadata.credentialData
+  const secretUnavailable = [bound.error, keyMetadata.error].some(
+    (error) => error instanceof ApiError && error.status === 404,
+  )
+  const accessLost = bindingsAccessLost || keyMetadata.hasLostAccess
+  const reveal = useSecretReveal({
+    projectId, publicId: secretId,
+    secretId: metadata?.secret_id,
+    version: metadata?.current_version_no, projectUuid: metadata?.project_id,
+  })
+  const { show, clear } = reveal
+  const initialVersion = useRef<number | undefined>(undefined)
+  const interacted = useRef(false)
+  const [failed, setFailed] = useState(false)
+  const version = metadata?.current_version_no
+
+  useEffect(() => {
+    setFailed(false)
+    if (accessLost) interacted.current = true
+    if (!autoReveal || version === undefined || interacted.current) return
+    initialVersion.current ??= version
+    if (initialVersion.current !== version) return
+    const controller = new AbortController()
+    void show(controller.signal).catch((error) => {
+      if (!controller.signal.aborted && !isAbortError(error)) setFailed(true)
+    })
+    return () => controller.abort()
+  }, [accessLost, autoReveal, show, version])
+
+  function toggle() {
+    interacted.current = true
+    setFailed(false)
+    if (reveal.value !== null || reveal.isPending) {
+      clear()
+    } else {
+      void show().catch((error) => {
+        if (!isAbortError(error)) setFailed(true)
+      })
+    }
+  }
+
   const model = exampleModel(catalog.data?.models ?? [], bound.data?.models ?? [])
   const baseUrl = gateway.data?.base_url
   const command = baseUrl && model ? chatCommand(baseUrl, model.slug, t("quickStart.prompt")) : null
   const pending = gateway.isPending || catalog.isPending || bound.isPending
 
-  if (bound.error instanceof ApiError && bound.error.status === 404) {
+  if (secretUnavailable) {
     return <div className="space-y-3" role="alert">
       <p className="text-sm text-destructive">{t("quickStart.secretUnavailable")}</p>
       <Button variant="outline" onClick={() => saveProgress(userId, { stage: "key", projectId })}>{t("secrets.create")}</Button>
@@ -169,12 +209,26 @@ export function QuickStartResult({ userId, projectId, secretId, autoReveal }: {
   return (
     <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
       <div className="min-w-0 space-y-6">
-        <SecretField projectId={projectId} secretId={secretId} reveal={reveal} />
+        {metadata ? (
+          <SecretField projectId={projectId} secretId={secretId} name={metadata.name} reveal={reveal} failed={failed} toggle={toggle} />
+        ) : keyMetadata.isError || accessLost ? (
+          <div className="flex flex-wrap items-center gap-2" role="alert">
+            <p className="text-sm text-destructive">{t("secrets.revealError")}</p>
+            <Button type="button" variant="outline" size="sm" onClick={() => {
+              if (bindingsAccessLost) void bound.refetch()
+              void keyMetadata.refetch()
+            }}>
+              {t("models.retry")}
+            </Button>
+          </div>
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
+        )}
         <section className="space-y-3">
           <p className="text-sm font-medium">Base URL</p>
           {baseUrl ? <div className="flex items-center gap-1 rounded-md border border-input px-2 py-1">
             <code className="min-w-0 flex-1 break-all px-1 text-sm">{baseUrl}</code>
-            <CopyButton label={t("quickStart.copyUrl")} getText={() => baseUrl} />
+            <CopyButton label={t("quickStart.copyUrl")} copyText={() => copyPlainText(baseUrl)} />
           </div> : <p className="text-sm text-muted-foreground">{t(gateway.isPending ? "common.loading" : "quickStart.gatewayUnavailable")}</p>}
         </section>
         <section className="space-y-3 pt-2">
@@ -188,8 +242,13 @@ export function QuickStartResult({ userId, projectId, secretId, autoReveal }: {
         <section className="space-y-3">
           <h3 className="font-semibold">{t("quickStart.terminal")}</h3>
           <p className="text-sm text-muted-foreground">{t("quickStart.setEnv")}</p>
-          <CommandBlock text={reveal.show && reveal.value ? exportCommand(reveal.value) : maskedExport} label={t("quickStart.copyExport")}
-            getText={async () => exportCommand(reveal.value ?? (await revealSecretValue(projectId, secretId)).value)} />
+          {metadata && (
+            <CommandBlock
+              text={reveal.value !== null ? exportCommand(reveal.value) : maskedExport}
+              label={t("quickStart.copyExport")}
+              copyText={() => reveal.copy(exportCommand)}
+            />
+          )}
           {command ? <>
             <p className="text-sm text-muted-foreground">{t("quickStart.runCurl")}</p>
             <CommandBlock text={command} label={t("quickStart.copyCurl")} dir="ltr" />

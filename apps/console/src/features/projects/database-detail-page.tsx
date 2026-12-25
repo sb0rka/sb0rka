@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Copy, Database } from "lucide-react"
 import { useNavigate, useParams } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import { ApiError } from "@/lib/api-client"
+import { copyPlainText, credentialCopyErrorKey, isAbortError } from "@/lib/clipboard"
 import {
   Badge,
   Button,
@@ -22,7 +23,7 @@ import { useToast } from "@sb0rka/ui"
 import { AddTagDialog } from "./components/add-tag-dialog"
 import {
   useDatabase,
-  useDatabaseUri,
+  useDatabaseCredentials,
   useDeactivateResource,
   useResources,
   useResourceTags,
@@ -37,40 +38,10 @@ import {
   isDatabaseCredentialsAvailable,
 } from "./components/get-database-status-label"
 import { PageStagger, SlideIn } from "@/components/motion/page-entrance"
+import { maskPostgresUri } from "./use-database-credentials"
 
 /** Same masking length as the secret value field on `SecretDetails`. */
 const SENSITIVE_MASK = "•••••••••••••••••••••••"
-
-function parsePostgresUri(uri: string): {
-  hostname: string
-  port: string
-  username: string
-  password: string
-  database: string
-} | null {
-  try {
-    const normalized = uri.trim().replace(/^postgres(ql)?:/i, "http:")
-    const u = new URL(normalized)
-    const username = decodeURIComponent(u.username || "")
-    const password = decodeURIComponent(u.password || "")
-    const hostname = u.hostname
-    const port = u.port || "5432"
-    const pathDb = u.pathname.replace(/^\//, "")
-    const database = decodeURIComponent(pathDb.split("/")[0] || "")
-    if (!hostname) return null
-    return { hostname, port, username, password, database }
-  } catch {
-    return null
-  }
-}
-
-function maskPostgresUri(parsed: {
-  hostname: string
-  port: string
-  database: string
-}): string {
-  return `postgresql://****:****@${parsed.hostname}:${parsed.port}/${parsed.database}`
-}
 
 function getErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
@@ -193,7 +164,7 @@ function SensitiveConnectionField({
       <div className="relative">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1 rounded-md bg-secondary px-3.5 py-2.5">
-            <p className="truncate font-mono text-xs font-semibold text-muted-foreground">
+            <p className="select-text truncate font-mono text-xs font-semibold text-muted-foreground">
               {displayedValue}
             </p>
           </div>
@@ -244,7 +215,7 @@ export function DatabaseDetailPage() {
 
   const databaseQuery = useDatabase(id, isValidResourceId ? normalizedResourceId : undefined)
   const credentialsEnabled = Boolean(
-    databaseQuery.data && isDatabaseCredentialsAvailable(databaseQuery.data),
+    !databaseQuery.isError && databaseQuery.data && isDatabaseCredentialsAvailable(databaseQuery.data),
   )
 
   const resourcesQuery = useResources(id)
@@ -259,7 +230,7 @@ export function DatabaseDetailPage() {
     isValidResourceId ? normalizedResourceId : undefined,
   )
 
-  const databaseUri = useDatabaseUri(
+  const credentials = useDatabaseCredentials(
     id,
     isValidResourceId ? normalizedResourceId : undefined,
     isValidResourceId && credentialsEnabled,
@@ -270,26 +241,23 @@ export function DatabaseDetailPage() {
     return row ? { createdAt: row.created_at, updatedAt: row.updated_at } : null
   }, [resourcesQuery.data?.resources, normalizedResourceId])
 
-  const uriSource = credentialsEnabled ? databaseUri.data : undefined
-
-  const parsedUri = useMemo(
-    () => (uriSource ? parsePostgresUri(uriSource) : null),
-    [uriSource],
-  )
+  const parsedUri = credentials.fields
+  const uriSource = credentials.uri
+  const passwordValue = credentials.password
 
   const maskedUriDisplay = useMemo(() => {
     if (parsedUri) return maskPostgresUri(parsedUri)
-    if (uriSource) return "postgresql://****:****@…"
     return "—"
-  }, [parsedUri, uriSource])
+  }, [parsedUri])
 
   const [description, setDescription] = useState("")
   const [isTagModalOpen, setIsTagModalOpen] = useState(false)
   const [copyHint, setCopyHint] = useState<string | null>(null)
   const [copyHintAnchor, setCopyHintAnchor] = useState<CopyHintAnchor | null>(null)
   const [isUserVisible, setIsUserVisible] = useState(false)
-  const [isPasswordVisible, setIsPasswordVisible] = useState(false)
-  const [isUriVisible, setIsUriVisible] = useState(false)
+  const isPasswordVisible = passwordValue !== undefined
+  const isUriVisible = uriSource !== undefined
+  const copyTimeout = useRef<number | undefined>(undefined)
 
   useEffect(() => {
     setDescription(databaseQuery.data?.description ?? "")
@@ -297,43 +265,41 @@ export function DatabaseDetailPage() {
 
   useEffect(() => {
     setIsUserVisible(false)
-    setIsPasswordVisible(false)
-    setIsUriVisible(false)
     setCopyHint(null)
     setCopyHintAnchor(null)
     setIsTagModalOpen(false)
-  }, [normalizedResourceId])
-
-  useEffect(() => {
-    if (!credentialsEnabled) {
-      setIsUserVisible(false)
-      setIsPasswordVisible(false)
-      setIsUriVisible(false)
-      setCopyHint(null)
-      setCopyHintAnchor(null)
-    }
-  }, [credentialsEnabled])
+    return () => window.clearTimeout(copyTimeout.current)
+  }, [id, normalizedResourceId, credentialsEnabled])
 
   const hasDescriptionChange =
     description.trim() !== (databaseQuery.data?.description ?? "").trim()
 
+  function showCopyHint(message: string, anchor: CopyHintAnchor, durationMs: number) {
+    setCopyHint(message)
+    setCopyHintAnchor(anchor)
+    window.clearTimeout(copyTimeout.current)
+    copyTimeout.current = window.setTimeout(() => {
+      setCopyHint(null)
+      setCopyHintAnchor(null)
+    }, durationMs)
+  }
+
   async function copyWithHint(text: string, anchor: CopyHintAnchor) {
     if (!text) return
     try {
-      await navigator.clipboard.writeText(text)
-      setCopyHint(t("common.messages.copied"))
-      setCopyHintAnchor(anchor)
-      window.setTimeout(() => {
-        setCopyHint(null)
-        setCopyHintAnchor(null)
-      }, 2000)
+      await copyPlainText(text)
+      showCopyHint(t("common.messages.copied"), anchor, 2000)
     } catch {
-      setCopyHint(t("common.messages.copyFailed"))
-      setCopyHintAnchor(anchor)
-      window.setTimeout(() => {
-        setCopyHint(null)
-        setCopyHintAnchor(null)
-      }, 3000)
+      showCopyHint(t("common.messages.copyFailed"), anchor, 3000)
+    }
+  }
+
+  async function copySecretWithHint(field: "password" | "uri") {
+    try {
+      await credentials.copy(field)
+      showCopyHint(t("common.messages.copied"), field, 2000)
+    } catch (error) {
+      if (!isAbortError(error)) showCopyHint(t(credentialCopyErrorKey(error, "databases.uriError")), field, 3000)
     }
   }
 
@@ -347,24 +313,18 @@ export function DatabaseDetailPage() {
     setIsUserVisible(true)
   }
 
-  function handleTogglePasswordVisible() {
-    if (isPasswordVisible) {
-      setIsPasswordVisible(false)
+  async function toggleCredential(field: "password" | "uri", isVisible: boolean) {
+    if (isVisible) {
+      credentials.hide(field)
       setCopyHint(null)
       setCopyHintAnchor(null)
       return
     }
-    setIsPasswordVisible(true)
-  }
-
-  function handleToggleUriVisible() {
-    if (isUriVisible) {
-      setIsUriVisible(false)
-      setCopyHint(null)
-      setCopyHintAnchor(null)
-      return
+    try {
+      await credentials.show(field)
+    } catch (error) {
+      if (!isAbortError(error)) showError(t("databases.uriError"))
     }
-    setIsUriVisible(true)
   }
 
   async function handleSave() {
@@ -421,10 +381,9 @@ export function DatabaseDetailPage() {
     }
   }
 
-  const uriBusy = credentialsEnabled && databaseUri.isFetching
-  const hasUri = Boolean(uriSource)
+  const uriBusy = credentialsEnabled && credentials.isPending
   const parsedUriReady = Boolean(parsedUri)
-  const parsedFieldsBusy = uriBusy
+  const parsedFieldsBusy = uriBusy && !parsedUriReady
 
   const displayedUsername = !parsedUriReady
     ? parsedFieldsBusy
@@ -439,17 +398,17 @@ export function DatabaseDetailPage() {
       ? "…"
       : "—"
     : isPasswordVisible
-      ? parsedUri!.password || "—"
+      ? passwordValue || "—"
       : SENSITIVE_MASK
 
   const displayedFullUri =
-    !hasUri ? (uriBusy ? "…" : "—") : isUriVisible && uriSource
+    !parsedUriReady ? (uriBusy ? "…" : "—") : isUriVisible && uriSource
       ? uriSource
       : maskedUriDisplay
 
   const toggleFieldsDisabled =
-    !credentialsEnabled || parsedFieldsBusy || databaseUri.isError
-  const uriCopyDisabled = !credentialsEnabled || !hasUri || uriBusy
+    !credentialsEnabled || parsedFieldsBusy
+  const uriCopyDisabled = !credentialsEnabled || !parsedUriReady || uriBusy
 
   if (!isValidResourceId) {
     return (
@@ -630,13 +589,10 @@ export function DatabaseDetailPage() {
                 label={t("databases.password")}
                 displayedValue={displayedPassword}
                 isVisible={isPasswordVisible}
-                onToggle={handleTogglePasswordVisible}
-                onCopy={() =>
-                  parsedUri &&
-                  void copyWithHint(parsedUri.password, "password")
-                }
-                copyDisabled={toggleFieldsDisabled || !parsedUriReady}
-                toggleDisabled={toggleFieldsDisabled || !parsedUriReady}
+                onToggle={() => void toggleCredential("password", isPasswordVisible)}
+                onCopy={() => void copySecretWithHint("password")}
+                copyDisabled={!isPasswordVisible && (toggleFieldsDisabled || !parsedUriReady)}
+                toggleDisabled={!isPasswordVisible && (toggleFieldsDisabled || !parsedUriReady)}
                 copyAriaLabel={`${t("databases.copyField")}: ${t("databases.password")}`}
                 toggleLabelShow={t("common.actions.show")}
                 toggleLabelHide={t("common.actions.hide")}
@@ -663,10 +619,15 @@ export function DatabaseDetailPage() {
               />
               <div className="hidden min-w-0 flex-1 md:block" aria-hidden />
             </div>
-            {credentialsEnabled && databaseUri.isError ? (
-              <p className="text-sm text-destructive">
-                {getErrorMessage(databaseUri.error, t("databases.uriError"))}
-              </p>
+            {credentialsEnabled && credentials.isError ? (
+              <div className="flex flex-wrap items-center gap-2" role="alert">
+                <p className="text-sm text-destructive">{t("databases.uriError")}</p>
+                {!parsedUriReady && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => void credentials.retry()}>
+                    {t("databases.retryCredentials")}
+                  </Button>
+                )}
+              </div>
             ) : null}
           </CardContent>
           <CardContent className="px-6 py-6">
@@ -675,7 +636,7 @@ export function DatabaseDetailPage() {
               <div className="relative">
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="min-w-0 flex-1 rounded-md bg-secondary px-3.5 py-2.5">
-                    <p className="truncate font-mono text-xs font-semibold text-muted-foreground">
+                    <p className="select-text truncate font-mono text-xs font-semibold text-muted-foreground">
                       {displayedFullUri}
                     </p>
                   </div>
@@ -684,12 +645,10 @@ export function DatabaseDetailPage() {
                       type="button"
                       variant="outline"
                       size="icon"
-                      disabled={uriCopyDisabled}
+                      disabled={!isUriVisible && uriCopyDisabled}
                       title={t("databases.copyUri")}
                       aria-label={t("databases.copyUri")}
-                      onClick={() =>
-                        uriSource && void copyWithHint(uriSource, "uri")
-                      }
+                      onClick={() => void copySecretWithHint("uri")}
                     >
                       <Copy className="h-4 w-4" />
                     </Button>
@@ -697,8 +656,8 @@ export function DatabaseDetailPage() {
                       type="button"
                       variant="outline"
                       className="min-w-[70.25px]"
-                      onClick={handleToggleUriVisible}
-                      disabled={uriCopyDisabled}
+                      onClick={() => void toggleCredential("uri", isUriVisible)}
+                      disabled={!isUriVisible && uriCopyDisabled}
                     >
                       {isUriVisible ? t("common.actions.hide") : t("common.actions.show")}
                     </Button>

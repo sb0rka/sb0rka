@@ -1,13 +1,9 @@
-import { useEffect, useRef, type FormEvent, type KeyboardEvent } from "react"
-import { useMutation } from "@tanstack/react-query"
+import { type FormEvent, type KeyboardEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { ArrowUp, Dice5 } from "lucide-react"
 import { Button, cn, Label } from "@sb0rka/ui"
-import {
-  sendLlmTestMessage,
-  type LLMModel,
-  type LlmTestMessageResponse,
-} from "../api"
+import { type LLMModel } from "../api"
+import { useLlmKeyTestSend } from "../use-llm-key-test-send"
 import { pickLlmTestPrompt } from "../llm-test-prompts"
 import { formatModelRequestCost, LLM_TEST_DEFAULT_SORT, modelDisplayName } from "../models-utils"
 import { AiQueryChatModelSelector } from "./ai-query-chat-model-selector"
@@ -19,14 +15,9 @@ interface LlmKeyTestPanelProps {
   onSelectModel: (modelId: string) => void
   prompt: string
   onPromptChange: (prompt: string) => void
-  resolveApiKey: () => Promise<string>
+  resolveApiKey: (signal: AbortSignal) => Promise<string>
+  getCredentialSignal: () => AbortSignal
   showHeader?: boolean
-}
-
-interface TestResult {
-  model: LLMModel
-  modelLabel: string
-  response: LlmTestMessageResponse
 }
 
 export function LlmKeyTestPanel({
@@ -37,55 +28,26 @@ export function LlmKeyTestPanel({
   prompt,
   onPromptChange,
   resolveApiKey,
+  getCredentialSignal,
   showHeader = true,
 }: LlmKeyTestPanelProps) {
   const { t, i18n } = useTranslation()
-  const abortRef = useRef<AbortController | null>(null)
-
-  const mutation = useMutation<TestResult, Error, { model: LLMModel; message: string }>({
-    retry: false,
-    mutationFn: async ({ model, message }) => {
-      if (!baseUrl) {
-        throw new Error(t("models.dialog.gatewayUnavailable"))
-      }
-      abortRef.current?.abort()
-      const controller = new AbortController()
-      abortRef.current = controller
-
-      const apiKey = await resolveApiKey()
-      if (controller.signal.aborted) {
-        throw new DOMException("Aborted", "AbortError")
-      }
-      const response = await sendLlmTestMessage({
-        baseUrl,
-        apiKey,
-        model: model.slug,
-        message,
-        signal: controller.signal,
-      })
-      return {
-        model,
-        modelLabel: modelDisplayName(model),
-        response,
-      }
-    },
+  const sendState = useLlmKeyTestSend({
+    baseUrl,
+    resolveApiKey,
+    getCredentialSignal,
+    failureMessage: t("models.dialog.testError"),
+    unavailableMessage: t("models.dialog.gatewayUnavailable"),
   })
 
-  useEffect(() => {
-    return () => {
-      abortRef.current?.abort()
-    }
-  }, [])
-
   const trimmedPrompt = prompt.trim()
-  const promptDisabled = !baseUrl || mutation.isPending
+  const promptDisabled = !baseUrl || sendState.isPending
   const canSend = !promptDisabled && trimmedPrompt.length > 0
-  const isAbortedError = mutation.isError && mutation.error.name === "AbortError"
-  const reply = mutation.isSuccess ? mutation.data : null
+  const reply = sendState.isSuccess ? sendState.data : null
   const sendLabel = t("models.dialog.testSend")
   const randomPromptLabel = t("models.dialog.testRandomPrompt")
 
-  function formatReplySummary({ model, modelLabel, response }: TestResult) {
+  function formatReplySummary({ model, modelLabel, response }: NonNullable<typeof sendState.data>) {
     const { latencyMs, usage } = response
     const time = latencyMs < 1000
       ? t("models.dialog.testLatencyMs", { ms: latencyMs })
@@ -102,7 +64,7 @@ export function LlmKeyTestPanel({
 
   function submitPrompt() {
     if (!canSend) return
-    mutation.mutate({ model: selectedModel, message: trimmedPrompt })
+    void sendState.send(selectedModel, trimmedPrompt, modelDisplayName(selectedModel)).catch(() => undefined)
   }
 
   function handleSubmit(event: FormEvent) {
@@ -134,20 +96,20 @@ export function LlmKeyTestPanel({
       >
         {/* Out of flow so the reply scrolls inside the column instead of growing the dialog. */}
         <div className="relative min-h-24 w-full min-w-0 flex-1 basis-0">
-          {mutation.isPending ? (
+          {sendState.isPending ? (
             <p
               role="status"
               className="absolute inset-x-0 top-0 py-3 text-sm text-muted-foreground motion-safe:animate-pulse md:px-3.5"
             >
               {t("models.dialog.testThinking")}
             </p>
-          ) : mutation.isError && !isAbortedError ? (
+          ) : sendState.error ? (
             <div className="absolute inset-0 overflow-y-auto overscroll-contain py-3 md:px-3">
               <div
                 role="alert"
                 className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2.5 text-sm text-destructive [overflow-wrap:anywhere]"
               >
-                {mutation.error.message || t("models.dialog.testError")}
+                {sendState.error}
               </div>
             </div>
           ) : reply ? (
@@ -191,7 +153,7 @@ export function LlmKeyTestPanel({
                       compact
                       defaultSort={LLM_TEST_DEFAULT_SORT}
                       onModelSelect={onSelectModel}
-                      disabled={mutation.isPending}
+                      disabled={sendState.isPending}
                     />
                   ) : (
                     <span className="min-w-0 truncate text-xs font-medium leading-5 text-muted-foreground">

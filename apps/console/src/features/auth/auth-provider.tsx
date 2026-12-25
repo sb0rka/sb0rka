@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api-client"
 import { canRecoverSession, getToken, getAuthGeneration, type AuthClearedDetail } from "@/lib/auth-store"
 import { bootstrapAuth, getOidcAuthRequestId } from "./api"
 import type { User } from "./api"
+import { userKeys } from "@/features/user/queries"
 const AUTH_DEBUG = false
 
 function authLog(message: string, meta?: Record<string, unknown>): void {
@@ -74,7 +75,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authLog("bootstrap run start")
         const user = await bootstrapAuth()
         if (generation !== getAuthGeneration()) return
-        qc.setQueryData(["user"], user)
+        qc.setQueryData(userKeys.current, user)
         authLog("bootstrap success; setting authenticated state", { userId: user.id })
         acceptUser(user)
       } catch (err) {
@@ -151,7 +152,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     return qc.getQueryCache().subscribe((event) => {
-      if (event.query.queryKey[0] !== "user") return
+      if (event.query.queryKey[0] !== userKeys.current[0] || event.query.queryKey.length !== 1) return
 
       if (event.type === "updated" && event.action.type === "success") {
         const user = event.query.state.data as User | undefined

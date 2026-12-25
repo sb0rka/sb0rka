@@ -1,8 +1,10 @@
-import { useQuery, useMutationState, useMutation, useQueryClient, useQueries, type UseQueryOptions } from "@tanstack/react-query"
+import { useQuery, useMutationState, useMutation, useQueryClient, useQueries } from "@tanstack/react-query"
 import { useEffect, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "@/features/auth/auth-provider"
 import { databasesEnabled } from "@/features/system/info"
+import { hasQueryLostAccess } from "@/lib/query-client"
+import { liveQueryPolicy } from "@/lib/query-policy"
 import {
   listProjects,
   addProjectMember,
@@ -21,17 +23,12 @@ import {
   detachResourceTag,
   getDatabase,
   updateDatabase,
-  getDatabaseUri,
   runDatabaseQuery,
   deleteDatabase,
   getSecret,
   getSecretModels,
   setSecretModels,
-  createSecret,
-  updateSecretValue,
-  revealSecretValue,
   disableSecret,
-  revealSecretVersion,
   listResources,
   getResourceMetricTimeseries,
   fetchQueryRunnerSchema,
@@ -52,8 +49,6 @@ import type {
   CreateProjectRequest,
   UpdateProjectRequest,
   SecretListResponse,
-  CreateSecretRequest,
-  UpdateSecretValueRequest,
   AttachResourceTagRequest,
   ProjectTagListResponse,
   DatabaseResponse,
@@ -61,7 +56,6 @@ import type {
   SecretResponse,
   LLMModel,
   LLMModelListResponse,
-  RevealSecretValueResponse,
   ProjectResourceListResponse,
   ObservabilityMetricPoint,
   ResourceMetricTimeseries,
@@ -77,6 +71,12 @@ import {
 } from "./llm-keys-utils"
 import { classifySecret, type SecretCategory } from "./secret-filters"
 import { projectKeys, projectMembersOptions } from "./queries"
+
+export {
+  useCreateSecret,
+  useUpdateSecretValue,
+} from "./secret-credentials"
+export { useDatabaseCredentials } from "./use-database-credentials"
 
 const PROJECTS_KEY = projectKeys.all
 const DATABASE_HEALTH_CHECK_INTERVAL_MS = 30_000
@@ -282,20 +282,6 @@ export function useUpdateDatabase(projectId: string, resourceId?: string) {
       qc.invalidateQueries({ queryKey: ["projects", projectId, "databases"] })
       qc.invalidateQueries({ queryKey: ["projects", projectId, "resources"] })
     },
-  })
-}
-
-export function useDatabaseUri(
-  projectId: string,
-  resourceId?: string,
-  enabled = false,
-) {
-  const { isAuthenticated } = useAuth()
-
-  return useQuery<string>({
-    queryKey: ["projects", projectId, "resources", resourceId, "database", "uri"],
-    queryFn: () => getDatabaseUri(projectId, resourceId as string),
-    enabled: databasesEnabled && isAuthenticated && !!projectId && resourceId !== undefined && enabled,
   })
 }
 
@@ -610,80 +596,28 @@ export function useProject(projectId: string) {
 
 export function useSecrets(projectId: string) {
   const { isAuthenticated } = useAuth()
+  const client = useQueryClient()
+  const queryKey = projectKeys.secrets(projectId)
 
-  return useQuery<SecretListResponse>({
-    queryKey: ["projects", projectId, "secrets"],
+  const query = useQuery<SecretListResponse>({
+    queryKey,
     queryFn: () => listSecrets(projectId),
     enabled: isAuthenticated && !!projectId,
     refetchOnWindowFocus: "always",
   })
-}
-
-export function useCreateSecret(projectId: string) {
-  const qc = useQueryClient()
-
-  return useMutation({
-    mutationFn: (data: CreateSecretRequest) => createSecret(projectId, data),
-    onSuccess: async (created) => {
-      const secretsKey = ["projects", projectId, "secrets"] as const
-
-      // A list request started before creation could overwrite the new row.
-      await qc.cancelQueries({ queryKey: secretsKey, exact: true })
-
-      // The create response is enough to classify a user secret, so the list
-      // filter does not wait on a follow-up detail fetch.
-      qc.setQueryData([...secretsKey, created.public_id], created)
-      qc.setQueryData<SecretListResponse>(secretsKey, (current) => {
-        if (current?.secrets.some((secret) => secret.public_id === created.public_id)) {
-          return current
-        }
-
-        return {
-          project_id: current?.project_id ?? created.project_id,
-          secrets: [created, ...(current?.secrets ?? [])],
-        }
-      })
-
-      void qc.invalidateQueries({ queryKey: secretsKey })
-      void qc.invalidateQueries({ queryKey: ["projects", projectId, "resources"] })
-    },
-  })
-}
-
-export function useUpdateSecretValue(projectId: string) {
-  const qc = useQueryClient()
-
-  return useMutation({
-    mutationFn: ({
-      resourceId,
-      ...data
-    }: UpdateSecretValueRequest & { resourceId: string }) =>
-      updateSecretValue(projectId, resourceId, data),
-    onSuccess: (_result, variables) => {
-      qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets"] })
-      qc.invalidateQueries({
-        queryKey: ["projects", projectId, "secrets", variables.resourceId],
-      })
-      qc.invalidateQueries({ queryKey: ["projects", projectId, "resources"] })
-      qc.invalidateQueries({
-        queryKey: [
-          "projects",
-          projectId,
-          "resources",
-          variables.resourceId,
-          "secret",
-          "value",
-        ],
-      })
-    },
-  })
+  const hasLostAccess = hasQueryLostAccess(client, queryKey)
+  return {
+    ...query,
+    hasLostAccess,
+    credentialData: isAuthenticated && !hasLostAccess ? query.data : undefined,
+  }
 }
 
 export function useResources(projectId: string) {
   const { isAuthenticated } = useAuth()
 
   return useQuery<ProjectResourceListResponse>({
-    queryKey: ["projects", projectId, "resources"],
+    queryKey: projectKeys.resources(projectId),
     queryFn: () => listResources(projectId),
     enabled: isAuthenticated && !!projectId,
   })
@@ -692,22 +626,24 @@ export function useResources(projectId: string) {
 export function useSecret(
   projectId: string,
   secretId: string,
-  options?: Pick<UseQueryOptions<SecretResponse>, "refetchOnWindowFocus">,
+  options?: { activeDetail?: boolean },
 ) {
   const { isAuthenticated } = useAuth()
+  const client = useQueryClient()
+  const queryKey = projectKeys.secretDetail(projectId, secretId)
 
-  return useQuery<SecretResponse>({
-    queryKey: ["projects", projectId, "secrets", secretId],
+  const query = useQuery<SecretResponse>({
+    queryKey,
     queryFn: () => getSecret(projectId, secretId),
     enabled: isAuthenticated && !!projectId && !!secretId,
-    ...options,
+    ...(options?.activeDetail ? liveQueryPolicy : {}),
   })
-}
-
-export function useRevealSecretValue(projectId: string, resourceId?: string) {
-  return useMutation<RevealSecretValueResponse>({
-    mutationFn: () => revealSecretValue(projectId, resourceId as string),
-  })
+  const hasLostAccess = hasQueryLostAccess(client, queryKey)
+  return {
+    ...query,
+    hasLostAccess,
+    credentialData: isAuthenticated && !hasLostAccess && !!secretId ? query.data : undefined,
+  }
 }
 
 export function useDeleteSecret(projectId: string, resourceId?: string) {
@@ -716,8 +652,8 @@ export function useDeleteSecret(projectId: string, resourceId?: string) {
   return useMutation({
     mutationFn: () => deleteSecret(projectId, resourceId as string),
     onSuccess: async () => {
-      const secretsKey = ["projects", projectId, "secrets"] as const
-      const resourcesKey = ["projects", projectId, "resources"] as const
+      const secretsKey = projectKeys.secrets(projectId)
+      const resourcesKey = projectKeys.resources(projectId)
 
       // A list GET that started before the delete can land after setQueryData
       // and put the deleted secret back until the next refetch.
@@ -749,22 +685,6 @@ export function useDeleteSecret(projectId: string, resourceId?: string) {
   })
 }
 
-/** Fetches secret plaintext when the detail view is open (same API as reveal). */
-export function useSecretValue(projectId: string, resourceId?: string) {
-  const qc = useQueryClient()
-  const { isAuthenticated } = useAuth()
-
-  return useQuery<RevealSecretValueResponse>({
-    queryKey: ["projects", projectId, "resources", resourceId, "secret", "value"],
-    queryFn: async () => {
-      const res = await revealSecretValue(projectId, resourceId as string)
-      await qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets"] })
-      return res
-    },
-    enabled: isAuthenticated && !!projectId && resourceId !== undefined,
-  })
-}
-
 export function useDisableSecret(projectId: string, secretId: string) {
   const qc = useQueryClient()
 
@@ -772,24 +692,14 @@ export function useDisableSecret(projectId: string, secretId: string) {
     mutationKey: ["projects", projectId, "secrets", secretId, "disable"],
     mutationFn: (versionNo: number) => disableSecret(projectId, secretId, versionNo),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets", secretId] })
+      qc.invalidateQueries({ queryKey: projectKeys.secretDetail(projectId, secretId), exact: true })
     },
-  })
-}
-
-export function useRevealSecretVersionValue(
-  projectId: string,
-  secretId: string,
-  versionNo: number,
-) {
-  return useMutation<RevealSecretValueResponse>({
-    mutationFn: () => revealSecretVersion(projectId, secretId, versionNo),
   })
 }
 
 export function useUpdateSecretMetadata(projectId: string, secretId: string) {
   const qc = useQueryClient()
-  const secretKey = ["projects", projectId, "secrets", secretId] as const
+  const secretKey = projectKeys.secretDetail(projectId, secretId)
 
   return useMutation<SecretResponse, Error, UpdateSecretMetadataRequest>({
     mutationFn: (data: UpdateSecretMetadataRequest) => updateSecretMetadata(projectId, secretId, data),
@@ -799,7 +709,7 @@ export function useUpdateSecretMetadata(projectId: string, secretId: string) {
         if (!current) return current
         return { ...current, description: updated.description, updated_at: updated.updated_at }
       })
-      void qc.invalidateQueries({ queryKey: ["projects", projectId, "secrets"] })
+      void qc.invalidateQueries({ queryKey: projectKeys.secrets(projectId), exact: true })
     },
   })
 }
@@ -808,7 +718,7 @@ export function useSecretModels(projectId: string, secretId?: string) {
   const { isAuthenticated } = useAuth()
 
   return useQuery<LLMModelListResponse>({
-    queryKey: ["projects", projectId, "secrets", secretId, "models"],
+    queryKey: projectKeys.secretModels(projectId, secretId as string),
     queryFn: () => getSecretModels(projectId, secretId as string),
     enabled: isAuthenticated && !!projectId && !!secretId,
   })
@@ -821,7 +731,7 @@ export function useSetSecretModels(projectId: string, secretId: string) {
     mutationFn: (models: string[]) => setSecretModels(projectId, secretId, models),
     onSuccess: () => {
       qc.invalidateQueries({
-        queryKey: ["projects", projectId, "secrets", secretId, "models"],
+        queryKey: projectKeys.secretModels(projectId, secretId),
       })
     },
   })
@@ -846,7 +756,7 @@ export function useProjectLlmKeys(projectId: string) {
   // Each secret is loaded so LLM keys can be recognized by versions[].digest.
   const detailQueries = useQueries({
     queries: secrets.map((secret) => ({
-      queryKey: ["projects", projectId, "secrets", secret.public_id],
+      queryKey: projectKeys.secretDetail(projectId, secret.public_id),
       queryFn: () => getSecret(projectId, secret.public_id),
       enabled: isAuthenticated && !!projectId,
     })),
@@ -856,7 +766,7 @@ export function useProjectLlmKeys(projectId: string) {
     .filter((secret): secret is SecretResponse => Boolean(secret && isLlmKeySecret(secret)))
   const modelQueries = useQueries({
     queries: llmSecrets.map((secret) => ({
-      queryKey: ["projects", projectId, "secrets", secret.public_id, "models"],
+      queryKey: projectKeys.secretModels(projectId, secret.public_id),
       queryFn: () => getSecretModels(projectId, secret.public_id),
       enabled: isAuthenticated && !!projectId,
     })),
@@ -900,7 +810,7 @@ export function useProjectSecretCategories(
   // Each secret is loaded so the list can be split into LLM keys, database passwords, and user secrets.
   const detailQueries = useQueries({
     queries: secretIds.map((secretId) => ({
-      queryKey: ["projects", projectId, "secrets", secretId],
+      queryKey: projectKeys.secretDetail(projectId, secretId),
       queryFn: () => getSecret(projectId, secretId),
       enabled: isAuthenticated && enabled && !!projectId && !!secretId,
     })),

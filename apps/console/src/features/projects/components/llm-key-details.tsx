@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
-import { ArrowUpRight, Copy, KeyRound } from "lucide-react"
+import { ArrowUpRight, Copy, Eye, EyeOff, KeyRound } from "lucide-react"
 import {
   Button,
   Card,
@@ -16,11 +16,12 @@ import {
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
 import { PageStagger, SlideIn } from "@/components/motion/page-entrance"
 import { ApiError } from "@/lib/api-client"
+import { credentialCopyErrorKey, isAbortError } from "@/lib/clipboard"
+import { useSecretReveal } from "../secret-credentials"
 import { formatDateTime } from "@/lib/format-date"
 import {
   activeModelsQuery,
   getGateway,
-  revealSecretValue,
   type SecretVersionResponse,
 } from "../api"
 import {
@@ -120,7 +121,7 @@ export function LlmKeyDetails({
   const { t } = useTranslation()
   const confirm = useConfirmDialog()
   const { showSuccess, showError } = useToast()
-  const secretQuery = useSecret(projectId, keyId)
+  const secretQuery = useSecret(projectId, keyId, { activeDetail: true })
   const modelsQuery = useSecretModels(projectId, keyId)
   const catalogQuery = useQuery(activeModelsQuery)
   const setModels = useSetSecretModels(projectId, keyId)
@@ -130,12 +131,11 @@ export function LlmKeyDetails({
     queryFn: getGateway,
     retry: false,
   })
-  const cachedSecretRef = useRef<string | null>(null)
   const [draftModelIds, setDraftModelIds] = useState<Set<string> | null>(null)
   const [selectedTestModelId, setSelectedTestModelId] = useState<string | null>(null)
   const [testPrompt, setTestPrompt] = useState(() => pickLlmTestPrompt(t))
 
-  const secret = secretQuery.data
+  const secret = secretQuery.credentialData
   const isKey = secret ? isLlmKeySecret(secret) : false
   const boundModels = useMemo(() => modelsQuery.data?.models ?? [], [modelsQuery.data])
   const editorModels = useMemo(
@@ -149,41 +149,34 @@ export function LlmKeyDetails({
   const { testableModels, activeTestModel } = useLlmTestModels(boundModels, selectedTestModelId)
   const baseUrl = gateway.data?.base_url
 
+  const reveal = useSecretReveal({
+    projectId, publicId: keyId, secretId: isKey ? secret?.secret_id : undefined,
+    version: secret?.current_version_no, projectUuid: secret?.project_id,
+  })
+
   useEffect(() => {
-    cachedSecretRef.current = null
     setDraftModelIds(null)
     setSelectedTestModelId(null)
-    return () => {
-      cachedSecretRef.current = null
+  }, [projectId, keyId, t])
+
+  async function toggleSecret() {
+    if (reveal.value !== null) {
+      reveal.clear()
+      return
     }
-  }, [keyId, t])
-
-  function clearPlaintext() {
-    cachedSecretRef.current = null
-  }
-
-  async function resolveApiKey(): Promise<string> {
-    const cached = cachedSecretRef.current
-    if (cached) return cached
-    let revealed: { value: string }
     try {
-      revealed = await revealSecretValue(projectId, keyId)
-    } catch {
-      throw new Error(t("models.keys.revealError"))
+      await reveal.show()
+    } catch (error) {
+      if (!isAbortError(error)) showError(t("models.keys.revealError"))
     }
-    if (!revealed.value) throw new Error(t("models.keys.revealError"))
-    cachedSecretRef.current = revealed.value
-    return revealed.value
   }
 
   async function copySecret() {
     try {
-      const value = await resolveApiKey()
-      await navigator.clipboard.writeText(value)
-      cachedSecretRef.current = null
+      await reveal.copy()
       showSuccess(t("common.messages.copied"))
     } catch (error) {
-      showError(errorMessage(error, t("models.keys.revealError")))
+      if (!isAbortError(error)) showError(t(credentialCopyErrorKey(error, "models.keys.revealError")))
     }
   }
 
@@ -228,7 +221,7 @@ export function LlmKeyDetails({
     if (!confirmed) return
     try {
       await deleteSecret.mutateAsync()
-      clearPlaintext()
+      reveal.clear()
       showSuccess(t("secrets.deleted"))
       onClose()
     } catch (error) {
@@ -240,9 +233,16 @@ export function LlmKeyDetails({
     return <p role="status" className="p-6 text-sm text-muted-foreground">{t("common.loading")}</p>
   }
 
-  if (secretQuery.isError || !secret || !isKey) {
+  if (!secret || !isKey) {
     return (
-      <p role="alert" className="p-6 text-sm text-destructive">{t("models.keys.notFound")}</p>
+      <div role="alert" className="flex flex-wrap items-center gap-2 p-6">
+        <p className="text-sm text-destructive">{t("models.keys.notFound")}</p>
+        {(secretQuery.isError || secretQuery.hasLostAccess) && (
+          <Button type="button" variant="outline" size="sm" onClick={() => void secretQuery.refetch()}>
+            {t("models.retry")}
+          </Button>
+        )}
+      </div>
     )
   }
 
@@ -273,7 +273,7 @@ export function LlmKeyDetails({
                   <input
                     type="text"
                     readOnly
-                    value={maskedKey}
+                    value={reveal.value ?? maskedKey}
                     aria-label={t("models.dialog.apiKey")}
                     autoComplete="off"
                     spellCheck={false}
@@ -288,6 +288,17 @@ export function LlmKeyDetails({
                     onClick={() => void copySecret()}
                   >
                     <Copy className="size-4" aria-hidden />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0"
+                    disabled={reveal.isPending}
+                    aria-label={t(reveal.value === null ? "common.actions.show" : "common.actions.hide")}
+                    onClick={() => void toggleSecret()}
+                  >
+                    {reveal.value === null ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />}
                   </Button>
                 </div>
               </div>
@@ -412,7 +423,8 @@ export function LlmKeyDetails({
                   onSelectModel={setSelectedTestModelId}
                   prompt={testPrompt}
                   onPromptChange={setTestPrompt}
-                  resolveApiKey={resolveApiKey}
+                  resolveApiKey={reveal.resolve}
+                  getCredentialSignal={reveal.getSignal}
                 />
               ) : null}
             </div>
@@ -423,7 +435,8 @@ export function LlmKeyDetails({
               onRetry={() => void gateway.refetch()}
               modelSlug={activeTestModel?.slug}
               prompt={testPrompt}
-              resolveApiKey={resolveApiKey}
+              copyKey={reveal.copy}
+              visibleKey={reveal.value}
             />
           </CardContent>
         </Card>

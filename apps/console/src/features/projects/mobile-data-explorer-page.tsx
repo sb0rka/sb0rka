@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
 import { useNavigate, useParams } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import {
@@ -32,12 +31,10 @@ import {
 import { getResolvedLanguage } from "@/lib/i18n"
 import {
   OPENAI_DEFAULT_MODEL,
-  listAvailableOpenAiModels,
-  revealSecretValue,
   type OpenAiModelInfo,
   type RunDatabaseQueryResponse,
-  type SecretResponse,
 } from "./api"
+import { useDataExplorerAiConfig } from "./use-data-explorer-ai-config"
 import { AiQueryChat } from "./components/ai-query-chat"
 import { AiQueryChatHistoryDropdown } from "./components/ai-query-chat-history-dropdown"
 import {
@@ -56,7 +53,6 @@ import {
   useDatabases,
   useDataExplorerSchema,
   useRunDatabaseQuery,
-  useSecrets,
   type DataExplorerDatabaseNode,
   type DataExplorerTableNode,
 } from "./hooks"
@@ -132,7 +128,6 @@ export function MobileDataExplorerPage() {
   const locale = getResolvedLanguage()
   const databasesQuery = useDatabases(id)
   const schemaQuery = useDataExplorerSchema(id)
-  const secretsQuery = useSecrets(id)
   const runQuery = useRunDatabaseQuery()
 
   const [activePanel, setActivePanel] = useState<MobileExplorerPanel>("schema")
@@ -204,73 +199,25 @@ export function MobileDataExplorerPage() {
     return buildNl2SqlSchemaSnapshot(nodes, selectedResourceId)
   }, [nodes, selectedResourceId])
 
-  const hasRequiredAiSecretNames = useMemo(() => {
-    const required = new Set(["llm_base_url", "llm_api_key"])
-    const names = new Set(
-      (secretsQuery.data?.secrets ?? []).map((secret) => secret.name.trim().toLowerCase()),
-    )
-    return [...required].every((name) => names.has(name))
-  }, [secretsQuery.data?.secrets])
-
-  const aiConfigQuery = useQuery({
-    queryKey: ["projects", id, "mobileDataExplorer", "openaiConfig"],
-    enabled: Boolean(id) && hasRequiredAiSecretNames,
-    staleTime: 1000 * 60 * 30,
-    queryFn: async (): Promise<{ openaiUrl: string; openaiKey: string }> => {
-      const byName = new Map<string, SecretResponse>()
-      for (const secret of secretsQuery.data?.secrets ?? []) {
-        byName.set(secret.name.trim().toLowerCase(), secret)
-      }
-
-      const openaiUrlSecret = byName.get("llm_base_url")
-      const openaiKeySecret = byName.get("llm_api_key")
-      if (!openaiUrlSecret || !openaiKeySecret) {
-        throw new Error("Missing required secrets: LLM_BASE_URL/LLM_API_KEY")
-      }
-
-      const [openaiUrlResponse, openaiKeyResponse] = await Promise.all([
-        revealSecretValue(id, openaiUrlSecret.public_id),
-        revealSecretValue(id, openaiKeySecret.public_id),
-      ])
-
-      const openaiUrl = openaiUrlResponse.value.trim()
-      const openaiKey = openaiKeyResponse.value.trim()
-      if (!openaiUrl || !openaiKey) {
-        throw new Error("Secrets LLM_BASE_URL/LLM_API_KEY must not be empty")
-      }
-
-      return { openaiUrl, openaiKey }
-    },
-  })
-
-  const isAiAssistantAvailable = hasRequiredAiSecretNames && Boolean(aiConfigQuery.data)
-
-  const aiModelsQuery = useQuery({
-    queryKey: ["projects", id, "mobileDataExplorer", "openaiModels", aiConfigQuery.data?.openaiUrl],
-    enabled: Boolean(aiConfigQuery.data?.openaiUrl && aiConfigQuery.data?.openaiKey),
-    staleTime: 1000 * 60 * 15,
-    queryFn: async () => {
-      const openaiUrl = aiConfigQuery.data?.openaiUrl ?? ""
-      const openaiKey = aiConfigQuery.data?.openaiKey ?? ""
-      return listAvailableOpenAiModels({ openaiUrl, openaiKey })
-    },
-  })
+  const aiConfig = useDataExplorerAiConfig(id)
+  const isAiAssistantAvailable = Boolean(aiConfig.credentials)
 
   useEffect(() => {
-    const available = aiModelsQuery.data
+    const available = aiConfig.models
     if (!available || available.length === 0) return
 
     setSelectedAiModel((current) => {
       if (available.some((model) => model.id === current)) return current
       return available[0]?.id ?? OPENAI_DEFAULT_MODEL
     })
-  }, [aiModelsQuery.data])
+  }, [aiConfig.models])
 
   const aiChat = useAiQueryChat({
     schema: nl2sqlSchema,
     dialect: "postgresql",
-    openaiUrl: aiConfigQuery.data?.openaiUrl,
-    openaiKey: aiConfigQuery.data?.openaiKey,
+    openaiUrl: aiConfig.credentials?.openaiUrl,
+    openaiKey: aiConfig.credentials?.openaiKey,
+    credentialSignal: aiConfig.credentials?.signal,
     selectedModel: selectedAiModel,
     restoreKey: chatRestoreKey,
     initialMessages: chatInitialMessages,
@@ -429,20 +376,17 @@ export function MobileDataExplorerPage() {
           <MobileAiPanel
             chat={aiChat}
             configured={isAiAssistantAvailable}
-            configLoading={hasRequiredAiSecretNames && aiConfigQuery.isLoading}
-            configError={
-              aiConfigQuery.isError
-                ? t("dataExplorer.mobileAiConfigError")
-                : undefined
-            }
-            missingConfig={!hasRequiredAiSecretNames}
-            availableModels={aiModelsQuery.data ?? []}
+            configLoading={aiConfig.isLoading}
+            configError={aiConfig.configError ? t(aiConfig.configError) : undefined}
+            onRetryConfig={() => void aiConfig.refresh()}
+            missingConfig={aiConfig.isMissingConfig}
+            availableModels={aiConfig.models}
             selectedModel={selectedAiModel}
-            modelsLoading={aiModelsQuery.isLoading}
-            modelsRefreshing={aiModelsQuery.isFetching && !aiModelsQuery.isLoading}
-            modelsError={aiModelsQuery.isError}
+            modelsLoading={aiConfig.isLoading}
+            modelsRefreshing={aiConfig.isRefreshing}
+            modelsError={aiConfig.isModelsError}
             onModelSelect={handleAiModelSelect}
-            onRefreshModels={() => void aiModelsQuery.refetch()}
+            onRefreshModels={() => void aiConfig.refresh()}
             schema={nl2sqlSchema}
             dialect="postgresql"
             hasResult={result !== null}
@@ -814,6 +758,7 @@ function MobileAiPanel({
   configured,
   configLoading,
   configError,
+  onRetryConfig,
   missingConfig,
   availableModels,
   selectedModel,
@@ -841,6 +786,7 @@ function MobileAiPanel({
   configured: boolean
   configLoading: boolean
   configError?: string
+  onRetryConfig: () => void
   missingConfig: boolean
   availableModels: OpenAiModelInfo[]
   selectedModel: string
@@ -896,7 +842,12 @@ function MobileAiPanel({
         <MobileInlineNotice className="shrink-0" message={t("dataExplorer.mobileAiConfigLoading")} />
       ) : null}
       {configError ? (
-        <MobileInlineNotice className="shrink-0" tone="error" message={configError} />
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <MobileInlineNotice className="min-w-0 flex-1" tone="error" message={configError} />
+          <Button type="button" variant="outline" size="sm" disabled={modelsRefreshing} onClick={onRetryConfig}>
+            {t("dataExplorer.mobileAiConfigRetry")}
+          </Button>
+        </div>
       ) : null}
 
       <AiQueryChat

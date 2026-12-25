@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import {
@@ -20,6 +20,7 @@ import { ThemeToggle } from "@sb0rka/ui"
 import { useLogin } from "./hooks"
 import { continueOidcLogin, getOidcAuthRequestId } from "./api"
 import { useAuth } from "./auth-provider"
+import { getAuthGeneration } from "@/lib/auth-store"
 import { ApiError } from "@/lib/api-client"
 import { PageStagger, SlideIn } from "@/components/motion/page-entrance"
 
@@ -37,21 +38,49 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess?: () => void | Pr
   const [continuationError, setContinuationError] = useState<unknown>(null)
   const [isContinuing, setIsContinuing] = useState(false)
   const automaticContinuationStarted = useRef(false)
-  const continuationInFlight = useRef(false)
+  const continuationInFlight = useRef<AbortController | null>(null)
+
+  useLayoutEffect(() => {
+    automaticContinuationStarted.current = false
+    setContinuationError(null)
+    setIsContinuing(false)
+    function abort() {
+      continuationInFlight.current?.abort()
+      continuationInFlight.current = null
+      automaticContinuationStarted.current = false
+    }
+    function resetSession() {
+      abort()
+      setContinuationError(null)
+      setIsContinuing(false)
+    }
+    window.addEventListener("auth-cleared", resetSession)
+    return () => {
+      window.removeEventListener("auth-cleared", resetSession)
+      abort()
+    }
+  }, [authRequestId])
 
   const continueOidcAuthorization = useCallback(async () => {
     if (!authRequestId || continuationInFlight.current) return
 
-    continuationInFlight.current = true
+    const controller = new AbortController()
+    continuationInFlight.current = controller
+    const generation = getAuthGeneration()
     setContinuationError(null)
     setIsContinuing(true)
     try {
-      const redirectTo = await continueOidcLogin(authRequestId)
-      window.location.replace(redirectTo)
+      const redirectTo = await continueOidcLogin(authRequestId, controller.signal)
+      if (!controller.signal.aborted && generation === getAuthGeneration()) {
+        window.location.replace(redirectTo)
+      }
     } catch (error) {
-      continuationInFlight.current = false
-      setContinuationError(error)
-      setIsContinuing(false)
+      if (!controller.signal.aborted && generation === getAuthGeneration()) setContinuationError(error)
+    } finally {
+      if (continuationInFlight.current === controller) {
+        continuationInFlight.current = null
+        setIsContinuing(false)
+      }
     }
   }, [authRequestId])
 

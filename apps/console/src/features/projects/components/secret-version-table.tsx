@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 import { Copy, Eye, EyeOff, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Badge, Button, CardTitle, FloatingHint, ScrollArea, ScrollBar, cn } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
 import { useToast } from "@sb0rka/ui"
 import { formatDateTime } from "@/lib/format-date"
-import { useDisableSecret, useRevealSecretVersionValue } from "../hooks"
+import { credentialCopyErrorKey, isAbortError } from "@/lib/clipboard"
+import { useSecretReveal } from "../secret-credentials"
+import { useDisableSecret } from "../hooks"
 import type { SecretVersionResponse } from "../api"
 import { getErrorMessage, useCopyHint } from "./secret-detail-helpers"
 import styles from "./secret-version-table.module.css"
@@ -37,25 +39,14 @@ export function SecretVersionRow({
 
   const disableSecret = useDisableSecret(projectId, secretId)
   const { showSuccess, showError } = useToast()
-  const { message: copyMessage, copy: copyText, clear: clearCopyHint } = useCopyHint()
-
-  const [visible, setVisible] = useState(false)
-  const revealSecretVersionValue = useRevealSecretVersionValue(
-    projectId,
-    secretId,
-    version.version_no,
-  )
-  const resetRevealedVersion = revealSecretVersionValue.reset
-
-  const clearRevealedVersion = useCallback(() => {
-    setVisible(false)
-    resetRevealedVersion()
-    clearCopyHint()
-  }, [clearCopyHint, resetRevealedVersion])
-
-  useEffect(() => {
-    clearRevealedVersion()
-  }, [version.version_no, clearRevealedVersion])
+  const { message: copyMessage, clear: clearCopyHint, notifyCopied } = useCopyHint()
+  const isActive = version.state === "active"
+  const canReveal = isActive || version.state === "disabled"
+  const reveal = useSecretReveal({
+    projectId, publicId: secretId, secretId: canReveal ? version.secret_id : undefined,
+    version: version.version_no, projectUuid: version.project_id, historical: true,
+  })
+  const visible = reveal.value !== null
 
   async function handleDisableSecret(versionNo: number) {
     if (disableSecret.isPending) return
@@ -68,7 +59,8 @@ export function SecretVersionRow({
 
     try {
       await disableSecret.mutateAsync(versionNo)
-      clearRevealedVersion()
+      reveal.clear()
+      clearCopyHint()
       showSuccess(t("secrets.disabled", { name: secretName, version: versionNo }))
     } catch (error) {
       showError(getErrorMessage(error, t("secrets.disableError")))
@@ -76,10 +68,7 @@ export function SecretVersionRow({
   }
 
   const maskedValue = "•••••••••••••••••••••••"
-  const plaintext = revealSecretVersionValue.data?.value
-  const displayedValue = visible && plaintext ? plaintext : maskedValue
-  const isActive = version.state === "active"
-  const canReveal = isActive || version.state === "disabled"
+  const displayedValue = reveal.value ?? maskedValue
   const isGeneric = layout === "generic"
   const visibilityLabel = isGeneric
     ? t(visible ? "secrets.hideValue" : "secrets.revealValue")
@@ -94,36 +83,23 @@ export function SecretVersionRow({
 
   async function handleToggleSecretValue() {
     if (visible) {
-      clearRevealedVersion()
+      reveal.clear()
+      clearCopyHint()
       return
     }
-
     try {
-      const revealed = await revealSecretVersionValue.mutateAsync()
-      if (!revealed.value) {
-        resetRevealedVersion()
-        return
-      }
-      setVisible(true)
-    } catch {
-      showError(getErrorMessage(revealSecretVersionValue.error, t("secrets.revealError")))
+      await reveal.show()
+    } catch (error) {
+      if (!isAbortError(error)) showError(t("secrets.revealError"))
     }
   }
 
   async function handleCopySecretValue() {
-    if (revealSecretVersionValue.isPending) return
-
     try {
-      if (visible) {
-        await copyText(revealSecretVersionValue.data?.value)
-        return
-      }
-
-      const revealed = await revealSecretVersionValue.mutateAsync()
-      await copyText(revealed.value)
-      resetRevealedVersion()
-    } catch {
-      showError(getErrorMessage(revealSecretVersionValue.error, t("secrets.revealError")))
+      await reveal.copy()
+      notifyCopied()
+    } catch (error) {
+      if (!isAbortError(error)) showError(t(credentialCopyErrorKey(error, "secrets.revealError")))
     }
   }
 
@@ -189,7 +165,7 @@ export function SecretVersionRow({
                 size="icon"
                 className="shrink-0"
                 onClick={() => void handleCopySecretValue()}
-                disabled={revealSecretVersionValue.isPending}
+                disabled={reveal.isPending}
                 title={t("secrets.copySecret")}
                 aria-label={t("secrets.copySecret")}
               >
@@ -201,7 +177,7 @@ export function SecretVersionRow({
                 size="icon"
                 className="shrink-0"
                 onClick={() => void handleToggleSecretValue()}
-                disabled={revealSecretVersionValue.isPending}
+                disabled={reveal.isPending}
                 title={isGeneric ? visibilityLabel : undefined}
                 aria-label={visibilityLabel}
               >
@@ -325,7 +301,7 @@ export function SecretVersionTable({
         <div className={cn("w-full pr-3", !isGeneric && "md:min-w-[860px]")}>
           {versions.map((version, index) => (
             <SecretVersionRow
-              key={version.version_no}
+              key={JSON.stringify([projectId, secretId, version.version_no, version.state])}
               projectId={projectId}
               secretId={secretId}
               secretName={secretName}

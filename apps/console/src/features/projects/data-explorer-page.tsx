@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
 import { Link, useParams } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import { ArrowUp, ChevronRight, Loader2, MessagesSquare } from "lucide-react"
@@ -14,7 +13,6 @@ import {
   useDatabases,
   useDataExplorerSchema,
   useRunDatabaseQuery,
-  useSecrets,
   type DataExplorerDatabaseNode,
 } from "./hooks"
 import { useSqlExplorerHistory } from "./sql-explorer-history-storage"
@@ -26,12 +24,10 @@ import { DatabaseQueryResults } from "./components/database-query-results"
 import { useLayoutContext } from "@/components/layout/layout-context"
 import {
   OPENAI_DEFAULT_MODEL,
-  listAvailableOpenAiModels,
-  revealSecretValue,
   type RunDatabaseQueryResponse,
-  type SecretResponse,
 } from "./api"
 import type { AiQueryChatSqlApplyMeta } from "./use-ai-query-chat"
+import { useDataExplorerAiConfig } from "./use-data-explorer-ai-config"
 
 const MAX_SCHEMA_CHARS = 190_000
 const AI_SELECTED_MODEL_STORAGE_KEY = "sb0rka.console.aiSelectedModel"
@@ -86,7 +82,6 @@ export function DataExplorerPage() {
   const { id = "" } = useParams<{ id: string }>()
   const databasesQuery = useDatabases(id)
   const schemaQuery = useDataExplorerSchema(id)
-  const secretsQuery = useSecrets(id)
   const runQuery = useRunDatabaseQuery()
   const locale = getResolvedLanguage()
 
@@ -122,67 +117,19 @@ export function DataExplorerPage() {
     if (!selectedResourceId) return ""
     return nodes.find((node) => node.database.public_id === selectedResourceId)?.database.name ?? ""
   }, [nodes, selectedResourceId])
-  const hasRequiredAiSecretNames = useMemo(() => {
-    const required = new Set(["llm_base_url", "llm_api_key"])
-    const names = new Set(
-      (secretsQuery.data?.secrets ?? []).map((secret) => secret.name.trim().toLowerCase()),
-    )
-    return [...required].every((name) => names.has(name))
-  }, [secretsQuery.data?.secrets])
-
-  const aiConfigQuery = useQuery({
-    queryKey: ["projects", id, "dataExplorer", "openaiConfig"],
-    enabled: Boolean(id) && hasRequiredAiSecretNames,
-    staleTime: 1000 * 60 * 30,
-    queryFn: async (): Promise<{ openaiUrl: string; openaiKey: string }> => {
-      const byName = new Map<string, SecretResponse>()
-      for (const secret of secretsQuery.data?.secrets ?? []) {
-        byName.set(secret.name.trim().toLowerCase(), secret)
-      }
-
-      const openaiUrlSecret = byName.get("llm_base_url")
-      const openaiKeySecret = byName.get("llm_api_key")
-      if (!openaiUrlSecret || !openaiKeySecret) {
-        throw new Error("Missing required secrets: LLM_BASE_URL/LLM_API_KEY")
-      }
-
-      const [openaiUrlResponse, openaiKeyResponse] = await Promise.all([
-        revealSecretValue(id, openaiUrlSecret.public_id),
-        revealSecretValue(id, openaiKeySecret.public_id),
-      ])
-
-      const openaiUrl = openaiUrlResponse.value.trim()
-      const openaiKey = openaiKeyResponse.value.trim()
-      if (!openaiUrl || !openaiKey) {
-        throw new Error("Secrets LLM_BASE_URL/LLM_API_KEY must not be empty")
-      }
-
-      return { openaiUrl, openaiKey }
-    },
-  })
-
-  const isAiAssistantAvailable = hasRequiredAiSecretNames && Boolean(aiConfigQuery.data)
-
-  const aiModelsQuery = useQuery({
-    queryKey: ["projects", id, "dataExplorer", "openaiModels", aiConfigQuery.data?.openaiUrl],
-    enabled: Boolean(aiConfigQuery.data?.openaiUrl && aiConfigQuery.data?.openaiKey),
-    staleTime: 1000 * 60 * 15,
-    queryFn: async () => {
-      const openaiUrl = aiConfigQuery.data?.openaiUrl ?? ""
-      const openaiKey = aiConfigQuery.data?.openaiKey ?? ""
-      return listAvailableOpenAiModels({ openaiUrl, openaiKey })
-    },
-  })
+  const aiConfig = useDataExplorerAiConfig(id)
+  const { showConfig } = aiConfig
+  const isAiAssistantAvailable = Boolean(aiConfig.credentials)
 
   useEffect(() => {
-    const available = aiModelsQuery.data
+    const available = aiConfig.models
     if (!available || available.length === 0) return
 
     setSelectedAiModel((current) => {
       if (available.some((model) => model.id === current)) return current
       return available[0]?.id ?? OPENAI_DEFAULT_MODEL
     })
-  }, [aiModelsQuery.data])
+  }, [aiConfig.models])
 
   function handleAiModelSelect(model: string) {
     setSelectedAiModel(model)
@@ -195,8 +142,9 @@ export function DataExplorerPage() {
   const aiChat = useAiQueryChat({
     schema: nl2sqlSchema,
     dialect: "postgresql",
-    openaiUrl: aiConfigQuery.data?.openaiUrl,
-    openaiKey: aiConfigQuery.data?.openaiKey,
+    openaiUrl: aiConfig.credentials?.openaiUrl,
+    openaiKey: aiConfig.credentials?.openaiKey,
+    credentialSignal: aiConfig.credentials?.signal,
     selectedModel: selectedAiModel,
   })
   const sqlHistory = useSqlExplorerHistory(id, selectedResourceId)
@@ -213,7 +161,7 @@ export function DataExplorerPage() {
   }, [nodes])
 
   useEffect(() => {
-    if (!hasRequiredAiSecretNames) {
+    if (!showConfig) {
       wasAiAssistantAvailableRef.current = false
       setAiPanelOpen(false)
       resetAiChat()
@@ -223,7 +171,7 @@ export function DataExplorerPage() {
       setAiPanelOpen(true)
     }
     wasAiAssistantAvailableRef.current = true
-  }, [hasRequiredAiSecretNames, resetAiChat])
+  }, [showConfig, resetAiChat])
 
   useEffect(() => {
     setDataExplorerAiPanelOpen(aiPanelOpen)
@@ -408,7 +356,7 @@ export function DataExplorerPage() {
           )}
         </div>
 
-        {hasRequiredAiSecretNames
+        {showConfig
           ? aiPanelOpen
             ? (
                 <aside
@@ -448,29 +396,43 @@ export function DataExplorerPage() {
                     </div>
                   </div>
                   <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-3">
-                    {aiConfigQuery.isLoading ? (
+                    {aiConfig.isLoading ? (
                       <p className="mb-2 text-sm text-muted-foreground">
                         {t("dataExplorer.mobileAiConfigLoading")}
                       </p>
                     ) : null}
-                    {aiConfigQuery.isError ? (
+                    {aiConfig.configError ? (
+                      <div className="mb-2 flex flex-wrap items-center gap-2" role="alert">
+                        <p className="text-sm text-destructive">
+                          {t(aiConfig.configError)}
+                        </p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={aiConfig.isRefreshing}
+                          onClick={() => void aiConfig.refresh()}
+                        >
+                          {t("dataExplorer.mobileAiConfigRetry")}
+                        </Button>
+                      </div>
+                    ) : null}
+                    {aiConfig.isModelsError ? (
                       <p className="mb-2 text-sm text-destructive" role="alert">
-                        {getErrorMessage(
-                          aiConfigQuery.error,
-                          t("dataExplorer.mobileAiConfigError"),
-                        )}
+                        {t("dataExplorer.mobileAiModelsError")}
                       </p>
                     ) : null}
                     <AiQueryChat
                       chat={aiChat}
+                      inputDisabled={!isAiAssistantAvailable}
                       selectedModel={selectedAiModel}
-                      availableModels={aiModelsQuery.data ?? []}
-                      modelsLoading={aiModelsQuery.isLoading}
-                      modelsRefreshing={aiModelsQuery.isFetching && !aiModelsQuery.isLoading}
-                      modelsError={aiModelsQuery.isError}
+                      availableModels={aiConfig.models}
+                      modelsLoading={aiConfig.isLoading}
+                      modelsRefreshing={aiConfig.isRefreshing}
+                      modelsError={aiConfig.isModelsError}
                       onModelSelect={handleAiModelSelect}
                       onRefreshModels={() => {
-                        void aiModelsQuery.refetch()
+                        void aiConfig.refresh()
                       }}
                       schema={nl2sqlSchema || undefined}
                       dialect="postgresql"

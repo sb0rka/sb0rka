@@ -2,6 +2,7 @@ import { useId } from "react"
 import { useTranslation } from "react-i18next"
 import { Copy } from "lucide-react"
 import { Button, Label, useToast } from "@sb0rka/ui"
+import { copyPlainText, credentialCopyErrorKey, isAbortError } from "@/lib/clipboard"
 import { chatCompletionsCurl, shellQuote } from "../models-utils"
 
 const llmKeyEnv = "SB0RKA_LLM_KEY"
@@ -16,22 +17,21 @@ export function CommandBlock({
   text,
   label,
   dir,
-  getText,
+  copyText,
 }: {
   text: string
   label: string
   dir?: "ltr"
-  getText?: () => string | Promise<string>
+  copyText?: () => Promise<void>
 }) {
   const { t } = useTranslation()
   const { showSuccess, showError } = useToast()
-
   async function copy() {
     try {
-      await navigator.clipboard.writeText(await (getText?.() ?? text))
+      await (copyText ? copyText() : copyPlainText(text))
       showSuccess(t("common.messages.copied"))
-    } catch {
-      showError(t("common.messages.copyFailed"))
+    } catch (error) {
+      if (!isAbortError(error)) showError(t(credentialCopyErrorKey(error)))
     }
   }
 
@@ -51,7 +51,7 @@ export function CommandBlock({
           className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
           aria-label={label}
           title={label}
-          onClick={() => void copy()}
+          onClick={copy}
         >
           <Copy className="size-3.5" aria-hidden />
         </Button>
@@ -135,7 +135,8 @@ export function LlmKeyQuickstart({
   onRetry,
   modelSlug,
   prompt,
-  resolveApiKey,
+  copyKey,
+  visibleKey,
 }: {
   baseUrl?: string
   pending: boolean
@@ -143,7 +144,8 @@ export function LlmKeyQuickstart({
   onRetry: () => void
   modelSlug?: string
   prompt: string
-  resolveApiKey: () => Promise<string>
+  copyKey: (format: (value: string) => string) => Promise<void>
+  visibleKey: string | null
 }) {
   const { t } = useTranslation()
   const command = baseUrl && modelSlug
@@ -156,9 +158,9 @@ export function LlmKeyQuickstart({
         {t("quickStart.terminal")}
       </h3>
       <CommandBlock
-        text={maskedLlmKeyExport}
+        text={visibleKey === null ? maskedLlmKeyExport : llmKeyExportCommand(visibleKey)}
         label={t("models.dialog.copyExportWithKey")}
-        getText={async () => llmKeyExportCommand(await resolveApiKey())}
+        copyText={() => copyKey(llmKeyExportCommand)}
       />
       {command ? (
         <CommandBlock text={command} label={t("quickStart.copyCurl")} dir="ltr" />

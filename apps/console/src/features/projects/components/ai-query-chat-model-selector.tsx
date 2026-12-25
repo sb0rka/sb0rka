@@ -302,7 +302,7 @@ export function AiQueryChatModelSelector({
                 "h-8 w-8 shrink-0 text-muted-foreground hover:bg-muted/50 hover:text-foreground",
                 aiChatMenuTriggerClass,
               )}
-              disabled={modelsLoading}
+              disabled={modelsLoading || modelsRefreshing}
               aria-label={t("dataExplorer.aiChatMenuRefreshModels")}
               title={t("dataExplorer.aiChatMenuRefreshModels")}
               onClick={(event) => {
@@ -372,10 +372,10 @@ export function AiQueryChatModelSelector({
           ) : null}
           {!modelsLoading && modelsError ? (
             <DropdownMenuItem disabled className="w-full">
-              {t("dataExplorer.aiChatMenuModelsFallback")}
+              {t("dataExplorer.mobileAiModelsError")}
             </DropdownMenuItem>
           ) : null}
-          {!modelsLoading && availableModels.length === 0 ? (
+          {!modelsLoading && !modelsRefreshing && !modelsError && availableModels.length === 0 ? (
             <DropdownMenuItem disabled className="w-full">
               {t("dataExplorer.aiChatMenuModelsEmpty")}
             </DropdownMenuItem>

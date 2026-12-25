@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 import {
@@ -23,6 +23,8 @@ import {
 } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
 import { SlideIn } from "@/components/motion/page-entrance"
+import { credentialCopyErrorKey, isAbortError } from "@/lib/clipboard"
+import { useSecretReveal } from "../secret-credentials"
 import {
   activeModelsQuery,
   getGateway,
@@ -30,7 +32,6 @@ import {
 } from "../api"
 import {
   useDeleteSecret,
-  useRevealSecretValue,
   useSecret,
   useSecretModels,
   useSetSecretModels,
@@ -80,14 +81,11 @@ export function LlmSecretDetails({
 
   const setModels = useSetSecretModels(projectId, secret.public_id)
   const rotateKey = useUpdateSecretValue(projectId)
-  const revealKey = useRevealSecretValue(projectId, secret.public_id)
   const deleteKey = useDeleteSecret(projectId, secret.public_id)
 
-  const { message: copyKeyMessage, copy: copyText, clear: clearCopyKey } = useCopyHint()
+  const { message: copyKeyMessage, notifyCopied } = useCopyHint()
   const { message: copyUrlMessage, copy: copyUrl } = useCopyHint()
 
-  const [isKeyVisible, setIsKeyVisible] = useState(false)
-  const [revealedKey, setRevealedKey] = useState<string | null>(null)
   const [isManagementOpen, setIsManagementOpen] = useState(false)
   const [isCheckOpen, setIsCheckOpen] = useState(false)
   const [draftModelIds, setDraftModelIds] = useState<Set<string> | null>(null)
@@ -125,77 +123,36 @@ export function LlmSecretDetails({
   const versions = listPreviousVersions(secretQuery.data ?? secret)
   const { testableModels, activeTestModel } = useLlmTestModels(boundModels, selectedTestModelId)
 
-  // Revealed plaintext never leaves memory: it is dropped whenever the key
-  // changes, is hidden, or the panel unmounts.
-  const revealedKeyRef = useRef<string | null>(null)
-  const resetRevealedKey = revealKey.reset
-
-  const clearPlaintext = useCallback(() => {
-    revealedKeyRef.current = null
-    setRevealedKey(null)
-    setIsKeyVisible(false)
-    resetRevealedKey()
-    clearCopyKey()
-  }, [clearCopyKey, resetRevealedKey])
+  const metadata = secretQuery.data ?? secret
+  const reveal = useSecretReveal({
+    projectId, publicId: secret.public_id, secretId: metadata.secret_id,
+    version: currentVersionNo, projectUuid: metadata.project_id,
+  })
+  const isKeyVisible = reveal.value !== null
 
   useEffect(() => {
-    clearPlaintext()
     setDraftModelIds(null)
     setSelectedTestModelId(null)
-  }, [secret.public_id, clearPlaintext, t])
+  }, [projectId, secret.public_id, t])
 
-  // A rotation issues a new plaintext, so anything revealed for the old one is
-  // stale. Unsaved model edits survive because they are unrelated to the value.
-  useEffect(() => {
-    clearPlaintext()
-  }, [currentVersionNo, clearPlaintext])
-
-  useEffect(() => {
-    return () => {
-      revealedKeyRef.current = null
-    }
-  }, [])
-
-  async function resolveApiKey(): Promise<string> {
-    const cached = revealedKeyRef.current
-    if (cached) return cached
-    let revealed: { value: string }
-    try {
-      revealed = await revealKey.mutateAsync()
-    } catch (error) {
-      throw new Error(getErrorMessage(error, t("models.keys.revealError")))
-    }
-    if (!revealed.value) throw new Error(t("models.keys.revealError"))
-    return revealed.value
-  }
-
-  async function handleToggleKey() {
-    if (isKeyVisible) {
-      clearPlaintext()
+  async function toggleSecret() {
+    if (reveal.value !== null) {
+      reveal.clear()
       return
     }
     try {
-      const value = await resolveApiKey()
-      // Only a key the user asked to see is cached; one-off copy and test
-      // reveals drop the plaintext as soon as they finish.
-      revealedKeyRef.current = value
-      setRevealedKey(value)
-      setIsKeyVisible(true)
+      await reveal.show()
     } catch (error) {
-      showError(getErrorMessage(error, t("models.keys.revealError")))
+      if (!isAbortError(error)) showError(t("models.keys.revealError"))
     }
   }
 
-  async function handleCopyKey() {
+  async function copySecret() {
     try {
-      const value = await resolveApiKey()
-      await copyText(value)
-      if (!isKeyVisible) {
-        revealedKeyRef.current = null
-        resetRevealedKey()
-      }
+      await reveal.copy()
+      notifyCopied()
     } catch (error) {
-      showError(getErrorMessage(error, t("models.keys.revealError")))
+      if (!isAbortError(error)) showError(t(credentialCopyErrorKey(error, "models.keys.revealError")))
     }
   }
 
@@ -209,7 +166,7 @@ export function LlmSecretDetails({
     if (!confirmed) return
     try {
       await rotateKey.mutateAsync({ resourceId: secret.public_id, secret_value: "" })
-      clearPlaintext()
+      reveal.clear()
       showSuccess(t("models.keys.rotateSuccess"))
     } catch (error) {
       showError(getErrorMessage(error, t("models.keys.rotateError")))
@@ -247,7 +204,7 @@ export function LlmSecretDetails({
     if (!confirmed) return
     try {
       await deleteKey.mutateAsync()
-      clearPlaintext()
+      reveal.clear()
       showSuccess(t("secrets.deleted"))
       onDeleted()
     } catch (error) {
@@ -255,7 +212,7 @@ export function LlmSecretDetails({
     }
   }
 
-  const displayedKey = isKeyVisible && revealedKey ? revealedKey : maskedKey
+  const displayedKey = reveal.value ?? maskedKey
 
   return (
     <>
@@ -280,8 +237,8 @@ export function LlmSecretDetails({
                     variant="outline"
                     size="icon"
                     className="shrink-0"
-                    onClick={() => void handleCopyKey()}
-                    disabled={revealKey.isPending}
+                    onClick={() => void copySecret()}
+                    disabled={reveal.isPending}
                     title={t("models.dialog.copyKey")}
                     aria-label={t("models.dialog.copyKey")}
                   >
@@ -292,8 +249,8 @@ export function LlmSecretDetails({
                     variant="outline"
                     size="icon"
                     className="shrink-0"
-                    onClick={() => void handleToggleKey()}
-                    disabled={revealKey.isPending}
+                    onClick={() => void toggleSecret()}
+                    disabled={reveal.isPending}
                     title={t(isKeyVisible ? "common.actions.hide" : "common.actions.show")}
                     aria-label={t(isKeyVisible ? "common.actions.hide" : "common.actions.show")}
                   >
@@ -387,7 +344,8 @@ export function LlmSecretDetails({
                       onSelectModel={setSelectedTestModelId}
                       prompt={testPrompt}
                       onPromptChange={setTestPrompt}
-                      resolveApiKey={resolveApiKey}
+                      resolveApiKey={reveal.resolve}
+                      getCredentialSignal={reveal.getSignal}
                       showHeader={false}
                     />
                   ) : (
@@ -405,7 +363,8 @@ export function LlmSecretDetails({
                     onRetry={() => void gateway.refetch()}
                     modelSlug={activeTestModel?.slug}
                     prompt={testPrompt}
-                    resolveApiKey={resolveApiKey}
+                    copyKey={reveal.copy}
+                    visibleKey={reveal.value}
                   />
                 </div>
               </div>

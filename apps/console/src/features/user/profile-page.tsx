@@ -1,3 +1,4 @@
+import { isAbortError } from "@/lib/clipboard"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Copy } from "lucide-react"
 import { useTranslation } from "react-i18next"
@@ -149,7 +150,7 @@ export function ProfilePage() {
       setNewPassword("")
       setConfirmPassword("")
     } catch (err) {
-      setPasswordError(getErrorMessage(err, t("profile.passwordSaveError")))
+      if (!isAbortError(err)) setPasswordError(getErrorMessage(err, t("profile.passwordSaveError")))
     }
   }
 

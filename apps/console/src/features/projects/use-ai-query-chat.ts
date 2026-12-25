@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { linkCredentialAbort } from "@/lib/use-credential-scope"
 import {
   fixSqlWithOpenAiStream,
   generateSqlWithOpenAiStream,
@@ -96,6 +97,7 @@ export type UseAiQueryChatOptions = {
   dialect?: string
   openaiUrl?: string
   openaiKey?: string
+  credentialSignal?: AbortSignal
   selectedModel?: string
   /** When this key changes, chat history is replaced with `initialMessages`. */
   restoreKey?: string
@@ -107,6 +109,7 @@ export function useAiQueryChat(opts?: UseAiQueryChatOptions) {
   const dialect = opts?.dialect ?? "postgresql"
   const openaiUrl = opts?.openaiUrl?.trim() ?? ""
   const openaiKey = opts?.openaiKey?.trim() ?? ""
+  const credentialSignal = opts?.credentialSignal
   const selectedModel = opts?.selectedModel?.trim() ?? ""
 
   const [messages, setMessages] = useState<AiQueryChatMessage[]>(opts?.initialMessages ?? [])
@@ -124,6 +127,10 @@ export function useAiQueryChat(opts?: UseAiQueryChatOptions) {
     setIsPending(false)
     setMessages(initialMessagesRef.current ?? [])
   }, [opts?.restoreKey])
+
+  useLayoutEffect(() => {
+    return () => abortControllerRef.current?.abort()
+  }, [credentialSignal, openaiUrl, openaiKey])
 
   const beginRequest = useCallback(() => {
     abortControllerRef.current?.abort()
@@ -179,17 +186,20 @@ export function useAiQueryChat(opts?: UseAiQueryChatOptions) {
   const runRequest = useCallback(
     async (request: (controller: AbortController) => Promise<void>) => {
       const controller = beginRequest()
+      const unlink = credentialSignal ? linkCredentialAbort(controller, credentialSignal) : undefined
       try {
+        controller.signal.throwIfAborted()
         await request(controller)
       } catch (error) {
         if (!isAbortError(error, controller.signal)) {
           appendErrorMessage(error)
         }
       } finally {
+        unlink?.()
         finishRequest(controller)
       }
     },
-    [appendErrorMessage, beginRequest, finishRequest],
+    [appendErrorMessage, beginRequest, credentialSignal, finishRequest],
   )
 
   const sendMessage = useCallback(async (payload: AiQueryChatSendPayload) => {

@@ -16,11 +16,14 @@ import {
   Label,
   useToast,
 } from "@sb0rka/ui"
-import { getGateway, revealSecretValue, type LLMModel } from "../api"
+import { credentialCopyErrorKey, isAbortError } from "@/lib/clipboard"
+import { useSecretReveal } from "../secret-credentials"
+import { getGateway, type LLMModel } from "../api"
 import { pickLlmTestPrompt } from "../llm-test-prompts"
 import { useLlmTestModels } from "../use-llm-test-models"
 import { GatewayUrlField, LlmKeyQuickstart } from "./llm-key-usage"
 import { suggestLlmKeyName, useCreateLlmKey } from "../use-create-llm-key"
+import { useSecret } from "../hooks"
 import { useAccountBalance } from "@/features/subscription/hooks"
 import {
   accountBalanceEntries,
@@ -98,13 +101,9 @@ export function CreateLlmKeyDialog({
   const { t } = useTranslation()
   const { showSuccess, showError } = useToast()
   const issuedModels = useRef<LLMModel[]>([])
-  const cachedSecretRef = useRef<string | null>(null)
   const wasOpen = useRef(open)
   const [name, setName] = useState(suggestLlmKeyName)
   const [description, setDescription] = useState("")
-  const [visible, setVisible] = useState(false)
-  const [secretValue, setSecretValue] = useState<string | null>(null)
-  const [revealFailed, setRevealFailed] = useState(false)
   const [selectedTestModelId, setSelectedTestModelId] = useState<string | null>(null)
   const [testPrompt, setTestPrompt] = useState("")
   const { mutation, step, create, reset } = useCreateLlmKey({
@@ -113,6 +112,15 @@ export function CreateLlmKeyDialog({
   })
   const ready = mutation.isSuccess && typeof mutation.data === "string"
   const secretId = ready ? mutation.data : null
+  const keyMetadata = useSecret(projectId, open ? secretId ?? "" : "", {
+    activeDetail: true,
+  })
+  const metadata = keyMetadata.credentialData
+  const reveal = useSecretReveal({
+    projectId, publicId: secretId ?? "", secretId: open ? metadata?.secret_id : undefined,
+    version: metadata?.current_version_no, projectUuid: metadata?.project_id,
+  })
+  const visible = reveal.value !== null
   const gateway = useQuery({
     queryKey: ["llm", "gateway"],
     queryFn: getGateway,
@@ -132,25 +140,14 @@ export function CreateLlmKeyDialog({
     // A new name belongs to a new dialog open. Pending/success must keep the name already submitted.
     if (requestState.current.pending || requestState.current.success) return
     issuedModels.current = []
-    cachedSecretRef.current = null
     setName(suggestLlmKeyName())
     setDescription("")
-    setVisible(false)
-    setSecretValue(null)
-    setRevealFailed(false)
     setSelectedTestModelId(null)
   }, [open])
 
-  function clearSecret() {
-    cachedSecretRef.current = null
-    setVisible(false)
-    setSecretValue(null)
-    setRevealFailed(false)
-  }
-
   function handleOpenChange(next: boolean) {
     if (!next && !mutation.isPending) {
-      clearSecret()
+      reveal.clear()
       issuedModels.current = []
       setSelectedTestModelId(null)
       setTestPrompt("")
@@ -184,62 +181,25 @@ export function CreateLlmKeyDialog({
     handleOpenChange(false)
   }
 
-  async function resolveApiKey(): Promise<string> {
-    if (!secretId) throw new Error(t("models.keys.revealError"))
-    const cached = secretValue ?? cachedSecretRef.current
-    if (cached) return cached
-    let revealed: { value: string }
-    try {
-      revealed = await revealSecretValue(projectId, secretId)
-    } catch {
-      throw new Error(t("models.keys.revealError"))
-    }
-    if (!revealed.value) throw new Error(t("models.keys.revealError"))
-    cachedSecretRef.current = revealed.value
-    return revealed.value
-  }
-
-  async function copyText(value: string) {
-    try {
-      await navigator.clipboard.writeText(value)
-      showSuccess(t("common.messages.copied"))
-    } catch {
-      showError(t("common.messages.copyFailed"))
-    }
-  }
-
   async function toggleSecret() {
-    if (!secretId) return
-    if (visible) {
-      clearSecret()
+    if (reveal.value !== null) {
+      reveal.clear()
       return
     }
     try {
-      const revealed = await revealSecretValue(projectId, secretId)
-      if (!revealed.value) return
-      cachedSecretRef.current = revealed.value
-      setSecretValue(revealed.value)
-      setVisible(true)
-      setRevealFailed(false)
-    } catch {
-      setRevealFailed(true)
+      await reveal.show()
+    } catch (error) {
+      if (!isAbortError(error)) showError(t("models.keys.revealError"))
     }
   }
 
   async function copySecret() {
-    if (!secretId) return
-    let value = (visible ? secretValue : null) ?? cachedSecretRef.current
-    if (!value) {
-      try {
-        value = (await revealSecretValue(projectId, secretId)).value
-        if (value) cachedSecretRef.current = value
-      } catch {
-        showError(t("models.keys.revealError"))
-        return
-      }
+    try {
+      await reveal.copy()
+      showSuccess(t("common.messages.copied"))
+    } catch (error) {
+      if (!isAbortError(error)) showError(t(credentialCopyErrorKey(error, "models.keys.revealError")))
     }
-    if (!value) return
-    await copyText(value)
   }
 
   return (
@@ -271,7 +231,7 @@ export function CreateLlmKeyDialog({
                           id="llm-key-value"
                           type="text"
                           readOnly
-                          value={visible ? secretValue ?? "" : "••••••••••••••••"}
+                          value={reveal.value ?? "••••••••••••••••"}
                           aria-label={t("models.dialog.apiKey")}
                           autoComplete="off"
                           spellCheck={false}
@@ -284,6 +244,7 @@ export function CreateLlmKeyDialog({
                           className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
                           aria-label={t(visible ? "common.actions.hide" : "common.actions.show")}
                           title={t(visible ? "common.actions.hide" : "common.actions.show")}
+                          disabled={!metadata || reveal.isPending}
                           onClick={() => void toggleSecret()}
                         >
                           {visible ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
@@ -295,14 +256,20 @@ export function CreateLlmKeyDialog({
                           className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
                           aria-label={t("models.dialog.copyKey")}
                           title={t("models.dialog.copyKey")}
+                          disabled={!metadata}
                           onClick={() => void copySecret()}
                         >
                           <Copy className="size-4" aria-hidden />
                         </Button>
                       </div>
-                      {revealFailed ? (
-                        <p role="alert" className="text-sm text-destructive">{t("models.keys.revealError")}</p>
-                      ) : null}
+                      {(keyMetadata.isError || keyMetadata.hasLostAccess) && !metadata && (
+                        <div className="flex flex-wrap items-center gap-2" role="alert">
+                          <p className="text-sm text-destructive">{t("models.keys.revealError")}</p>
+                          <Button type="button" variant="outline" size="sm" onClick={() => void keyMetadata.refetch()}>
+                            {t("models.retry")}
+                          </Button>
+                        </div>
+                      )}
                     </div>
                     <GatewayUrlField
                       baseUrl={baseUrl}
@@ -319,7 +286,7 @@ export function CreateLlmKeyDialog({
                     !activeTestModel && "hidden md:grid",
                   )}
                 >
-                  {activeTestModel ? (
+                  {activeTestModel && metadata ? (
                     <div className="min-h-0 min-w-0">
                       <LlmKeyTestPanel
                         key={secretId}
@@ -329,20 +296,24 @@ export function CreateLlmKeyDialog({
                         onSelectModel={setSelectedTestModelId}
                         prompt={testPrompt}
                         onPromptChange={setTestPrompt}
-                        resolveApiKey={resolveApiKey}
+                        resolveApiKey={reveal.resolve}
+                        getCredentialSignal={reveal.getSignal}
                       />
                     </div>
                   ) : null}
                   <div className="hidden min-h-0 min-w-0 md:col-start-2 md:block">
-                    <LlmKeyQuickstart
-                      baseUrl={baseUrl}
-                      pending={gateway.isPending}
-                      failed={gateway.isError}
-                      onRetry={() => void gateway.refetch()}
-                      modelSlug={activeTestModel?.slug}
-                      prompt={testPrompt}
-                      resolveApiKey={resolveApiKey}
-                    />
+                    {metadata && (
+                      <LlmKeyQuickstart
+                        baseUrl={baseUrl}
+                        pending={gateway.isPending}
+                        failed={gateway.isError}
+                        onRetry={() => void gateway.refetch()}
+                        modelSlug={activeTestModel?.slug}
+                        prompt={testPrompt}
+                        copyKey={reveal.copy}
+                        visibleKey={reveal.value}
+                      />
+                    )}
                   </div>
                 </div>
               </div>

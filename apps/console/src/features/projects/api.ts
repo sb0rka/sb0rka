@@ -210,11 +210,13 @@ export async function updateDatabase(
 export async function getDatabaseUri(
   projectId: string,
   resourceId: string,
+  signal?: AbortSignal,
 ): Promise<string> {
   return apiRequestText({
     method: "POST",
     path: `/projects/${projectId}/resources/${resourceId}/dbi/uri/direct/reveal`,
     base: "resource",
+    signal,
   })
 }
 
@@ -675,10 +677,14 @@ function parseModelPricing(value: unknown): OpenAiModelPricing | undefined {
 }
 
 function extractModelsFromResponse(payload: unknown): OpenAiModelInfo[] {
-  if (!isObject(payload) || !Array.isArray(payload.data)) return []
+  if (!isObject(payload) || !Array.isArray(payload.data)) {
+    throw new Error("Model discovery returned a malformed response")
+  }
   const models: OpenAiModelInfo[] = []
   for (const item of payload.data) {
-    if (!isObject(item) || typeof item.id !== "string" || !item.id.trim()) continue
+    if (!isObject(item) || typeof item.id !== "string" || !item.id.trim()) {
+      throw new Error("Model discovery returned a malformed response")
+    }
     const info: OpenAiModelInfo = { id: item.id.trim() }
     const pricing = parseModelPricing(item.pricing)
     if (pricing) info.pricing = pricing
@@ -687,10 +693,16 @@ function extractModelsFromResponse(payload: unknown): OpenAiModelInfo[] {
   return dedupeModelInfos(models)
 }
 
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError"
+}
+
 export async function listAvailableOpenAiModels(opts: {
   openaiUrl: string
   openaiKey: string
+  signal?: AbortSignal
 }): Promise<OpenAiModelInfo[]> {
+  opts.signal?.throwIfAborted()
   const fromUrl = parseModelsFromOpenAiUrl(opts.openaiUrl)
   if (fromUrl.length > 0) {
     return fromUrl
@@ -698,25 +710,36 @@ export async function listAvailableOpenAiModels(opts: {
 
   const openaiKey = opts.openaiKey.trim()
   if (!openaiKey) {
-    return []
+    throw new Error("Model discovery failed")
   }
 
-  const modelsUrl = `${normalizeOpenAiBaseUrl(opts.openaiUrl)}/models`
+  let response: Response
   try {
-    const res = await fetch(modelsUrl, {
+    const modelsUrl = `${normalizeOpenAiBaseUrl(opts.openaiUrl)}/models`
+    response = await fetch(modelsUrl, {
       method: "GET",
-      headers: {
-        Authorization: `Bearer ${openaiKey}`,
-      },
+      headers: { Authorization: `Bearer ${openaiKey}` },
+      signal: opts.signal,
     })
-    if (!res.ok) {
-      return []
-    }
-    const payload = (await res.json()) as unknown
-    return extractModelsFromResponse(payload)
-  } catch {
-    return []
+  } catch (error) {
+    opts.signal?.throwIfAborted()
+    if (isAbortError(error)) throw error
+    throw new Error("Model discovery failed")
   }
+
+  opts.signal?.throwIfAborted()
+  if (!response.ok) throw new Error(`Model discovery failed (${response.status})`)
+
+  let payload: unknown
+  try {
+    payload = await response.json()
+  } catch (error) {
+    opts.signal?.throwIfAborted()
+    if (isAbortError(error)) throw error
+    throw new Error("Model discovery returned a malformed response")
+  }
+  opts.signal?.throwIfAborted()
+  return extractModelsFromResponse(payload)
 }
 
 function parseCachedInputTokens(value: unknown): number | undefined {
@@ -2021,28 +2044,10 @@ export interface LlmTestMessageResponse {
   usage?: OpenAiRequestUsage
 }
 
-function extractLlmErrorMessage(bodyText: string, status: number): string {
-  const trimmed = bodyText.trim()
-  if (trimmed) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed)
-      if (isRecord(parsed)) {
-        if (isRecord(parsed.error) && typeof parsed.error.message === "string" && parsed.error.message.trim()) {
-          return parsed.error.message.trim()
-        }
-        if (typeof parsed.message === "string" && parsed.message.trim()) {
-          return parsed.message.trim()
-        }
-        if (typeof parsed.detail === "string" && parsed.detail.trim()) {
-          return parsed.detail.trim()
-        }
-      }
-    } catch {
-      // Non-JSON error body; fall back to raw snippet.
-    }
-    return trimmed.slice(0, 300)
+export class LlmTestHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`HTTP ${status}`)
   }
-  return `HTTP ${status}`
 }
 
 function extractLlmTestReply(payload: unknown): string {
@@ -2102,8 +2107,8 @@ export async function sendLlmTestMessage(
   const latencyMs = Math.max(0, Math.round(performance.now() - startedAt))
 
   if (!res.ok) {
-    const bodyText = await res.text()
-    throw new Error(extractLlmErrorMessage(bodyText, res.status))
+    void res.body?.cancel().catch(() => undefined)
+    throw new LlmTestHttpError(res.status)
   }
 
   let payload: unknown
@@ -2160,11 +2165,13 @@ export async function updateSecretValue(
 export async function revealSecretValue(
   projectId: string,
   resourceId: string,
+  signal?: AbortSignal,
 ): Promise<RevealSecretValueResponse> {
   return apiRequest<RevealSecretValueResponse>({
     method: "POST",
     path: `/projects/${projectId}/resources/${resourceId}/secret/reveal`,
     base: "resource",
+    signal,
   })
 }
 
@@ -2192,11 +2199,13 @@ export async function revealSecretVersion(
   projectId: string,
   secretId: string,
   secretVersionNum: number,
+  signal?: AbortSignal,
 ): Promise<RevealSecretValueResponse> {
   return apiRequest<RevealSecretValueResponse>({
     method: "POST",
     path: `/projects/${projectId}/resources/${secretId}/secret/versions/${secretVersionNum}/reveal`,
     base: "resource",
+    signal,
   })
 }
 

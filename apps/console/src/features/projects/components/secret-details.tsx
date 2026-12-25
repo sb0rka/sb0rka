@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { Copy, Eye, EyeOff, KeyRound, Pencil, Share, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import {
@@ -23,12 +23,13 @@ import {
 } from "@sb0rka/ui"
 import { useConfirmDialog } from "@/components/confirm-dialog-provider"
 import { useToast } from "@sb0rka/ui"
+import { credentialCopyErrorKey, isAbortError } from "@/lib/clipboard"
+import { useSecretReveal } from "../secret-credentials"
 import {
   useAttachResourceTag,
   useDetachResourceTag,
   useDeleteSecret,
   useResourceTags,
-  useRevealSecretValue,
   useUpdateSecretValue,
   useSecret,
 } from "../hooks"
@@ -136,84 +137,46 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
   const attachResourceTag = useAttachResourceTag(projectId)
   const detachResourceTag = useDetachResourceTag(projectId)
   const secretQuery = useSecret(projectId, secret.id, {
-    refetchOnWindowFocus: "always",
+    activeDetail: true,
   })
-  const revealSecretValue = useRevealSecretValue(projectId, secret.id)
-  const resetRevealedSecret = revealSecretValue.reset
   const deleteSecret = useDeleteSecret(projectId, secret.id)
   const updateSecretValue = useUpdateSecretValue(projectId)
 
-  const [isValueVisible, setIsValueVisible] = useState(false)
   const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false)
   const [updateValueDraft, setUpdateValueDraft] = useState("")
   const [isUpdateValueVisible, setIsUpdateValueVisible] = useState(false)
   const [isTagModalOpen, setIsTagModalOpen] = useState(false)
-  const revealRequest = useRef(0)
-  const { message: copySecretMessage, copy: copyText, clear: clearCopyHint } = useCopyHint()
-  const currentVersion = secretQuery.data?.current_version_no
-  const revealedSecret = revealSecretValue.data
-  const visibleValue = isValueVisible && revealedSecret?.version_no === currentVersion
-    ? revealedSecret?.value
-    : undefined
-  // An LLM key owns a generated value and a model allowlist, so the generic
-  // value editor and version list would let users break the key by hand.
-  const isLlmKey = secretQuery.data ? isLlmKeySecret(secretQuery.data) : false
-
-  const clearRevealedSecret = useCallback(() => {
-    revealRequest.current += 1
-    setIsValueVisible(false)
-    resetRevealedSecret()
-    clearCopyHint()
-  }, [clearCopyHint, resetRevealedSecret])
-
-  useLayoutEffect(() => {
-    clearRevealedSecret()
-    return () => {
-      // A response can arrive after the user has left this version.
-      revealRequest.current += 1
-    }
-  }, [projectId, secret.id, currentVersion, clearRevealedSecret])
+  const { message: copySecretMessage, clear: clearCopyHint, notifyCopied } = useCopyHint()
+  const metadata = secretQuery.credentialData
+  const currentVersion = metadata?.current_version_no
+  const isLlmKey = metadata ? isLlmKeySecret(metadata) : false
+  const canUpdateValue = Boolean(metadata) && !isLlmKey
+  const reveal = useSecretReveal({
+    projectId, publicId: secret.id, secretId: isLlmKey ? undefined : metadata?.secret_id,
+    version: currentVersion, projectUuid: metadata?.project_id,
+  })
+  const visibleValue = reveal.value
 
   useEffect(() => {
     setIsUpdateDialogOpen(false)
     setUpdateValueDraft("")
     setIsUpdateValueVisible(false)
     setIsTagModalOpen(false)
-  }, [projectId, secret.id])
+  }, [projectId, secret.id, canUpdateValue])
 
   async function handleSecretValue(action: "toggle" | "copy") {
-    if (currentVersion === undefined || revealSecretValue.isPending) return
-
-    if (visibleValue) {
-      if (action === "copy") {
-        await copyText(visibleValue)
-      } else {
-        clearRevealedSecret()
-      }
-      return
-    }
-
-    const request = ++revealRequest.current
     try {
-      const revealed = await revealSecretValue.mutateAsync()
-      if (request !== revealRequest.current) return
-
-      if (revealed.version_no !== currentVersion || !revealed.value) {
-        resetRevealedSecret()
-        if (revealed.version_no > currentVersion) void secretQuery.refetch()
-        return
-      }
-
-      if (action === "toggle") {
-        setIsValueVisible(true)
+      if (action === "copy") {
+        await reveal.copy()
+        notifyCopied()
+      } else if (visibleValue !== null) {
+        reveal.clear()
+        clearCopyHint()
       } else {
-        resetRevealedSecret()
-        await copyText(revealed.value)
+        await reveal.show()
       }
     } catch (error) {
-      if (request === revealRequest.current) {
-        showError(getErrorMessage(error, t("secrets.revealError")))
-      }
+      if (!isAbortError(error)) showError(t(credentialCopyErrorKey(error, "secrets.revealError")))
     }
   }
 
@@ -228,7 +191,7 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
   async function handleUpdateValueSubmit(event: FormEvent) {
     event.preventDefault()
     const trimmed = updateValueDraft.trim()
-    if (!trimmed || updateSecretValue.isPending) {
+    if (!canUpdateValue || !trimmed || updateSecretValue.isPending) {
       return
     }
 
@@ -238,7 +201,7 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
         secret_value: updateValueDraft,
       })
       handleUpdateDialogOpenChange(false)
-      clearRevealedSecret()
+      reveal.clear()
       showSuccess(t("secrets.updateValueSuccess"))
     } catch (error) {
       showError(getErrorMessage(error, t("secrets.updateValueError")))
@@ -277,12 +240,12 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
   }
 
   const maskedValue = "••••••••••"
-  const displayedValue = visibleValue || maskedValue
-  const valueVisibilityLabel = t(visibleValue ? "secrets.hideValue" : "secrets.revealValue")
+  const displayedValue = visibleValue ?? maskedValue
+  const valueVisibilityLabel = t(visibleValue !== null ? "secrets.hideValue" : "secrets.revealValue")
   const updateValueLabel = t("secrets.updateValue")
   const updateValueVisibilityLabel = t(isUpdateValueVisible ? "secrets.hideValue" : "secrets.revealValue")
 
-  const versions = listPreviousVersions(secretQuery.data)
+  const versions = listPreviousVersions(metadata)
 
   const retrySecretDetails = (
     <SecretInfoLoadError
@@ -311,17 +274,17 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
         />
       </SlideIn>
 
-      {isLlmKey && secretQuery.data ? (
+      {isLlmKey && metadata ? (
         <LlmSecretDetails
-          key={secretQuery.data.public_id}
+          key={metadata.public_id}
           projectId={projectId}
-          secret={secretQuery.data}
+          secret={metadata}
           onDeleted={onClose}
         />
-      ) : !secretQuery.data ? (
+      ) : !metadata ? (
         <SlideIn>
           <Card>
-            {secretQuery.isError ? retrySecretDetails : (
+            {secretQuery.isError || secretQuery.hasLostAccess ? retrySecretDetails : (
               <CardContent className="py-6">
                 <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
               </CardContent>
@@ -356,7 +319,7 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
                     size="icon"
                     className="h-11 w-11 shrink-0 sm:h-9 sm:w-9"
                     onClick={() => void handleSecretValue("copy")}
-                    disabled={revealSecretValue.isPending}
+                    disabled={reveal.isPending}
                     title={t("secrets.copySecret")}
                     aria-label={t("secrets.copySecret")}
                   >
@@ -368,11 +331,11 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
                     size="icon"
                     className="h-11 w-11 shrink-0 sm:h-9 sm:w-9"
                     onClick={() => void handleSecretValue("toggle")}
-                    disabled={revealSecretValue.isPending}
+                    disabled={reveal.isPending}
                     title={valueVisibilityLabel}
                     aria-label={valueVisibilityLabel}
                   >
-                    {visibleValue ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {visibleValue !== null ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </Button>
                   <FloatingHint message={copySecretMessage} placement="bottom" align="end" />
                 </div>
@@ -382,7 +345,7 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
                   size="icon"
                   className="h-11 w-11 shrink-0 sm:h-9 sm:w-auto sm:px-4"
                   onClick={() => handleUpdateDialogOpenChange(true)}
-                  disabled={revealSecretValue.isPending || updateSecretValue.isPending}
+                  disabled={reveal.isPending || updateSecretValue.isPending}
                   title={updateValueLabel}
                   aria-label={updateValueLabel}
                 >
@@ -392,9 +355,9 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
               </CardContent>
               <div className="border-t border-border">
                 <SecretInfo
-                  key={secretQuery.data.public_id}
+                  key={metadata.public_id}
                   projectId={projectId}
-                  secret={secretQuery.data}
+                  secret={metadata}
                   layout="generic"
                 />
                 {secretQuery.isError && <div className="border-t border-border">{retrySecretDetails}</div>}
@@ -438,7 +401,7 @@ export function SecretDetails({ projectId, secret, onClose }: SecretDetailsProps
         </>
       )}
 
-      <Dialog open={isUpdateDialogOpen} onOpenChange={handleUpdateDialogOpenChange}>
+      <Dialog open={isUpdateDialogOpen && canUpdateValue} onOpenChange={handleUpdateDialogOpenChange}>
         <DialogContent>
           <form onSubmit={handleUpdateValueSubmit} autoComplete="off">
             <DialogHeader>

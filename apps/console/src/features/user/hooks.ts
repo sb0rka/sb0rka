@@ -1,13 +1,17 @@
+import { useRef, useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "@/features/auth/auth-provider"
-import { getUser, updateProfile, changePassword, deactivateAccount } from "./api"
-import type { User, ProfileUpdate, PasswordChange } from "./api"
+import { getAuthGeneration, getToken } from "@/lib/auth-store"
+import { credentialAbort } from "@/lib/use-credential-scope"
+import { changePassword, getUser, updateProfile, deactivateAccount } from "./api"
+import type { PasswordChange, User, ProfileUpdate } from "./api"
+import { userKeys } from "./queries"
 
 export function useUser() {
   const { isAuthenticated } = useAuth()
 
   return useQuery<User>({
-    queryKey: ["user"],
+    queryKey: userKeys.current,
     queryFn: getUser,
     enabled: isAuthenticated,
   })
@@ -19,10 +23,10 @@ export function useUpdateProfile() {
   return useMutation({
     mutationFn: (fields: ProfileUpdate) => updateProfile(fields),
     onMutate: async (fields) => {
-      await qc.cancelQueries({ queryKey: ["user"] })
-      const previous = qc.getQueryData<User>(["user"])
+      await qc.cancelQueries({ queryKey: userKeys.current })
+      const previous = qc.getQueryData<User>(userKeys.current)
 
-      qc.setQueryData<User>(["user"], (old) => {
+      qc.setQueryData<User>(userKeys.current, (old) => {
         if (!old) return old
         return {
           ...old,
@@ -36,22 +40,39 @@ export function useUpdateProfile() {
     },
     onError: (_err, _fields, context) => {
       if (context?.previous) {
-        qc.setQueryData(["user"], context.previous)
+        qc.setQueryData(userKeys.current, context.previous)
       }
     },
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ["user"] })
+      qc.invalidateQueries({ queryKey: userKeys.current })
     },
   })
 }
 
 export function useChangePassword() {
-  return useMutation({
-    mutationFn: (data: PasswordChange) => changePassword(data),
-    onSuccess: () => {
+  const inFlight = useRef(false)
+  const [isPending, setIsPending] = useState(false)
+
+  async function mutateAsync(data: PasswordChange) {
+    if (inFlight.current) throw credentialAbort()
+    const generation = getAuthGeneration()
+    inFlight.current = true
+    setIsPending(true)
+    try {
+      await changePassword(data)
+      // Password changes intentionally clear the session before returning.
+      if (getToken() || getAuthGeneration() !== generation + 1) throw credentialAbort()
       window.location.replace("/login?password_changed=1")
-    },
-  })
+    } catch (error) {
+      if (getAuthGeneration() !== generation) throw credentialAbort()
+      throw error
+    } finally {
+      inFlight.current = false
+      setIsPending(false)
+    }
+  }
+
+  return { mutateAsync, isPending }
 }
 
 export function useDeactivateAccount() {

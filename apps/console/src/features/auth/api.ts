@@ -1,6 +1,6 @@
 import { userIdentifier } from "./user-identifier"
 import { apiRequest, getAuthBaseUrl, refresh, requestLogin, requestSessionEnd } from "@/lib/api-client"
-import { getToken } from "@/lib/auth-store"
+import { getAuthGeneration, getToken } from "@/lib/auth-store"
 
 interface VerifyEmailCheckResponse {
   email: string
@@ -72,11 +72,12 @@ export function getOidcAuthRequestId(returnTo: string | null): string | null {
   }
 }
 
-export async function continueOidcLogin(authRequestId: string): Promise<string> {
+export async function continueOidcLogin(authRequestId: string, signal?: AbortSignal): Promise<string> {
   const response = await apiRequest<{ redirect_to: string }>({
     method: "POST",
     path: OIDC_CONTINUE_PATH,
     json: { auth_request_id: authRequestId },
+    signal,
   })
 
   const target = new URL(response.redirect_to)
@@ -113,17 +114,43 @@ export async function verifyEmailConfirm(
   })
 }
 
-export async function login(credentials: LoginCredentials): Promise<User> {
+export interface LoginSession {
+  user: User
+  generation: number
+}
+
+export class LoginProfileError extends Error {
+  constructor(readonly generation: number, cause: unknown) {
+    super("Could not load the signed-in user", { cause })
+  }
+}
+
+export async function login(credentials: LoginCredentials, signal?: AbortSignal): Promise<LoginSession> {
   const json: Record<string, string> = {
     password: credentials.password,
     ...userIdentifier(credentials.login),
   }
 
-  const generation = await requestLogin(json)
-  return apiRequest<User>({ path: "/identity/users/current" }, generation)
+  const started = getAuthGeneration()
+  signal?.throwIfAborted()
+  let generation: number
+  try {
+    generation = await requestLogin(json)
+  } catch (error) {
+    if (signal?.aborted || started !== getAuthGeneration()) throw new DOMException("Aborted", "AbortError")
+    throw error
+  }
+  try {
+    // An accepted login owns the session even if its form is no longer mounted.
+    const user = await apiRequest<User>({ path: "/identity/users/current" }, generation)
+    return { user, generation }
+  } catch (error) {
+    if (generation !== getAuthGeneration()) throw new DOMException("Aborted", "AbortError")
+    throw new LoginProfileError(generation, error)
+  }
 }
 
-export async function signup(data: SignupData): Promise<User> {
+export async function signup(data: SignupData, signal?: AbortSignal): Promise<User> {
   const inviteToken = data.invite_token?.trim()
   const captchaToken = data.captcha_token.trim()
   return apiRequest<User>({
@@ -137,6 +164,7 @@ export async function signup(data: SignupData): Promise<User> {
       ...(captchaToken ? { captcha_token: captchaToken } : {}),
     },
     auth: false,
+    signal,
   })
 }
 
